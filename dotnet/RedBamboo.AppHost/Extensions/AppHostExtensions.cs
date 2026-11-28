@@ -286,21 +286,8 @@ public static class AppHostExtensions
                     broadcaster.Broadcast(WebSocketBroadcaster.LogEntryEventType, entry.ToWireFormat());
             }
 
-            if (telemetry is not null)
-            {
-                var telemetryRegistered = broadcaster.GetEventSchemas()
-                    .Any(s => s.Type == "telemetry.request");
-                if (!telemetryRegistered)
-                {
-                    broadcaster.RegisterEvent(new WsEventSchema(
-                        "telemetry.request",
-                        "Fired for every tracked API request",
-                        DataSchema: "TelemetryEntry",
-                        Fields: ["method", "path", "route_pattern", "status_code", "duration_ms"]));
-                    telemetry.OnEntry += entry =>
-                        broadcaster.Broadcast("telemetry.request", entry.ToWireFormat());
-                }
-            }
+            // Tracked requests are recorded and read through the protected /api/telemetry routes. They are not
+            // broadcast: nothing consumed the event, and it reached every socket client without that check.
 
             WebSocketEndpoints.MapWebSocketEndpoints(app, broadcaster,
                 wsProxyRoutes.Count > 0 ? wsProxyRoutes : null);
