@@ -687,8 +687,10 @@ export interface SessionInfoButtonProps {
   fullAccessSettingsHref?: string
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  /** Overview tab, below the tiles: the host's discussion toggles. */
+  /** Settings tab, below the session choices: the host's discussion toggles. */
   children?: React.ReactNode
+  /** States shown in the Overview card that opens the Behaviour settings. */
+  behaviourSummary?: readonly { key: string; title: string; icon: string; checked: boolean; accent?: string }[]
   /** Second line of the hero. Default: the session name when an agent is shown. */
   subtitle?: React.ReactNode
   skills?: SessionInfoSkills | null

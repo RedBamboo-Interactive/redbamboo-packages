@@ -673,7 +673,7 @@ const EMPTY: never[] = []
 export function SessionStatsModal({
   open, onOpenChange, stats, messages, agent, modelOptions, effortOptions, qualityTierOptions, providerOptions,
   providerUsage, providerUsageLoading, onConfigChange, onAccessLevelChange, onAccessCapRaise, inferenceSettingsClient, nodeSettingsClient, subscribeInferenceSettings, fullAccessEnabled, fullAccessSettingsHref,
-  children, subtitle, skills, node, workspace, memory, instructions, workingOn, nodeExtra, workspaceExtra, primaryLink,
+  children, behaviourSummary, subtitle, skills, node, workspace, memory, instructions, workingOn, nodeExtra, workspaceExtra, primaryLink,
   historyPartial, titleLeading, group,
 }: Props) {
   const s = stats ?? {} as SessionStats
@@ -752,6 +752,8 @@ export function SessionStatsModal({
   const skillsResolved = skills ? resolveSkills(skills, usedSkills) : null
   const usedChips = skillsResolved?.used.slice(0, 4) ?? []
 
+  const activeBehaviours = behaviourSummary?.filter(item => item.checked).length ?? 0
+
   const overview = (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-1 gap-2.5 min-[480px]:grid-cols-2">
@@ -807,6 +809,19 @@ export function SessionStatsModal({
             )}
           </GlanceTile>
         )}
+        {!!behaviourSummary?.length && (
+          <GlanceTile slot="session-info-tile-behaviour" icon="ph-bold ph-sliders-horizontal" title="Behaviour"
+            value={activeBehaviours ? activeBehaviours + " on" : "All off"} onClick={() => setTab("settings")}>
+            <span className="flex flex-wrap items-center gap-1">
+              {behaviourSummary.map(item => (
+                <Chip key={item.key} icon={item.icon} className={cn("h-5 text-[11px]", !item.checked && "text-text-muted")}
+                  style={item.checked && item.accent ? { color: item.accent } : undefined}>
+                  {item.title}<span className="sr-only">{item.checked ? " on" : " off"}</span>
+                </Chip>
+              ))}
+            </span>
+          </GlanceTile>
+        )}
         <GlanceTile slot="session-info-tile-usage" icon="ph-bold ph-chart-bar" title="Usage"
           value={[cost, duration].filter(Boolean).join(" · ") || "--"} onClick={() => setTab("usage")}>
           {usageWindow && usageWindowLeft != null && (
@@ -825,13 +840,6 @@ export function SessionStatsModal({
             <i aria-hidden="true" className="ph-bold ph-git-diff text-sm text-text-muted" />
             <span className="flex-1 text-xs text-foreground">{workingOn.summary}</span>
           </Tile>
-        </div>
-      )}
-
-      {children && (
-        <div>
-          <SectionLabel>Behaviour</SectionLabel>
-          <div className="flex flex-col gap-2">{children}</div>
         </div>
       )}
     </div>
@@ -885,6 +893,12 @@ export function SessionStatsModal({
         <div className="mt-1 flex items-center gap-1.5 text-[10px] text-text-muted">
           <MorphSpinner color="var(--muted-foreground)" />
           <span>Restarting session...</span>
+        </div>
+      )}
+      {children && (
+        <div className="mt-4">
+          <SectionLabel>Behaviour</SectionLabel>
+          <div className="flex flex-col gap-2">{children}</div>
         </div>
       )}
     </div>
