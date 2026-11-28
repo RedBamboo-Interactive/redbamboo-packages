@@ -39,6 +39,7 @@ export function getPartColor(part: MessagePart): string {
   const outcome = taskOutcomeColor(part)
   if (outcome) return outcome
   if (part.type === "thinking") return PART_COLOR.thinking
+  if (part.type === "question_activity") return PART_COLOR.readOnly
   if (part.type === "error") return PART_COLOR.error
   if (part.type === "tool_result") return PART_COLOR.result
   if (isEventPart(part)) {

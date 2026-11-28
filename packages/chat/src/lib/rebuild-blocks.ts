@@ -1,4 +1,5 @@
 import type { MessageBlock, MessagePart, MessagePhase, TranscriptPayloadRef, TurnOrigin } from "../types"
+import { questionActivityPart } from "./question-activity.ts"
 import {
   KNOWN_RECORD_TYPES,
   TURN_ORIGIN_KEY,
@@ -74,8 +75,21 @@ export function rebuildBlocks(records: PersistedMessage[]): MessageBlock[] {
   // launching tool call after the turns are built, in the same order.
   const background: MessagePart[] = []
 
+  const nativeQuestions = new Map<string, string>()
+  const shownAnswers = new Set<string>()
   for (const rec of ordered) {
-    if (rec.role !== "user" && !KNOWN_RECORD_TYPES.has(rec.eventType)) continue
+    const questionKey = rec.provider === "codex" && rec.messageId
+      ? JSON.stringify([rec.epoch ?? null, rec.messageUid ?? null, rec.messageId])
+      : null
+    if (questionKey && rec.eventType === "question" && rec.content) {
+      nativeQuestions.set(questionKey, rec.content)
+      continue
+    }
+    const questionPart = questionKey && rec.eventType === "question_resolved" && !shownAnswers.has(questionKey)
+      ? questionActivityPart(rec, nativeQuestions.get(questionKey))
+      : null
+    if (questionPart && questionKey) shownAnswers.add(questionKey)
+    if (!questionPart && rec.role !== "user" && !KNOWN_RECORD_TYPES.has(rec.eventType)) continue
     if (isBackgroundRecord(rec)) {
       background.push(backgroundPart(rec))
       continue
@@ -158,7 +172,7 @@ export function rebuildBlocks(records: PersistedMessage[]): MessageBlock[] {
       currentBlock.metadata = { ...currentBlock.metadata, [TURN_ORIGIN_KEY]: rec.turnOrigin }
 
     const toolUseId = toolUseIdOf(rec)
-    const part: MessagePart = {
+    const part: MessagePart = questionPart ?? {
       type: rec.eventType as MessagePart["type"],
       content: rec.content || rec.toolResult || "",
       toolName: rec.toolName ?? undefined,

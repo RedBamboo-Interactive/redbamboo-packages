@@ -3,6 +3,7 @@ import { abandonPermissions, approvalForToolResult, closePermission, isPermissio
 // Explicit extension: this module is exercised by node:test, and bare Node ESM
 // does not resolve extensionless relative specifiers.
 import { isEventBlock, streamTargetIndex } from "./event-parts.ts"
+import { questionActivityPart } from "./question-activity.ts"
 import {
   KNOWN_EVENT_TYPES,
   TURN_ORIGIN_KEY,
@@ -255,11 +256,16 @@ export function processStreamEvent(
     }
   }
 
-  // Control events carry no conversation content: they move the question
-  // lifecycle and leave the message list untouched. (MessagePart has no such
-  // kind, and appending one would render as a stray frieze square.)
+  // The native receipt is read-only. Pending and permission control events
+  // continue to affect the lifecycle without creating activity squares.
   const isControl = event.type === "question" || event.type === "question_resolved"
-  const msgs = isControl ? messages : applyEvent(messages, event)
+  const receipt = event.type === "question_resolved" ? questionActivityPart(event) : null
+  const alreadyShown = receipt && messages.some(block =>
+    (!event.messageUid || block.id === event.messageUid || block.metadata?.messageUid === event.messageUid)
+    && block.parts.some(part => part.type === "question_activity" && part.messageId === receipt.messageId),
+  )
+  const msgs = receipt && !alreadyShown ? applyEvent(messages, event, receipt)
+    : isControl ? messages : applyEvent(messages, event)
   const q = nextQuestion(question, msgs, event)
   // A pending question parks the turn: the backend is blocked on the user, so
   // the composer must look idle even though the turn hasn't ended. Resolving it
@@ -328,7 +334,7 @@ function reconcileThinkingItem(messages: MessageBlock[], event: ChatEvent): Mess
   return null
 }
 
-function applyEvent(messages: MessageBlock[], event: ChatEvent): MessageBlock[] {
+function applyEvent(messages: MessageBlock[], event: ChatEvent, projectedPart?: MessagePart): MessageBlock[] {
   const thinkingUpdate = reconcileThinkingItem(messages, event)
   if (thinkingUpdate) return thinkingUpdate
   let msgs = [...messages]
@@ -397,7 +403,7 @@ function applyEvent(messages: MessageBlock[], event: ChatEvent): MessageBlock[] 
   }
 
   const toolUseId = toolUseIdOf(event)
-  const part: MessagePart = {
+  const part: MessagePart = projectedPart ?? {
     type: event.type as MessagePart["type"],
     content: event.content || event.toolResult || "",
     toolName: event.toolName || undefined,
@@ -441,7 +447,7 @@ function applyEvent(messages: MessageBlock[], event: ChatEvent): MessageBlock[] 
     }
   }
 
-  lastBlock.parts.push({ ...part, isPartial: event.type === "thinking" ? event.isPartial ?? true : true })
+  lastBlock.parts.push(projectedPart ?? { ...part, isPartial: event.type === "thinking" ? event.isPartial ?? true : true })
   // A launching tool call can arrive after work that names it (reconnect,
   // out-of-order delivery). Its parked children attach now.
   if (part.type === "tool_use" && toolUseId && collectOrphans(msgs).length > 0)

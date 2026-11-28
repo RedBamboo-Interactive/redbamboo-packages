@@ -655,6 +655,7 @@ function partLabel(part: MessagePart): string {
   switch (part.type) {
     case "provider_switch": return "Provider switched"
     case "thinking": return "Thinking"
+    case "question_activity": return "Answered question"
     case "tool_use": return part.toolName === CONTEXT_COMPACTION_TOOL_NAME
       ? "Context compaction"
       : part.toolName?.startsWith("event:") ? parseEventPart(part)?.label ?? part.toolName.slice(6) : getEffectiveToolName(part.toolName, part.toolInput) || "Tool"
@@ -806,8 +807,8 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
   })
   const visibleJobs = minimal
     ? [...(rowJobs ?? []).filter(job => positions.includes(launchAt.get(job.id) ?? -1)), ...trailingJobs] : []
-  const providerSwitchCount = squares.filter(part => part.type === "provider_switch").length
-  const count = markers.length - providerSwitchCount + visibleJobs.length
+  const collapsedVisibleCount = squares.filter(part => part.type === "provider_switch" || part.type === "question_activity").length
+  const count = markers.length - collapsedVisibleCount + visibleJobs.length
   const failed = minimal
     ? markers.filter(marker => marker.failed).length + visibleJobs.filter(job => job.state === "failed").length : 0
   const activeMarker = minimal
@@ -837,7 +838,7 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
 
   return (
     <>
-      {(!minimal || count > 0 || providerSwitchCount > 0 || !!turnOrigins?.length) && (
+      {(!minimal || count > 0 || collapsedVisibleCount > 0 || !!turnOrigins?.length) && (
         <div ref={friezeRef} className="flex flex-wrap items-center gap-[3px] py-1.5 px-0.5"
           style={quiet ? { gap: 2.5 } : collapsed ? { columnGap: 8 } : undefined}>
           {minimal && count > 0 && (
@@ -850,7 +851,8 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
             const origins = originsBefore(i).map(entry => <TurnOriginDot key={`origin:${entry.turnKey}`} origin={entry.origin} />)
             const jobs = (rowJobs ?? []).filter(job => launchAt.get(job.id) === positions[i]).map(twinOf)
             const providerSwitch = part.type === "provider_switch"
-            if (collapsed && !waitingApproval && !providerSwitch) return [...origins, ...jobs]
+            const answeredQuestion = part.type === "question_activity"
+            if (collapsed && !waitingApproval && !providerSwitch && !answeredQuestion) return [...origins, ...jobs]
             const inFlight = turnActive || backgroundActive
             const event = isEventPart(part)
             const squareEvent = usesSquareEventMarker(part)
@@ -870,7 +872,7 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
                 title={note ? undefined : part.task ? `${label}: ${part.task.status}` : label}
                 aria-label={queueStatus ? `${label}: ${queueStatus.label}` : part.task ? `${label}: ${part.task.status}` : label}
                 data-input-message-uid={event ? part.messageUid : undefined}
-                data-slot={providerSwitch ? "provider-switch-marker" : note ? "agent-note-marker" : undefined}
+                data-slot={answeredQuestion ? "answered-question-marker" : providerSwitch ? "provider-switch-marker" : note ? "agent-note-marker" : undefined}
                 data-direction={note ? (squareEvent ? "sent" : "received") : undefined}
                 data-part-index={positions[i]}
                 data-tool-use-id={part.toolUseId}
@@ -1306,6 +1308,18 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
 
         <div className="overflow-y-auto p-4 flex-1 min-h-0">
           {background}
+          {part.questionAnswers && (
+            <dl className="space-y-4 text-sm" data-slot="answered-question-details">
+              {part.questionAnswers.map((entry, index) => (
+                <div key={index}>
+                  <dt className="font-medium whitespace-pre-wrap">{entry.question}</dt>
+                  <dd className="mt-1 whitespace-pre-wrap break-words text-text-muted">
+                    {entry.secret ? "Secret answer hidden" : entry.answers?.join("\n") || "Answer unavailable for this question"}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {isToolUse && part.toolInput && (
             <div className="mb-3">
               <div className="text-[10px] uppercase text-text-muted mb-1.5 font-semibold">Input</div>

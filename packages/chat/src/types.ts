@@ -89,7 +89,9 @@ export interface MessagePart {
   messageUid?: string
   /** A host event part the host put where the turn received it, from its canonical input record. */
   inputPlaced?: boolean
-  type: "text" | "thinking" | "tool_use" | "tool_result" | "error" | "audio" | "image" | "task" | "provider_switch"
+  /** Read-only projection of an answered native question, keyed by messageId. */
+  questionAnswers?: QuestionActivityAnswer[]
+  type: "text" | "thinking" | "tool_use" | "tool_result" | "error" | "audio" | "image" | "task" | "provider_switch" | "question_activity"
   content: string
   toolName?: string
   toolInput?: string
@@ -239,7 +241,8 @@ export interface ChatEvent {
   isPartial?: boolean
   /**
    * `question` / `question_resolved` are control events, not conversation:
-   * they open and close a pending question rather than adding a message part.
+   * they open and close a pending question. A Codex answer receipt projects
+   * to a read-only activity part without changing the pending control.
    * See process-stream-event.ts for why the pending question can't be inferred
    * from the parts alone.
    */
@@ -730,6 +733,12 @@ export interface StructuredQuestion {
   header?: string
   multiSelect: boolean
   options: QuestionOption[]
+}
+
+export interface QuestionActivityAnswer {
+  question: string
+  answers?: string[]
+  secret: boolean
 }
 
 export interface PendingQuestion {
