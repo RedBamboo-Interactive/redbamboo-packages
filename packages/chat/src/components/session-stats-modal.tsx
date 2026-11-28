@@ -29,7 +29,7 @@ import { formatProviderUsageWindow, remainingProviderUsage, usageToneColor } fro
 import { formatModelName } from "../lib/model-name"
 import { formatProviderEffort } from "../lib/provider-effort"
 import { deriveOpenedMemory, deriveUsedSkills, formatPromptCacheCounts, withoutPaths } from "../lib/session-info-usage"
-import { ACCESS_LEVEL_DESCRIPTIONS, ACCESS_LEVEL_LABELS, accessLevelChoices, isAccessLevel, type AccessLevelChoice } from "../lib/access-level"
+import { ACCESS_LEVEL_LABELS, accessLevelChoices, isAccessLevel, type AccessLevelChoice } from "../lib/access-level"
 
 interface Props extends Omit<SessionInfoButtonProps, "loadProviderUsage" | "open" | "onOpenChange" | "stats"> {
   open: boolean
@@ -611,11 +611,6 @@ function AccessLevelRow({ level, cap, choices, onChange, onRaiseCap, fullAccessE
             : option.label
         }}
       />
-      {shown && (
-        <p data-slot="access-level-description" className="pb-1 text-right text-[11px] leading-snug text-text-muted">
-          {ACCESS_LEVEL_DESCRIPTIONS[shown]}
-        </p>
-      )}
       {!!cap && aboveCap.length > 0 && (
         <div className="pb-1 text-right text-[11px] leading-snug text-text-muted">
           <p>This session's cap is {ACCESS_LEVEL_LABELS[cap]}. A signed-in person can raise it.</p>

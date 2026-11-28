@@ -8,13 +8,6 @@ const { chromium } = require(require.resolve("playwright", { paths: [path.resolv
 // Mounted shared-Chat fixture for access levels: the Info modal's Permissions row and the Info
 // button's Full tint, and the approval card on a tool call through its whole lifecycle. Phone
 // width (390 px) first, since that is where Laurent mostly reads the chat.
-const DESCRIPTIONS = {
-  plan: "Reads and plans, changes nothing.",
-  ask: "Edits files in the project, asks before anything else.",
-  auto: "A safety check approves routine actions and blocks risky ones.",
-  full: "Runs everything without asking.",
-}
-
 async function main() {
   const packageRoot = path.resolve(__dirname, "../..")
   const scratch = process.env.REDLEAF_SCRATCH_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "chat-access-levels-"))
@@ -53,7 +46,6 @@ async function main() {
     const shot = (page, name) => page.screenshot({ path: path.join(shots, `${name}.png`) })
     const trigger = page => page.locator('[data-slot="session-info-trigger"]')
     const row = page => page.locator('[data-slot="access-level-row"]')
-    const description = page => page.locator('[data-slot="access-level-description"]')
     const setting = (page, name) => page.locator(name === "permissions"
       ? '[data-slot="access-level-select"]' : '[data-slot="session-info-' + name + '"]')
     const settingTrigger = (page, name) => setting(page, name).getByRole("button")
@@ -89,7 +81,7 @@ async function main() {
       await row(page).waitFor()
     }
 
-    // ── The row: supported levels, Full off with its link, the description follows the choice ──
+    // ── The row: supported levels, Full off with its link ──
     {
       const { page, errors, close } = await open("view=modal&level=ask&full=off")
       assert.equal(await trigger(page).getAttribute("aria-label"), "Open session info")
@@ -101,7 +93,6 @@ async function main() {
       assert.equal(await item(menu, "auto").isEnabled(), true)
       await page.keyboard.press("Escape")
       await menu.waitFor({ state: "hidden" })
-      assert.equal(await description(page).innerText(), DESCRIPTIONS.ask)
       const link = page.locator('[data-slot="full-access-settings-link"]')
       assert.equal(await link.innerText(), "Enable Full access in Settings")
       assert.equal(await link.getAttribute("href"), "#/settings/agent-permissions")
@@ -110,14 +101,12 @@ async function main() {
 
       await choose(page, "permissions", "Plan")
       await selected(page, "permissions", "plan").waitFor()
-      assert.equal(await description(page).innerText(), DESCRIPTIONS.plan)
       assert.deepEqual(await page.evaluate(() => window.__changes), [{ accessLevel: "plan" }])
       await choose(page, "permissions", "Auto")
       await selected(page, "permissions", "auto").waitFor()
-      assert.equal(await description(page).innerText(), DESCRIPTIONS.auto)
       assert.deepEqual(errors, [])
       await close()
-      check("phone: Permissions row shows the supported levels, Full disabled with its Settings link, description follows the choice")
+      check("phone: Permissions row shows the supported levels, Full disabled with its Settings link")
     }
 
     // ── Only the provider's levels; levels above the cap disabled ──
@@ -348,7 +337,6 @@ async function main() {
       await alert.waitFor()
       assert.equal(await alert.innerText(), "Raising the access level needs you to be present.")
       assert.equal(await selected(page, "permissions", "ask").count(), 1, "the previous selection stays")
-      assert.equal(await description(page).innerText(), DESCRIPTIONS.ask)
       assert(await fitsDialog(page))
       await shot(page, "03-phone-modal-refused")
       assert.deepEqual(errors, [])
@@ -372,7 +360,8 @@ async function main() {
       assert.match(color, /oklch|rgb/)
       await shot(page, "04-phone-info-button-full")
       await openModal(page)
-      assert.equal(await description(page).innerText(), DESCRIPTIONS.full)
+      await selected(page, "permissions", "full").waitFor()
+      assert.equal(await row(page).getByText("Runs everything without asking.", { exact: true }).count(), 0)
       assert.deepEqual(errors, [])
       await close()
       check("Info button turns amber with a shield and says Full access is on")
