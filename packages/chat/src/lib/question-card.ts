@@ -1,5 +1,14 @@
 import type { MessagePart, PendingQuestion, StructuredQuestion } from "../types"
 import { parseStructuredQuestions } from "./process-stream-event.ts"
+import type { ActivityTimelineRow } from "./activity-timeline.ts"
+
+/** One assistant row owns the live control even when its source block is split. */
+export function questionCardRowKey(rows: readonly ActivityTimelineRow[], assistantIndex: number): string | undefined {
+  const candidates = rows.filter(row => row.kind !== "event-row" && row.sourceIndices.includes(assistantIndex))
+  return (candidates.filter(row => row.block.parts.some(
+    part => part.type === "tool_use" && part.toolName === "AskUserQuestion",
+  )).at(-1) ?? candidates.at(-1))?.key
+}
 
 export interface QuestionCardContent {
   question: string

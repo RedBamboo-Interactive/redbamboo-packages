@@ -21,6 +21,8 @@ import { PART_COLOR, getPartColor } from "../lib/part-colors"
 import { parseEventPart } from "./event-view"
 import { MaintenanceNotice } from "./maintenance-notice"
 import { PendingQuestionLine } from "./pending-question-line"
+import { QuestionCard } from "./question-card"
+import { questionCardRowKey } from "../lib/question-card"
 import { PermissionApprovalCard } from "./permission-approval-card"
 import { answerableQuestion, isPermissionQuestion, toolUseIdOf, unanchoredApprovals as findUnanchoredApprovals, visibleApprovals } from "../lib/permission-approval"
 import { MorphSpinner } from "./morph-spinner"
@@ -857,7 +859,7 @@ export function ChatPanel(props: ChatPanelProps) {
     />
   )
 
-  if (messages.length === 0 && !header && visibleOutgoing.length === 0 && !eventPlacement?.waiting.size && !isStreaming) {
+  if (messages.length === 0 && !header && visibleOutgoing.length === 0 && !eventPlacement?.waiting.size && !isStreaming && !answerable) {
     return (
       <div data-slot="chat-panel" className={`flex-1 flex flex-col min-h-0 min-w-0 ${className || ""}`}>
         <div className="flex-1 flex flex-col items-center justify-center gap-4 text-text-muted">
@@ -937,6 +939,10 @@ export function ChatPanel(props: ChatPanelProps) {
         && visual.row.sourceIndices.includes(lastAssistantIndex)).at(-1)?.key ?? null
     : null
   const standaloneApprovals = unanchored.length && !fallbackApprovalRowKey ? unanchored : NO_APPROVALS
+  const liveQuestionRowKey = questionCardRowKey(timelineRows, lastAssistantIndex)
+  const answerLiveQuestion: typeof onAnswerQuestion = answerable && onAnswerQuestion
+    ? (answer, payload) => onAnswerQuestion(answer, { ...payload, requestId: answerable.requestId })
+    : undefined
   return (
     <div data-slot="chat-panel" className={`flex-1 flex flex-col min-h-0 min-w-0 relative ${className || ""}`}>
       {header && <div className="shrink-0">{header}</div>}
@@ -965,6 +971,15 @@ export function ChatPanel(props: ChatPanelProps) {
             <ChatJobsContext.Provider value={jobsStore}>
               {visualTimeline.map((visual) => {
                 if (visual.kind === "status") return <div key={visual.key}>
+                  {answerable && !liveQuestionRowKey && (
+                    <QuestionCard
+                      key={answerable.requestId}
+                      question={answerable.question}
+                      questions={answerable.questions ?? null}
+                      status="pending"
+                      onAnswer={answerLiveQuestion}
+                    />
+                  )}
                   {standaloneApprovals.map(approval => (
                     <PermissionApprovalCard key={approval.key} approval={approval}
                       onDecide={onPermissionDecision && approval.requestId
@@ -992,6 +1007,7 @@ export function ChatPanel(props: ChatPanelProps) {
                 }
                 const index = row.sourceIndices[row.sourceIndices.length - 1] ?? 0
                 const isLastAssistant = row.sourceIndices.includes(lastAssistantIndex)
+                const ownsQuestion = row.key === liveQuestionRowKey
                 // A content row from one message: its menu acts on that whole message.
                 const singleSource = row.kind === "message" && row.sourceIndices.length === 1
                 const reconcilesAnimatedOutgoing = block.role === "user" && settledUids.includes(String(block.id))
@@ -1013,9 +1029,9 @@ export function ChatPanel(props: ChatPanelProps) {
                     permissionMode={permissionMode}
                     onExecutePlan={onExecutePlan}
                     planFileContent={hasExitPlanPart(block) ? planFileContent : null}
-                    pendingQuestion={isLastAssistant ? answerable : null}
-                    questionOutcome={isLastAssistant ? questionOutcome : undefined}
-                    onAnswerQuestion={isLastAssistant && answerable ? onAnswerQuestion : undefined}
+                    pendingQuestion={ownsQuestion ? answerable : null}
+                    questionOutcome={ownsQuestion ? questionOutcome : undefined}
+                    onAnswerQuestion={ownsQuestion ? answerLiveQuestion : undefined}
                     permissionApprovals={approvals}
                     unanchoredApprovals={visual.key === fallbackApprovalRowKey ? unanchoredApprovals : undefined}
                     onPermissionDecision={onPermissionDecision}

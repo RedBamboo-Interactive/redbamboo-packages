@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import type { ChatEvent, MessageBlock, MessagePart, PendingQuestion, QuestionState } from "../types"
 import { processStreamEvent } from "./process-stream-event.ts"
-import { resolveQuestionCardContent } from "./question-card.ts"
+import { questionCardRowKey, resolveQuestionCardContent } from "./question-card.ts"
+import { projectActivityTimeline } from "./activity-timeline.ts"
 
 const toolInput = JSON.stringify({
   questions: [{
@@ -64,4 +65,31 @@ test("the card stays up through the whole question lifecycle", () => {
     const card = resolveQuestionCardContent(result.pendingQuestion, ask)
     assert.equal(card?.questions?.[0].options.length, 2, `card missing after ${event.type}`)
   }
+})
+
+test("three visual rows for one Codex assistant block have one live question owner", () => {
+  const blocks: MessageBlock[] = [{
+    id: "resumed", role: "assistant", timestamp: "2026-11-28T16:33:50Z",
+    parts: [
+      { type: "thinking", content: "Check the runtime." },
+      { type: "text", content: "I will reopen the question." },
+      { type: "tool_use", toolName: "Bash", content: "" },
+    ],
+  }]
+  const rows = projectActivityTimeline(blocks)
+  assert.deepEqual(rows.map(row => row.sourceIndices), [[0], [0], [0]])
+  const owner = questionCardRowKey(rows, 0)
+  assert.equal(owner, rows[2].key)
+  assert.equal(rows.filter(row => row.key === owner).length, 1)
+  assert.equal(questionCardRowKey(rows, -1), undefined)
+  assert.equal(questionCardRowKey([], 0), undefined)
+})
+
+test("an anchored Claude question stays with its tool when commentary follows it", () => {
+  const rows = projectActivityTimeline([{
+    id: "anchored", role: "assistant", timestamp: "2026-11-28T16:33:50Z",
+    parts: [partialAsk, { type: "text", content: "One more detail." }],
+  }])
+  assert.equal(rows.length, 2)
+  assert.equal(questionCardRowKey(rows, 0), rows[0].key)
 })

@@ -578,6 +578,7 @@ export const ChatMessage = memo(function ChatMessage({
         )}
         {questionCard && (
           <QuestionCard
+            key={pendingQuestion?.requestId ?? askQuestionPart?.toolUseId ?? askQuestionPart?.messageId}
             question={questionCard.question}
             questions={questionCard.questions}
             status={questionCardStatus(!!pendingQuestion, questionOutcome, askQuestionPart, block.parts)}
