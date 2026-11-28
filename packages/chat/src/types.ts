@@ -1191,6 +1191,8 @@ export interface ActivityStatusItem {
   shape?: "square" | "circle" | "twin"
   /** Moves while true; waiting, blocked or unknown work stays still. */
   running: boolean
+  /** Phosphor classes of the glyph its details dialog shows beside its shape, as the row shows its group's icon. */
+  icon?: string
   /** Body of the details dialog; `close` dismisses it, e.g. before navigating away. */
   renderDetails: (close: () => void) => React.ReactNode
 }

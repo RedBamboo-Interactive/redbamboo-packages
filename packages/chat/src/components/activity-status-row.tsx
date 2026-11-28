@@ -103,6 +103,7 @@ export function ActivityItemDialog({ item, onClose }: { item: ActivityStatusItem
         <DialogContent motion="snappy" className="max-w-md sm:max-w-lg max-h-[70vh] flex flex-col p-0 gap-0">
           <DialogHeader className="flex-row items-center gap-2.5 px-4 py-3 border-b border-border-subtle shrink-0">
             <div className={`h-3 shrink-0 ${item.shape === "twin" ? "w-[27px] rounded-[2px]" : item.shape === "circle" ? "w-3 rounded-full" : "w-3 rounded-[2px]"}`} style={{ backgroundColor: item.color }} />
+            {item.icon && <i aria-hidden="true" data-slot="activity-item-icon" className={`${item.icon} text-[10px] opacity-60 shrink-0`} />}
             <DialogTitle className="text-sm truncate">{item.title}</DialogTitle>
           </DialogHeader>
           <div className="overflow-y-auto p-4 flex-1 min-h-0">{item.renderDetails(onClose)}</div>

@@ -255,6 +255,9 @@ async function main() {
     await statePage.screenshot({ path: path.join(shots, "08-state-leads-row-400.png") })
     await stateRow.locator('[data-slot="activity-open"]').click()
     await statePage.locator('[data-slot="dialog-content"]').locator('[data-slot="fixture-state"]').waitFor()
+    // The dialog's header wears the item's icon beside its shape, as the row wears it beside the words.
+    assert.equal(await statePage.locator('[data-slot="dialog-content"] [data-slot="activity-item-icon"].ph-check-circle').count(), 1)
+    assert.equal(await stateRow.locator('[data-slot="streaming-status-line"] > i.ph-check-circle').count(), 1)
     await statePage.keyboard.press("Escape")
     // While the session works, the spinner is the session's and stays.
     await statePage.goto(`${origin}?stateLead&streaming`)

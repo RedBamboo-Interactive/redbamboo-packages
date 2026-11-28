@@ -95,9 +95,10 @@ const hostActivity: ActivityStatusGroup = {
 // A host state that is itself a square in the spinner's colour, as Nova's discussion state: its marker leads the row.
 const stateActivity: ActivityStatusGroup = {
   label: "Idle",
+  icon: "ph-bold ph-check-circle",
   openKey: "state",
   items: [
-    { key: "state", title: "Status", label: "Idle", color: "rgb(45 212 191)", shape: "square", running: false,
+    { key: "state", title: "Status", label: "Idle", color: "rgb(45 212 191)", shape: "square", running: false, icon: "ph-bold ph-check-circle",
       renderDetails: () => <div data-slot="fixture-state">The discussion is idle.</div> },
     delegation("d1", "Sentinel shield for Discord and Commons", true),
   ],
