@@ -510,10 +510,14 @@ export const ChatMessage = memo(function ChatMessage({
     return approval ? [approval] : []
   })
 
+  // Leave room for the frieze's hover and focus paint outside its row.
+  const contentOverflow = groups.some(group => group.kind === "frieze")
+    ? "flow-root overflow-clip [overflow-clip-margin:8px]" : "overflow-hidden"
+
   return (
     <>
     <div ref={rowRef} className={`${compactAfter ? "mb-0" : "mb-4"} min-w-0 group/msg relative`} {...entranceRowProps} data-actions={actionsOpen || undefined} {...touchProps}>
-      <div className="relative max-w-full min-w-0 overflow-hidden">
+      <div className={`relative max-w-full min-w-0 ${contentOverflow}`}>
         {portraitSender && portrait("left")}
         {senderName && !portraitSender && (
           <div className="flex items-center gap-1.5 mb-1.5">
