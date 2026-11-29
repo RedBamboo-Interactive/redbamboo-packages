@@ -258,7 +258,7 @@ export function useMessageQueue({ sessionId, persistQueue = true, isStreaming, d
     store.update(previous => enqueue(previous, entry))
   }, [store, remote, submitRemote, sessionId])
 
-  const cancel = useCallback((id: string) => {
+  const cancel = useCallback((id: string, waitForReceipt = false) => {
     const item = store.getSnapshot().queue.find(message => message.id === id)
     if (remote && sessionId) {
       if (!item?.optimistic) {
@@ -269,7 +269,8 @@ export function useMessageQueue({ sessionId, persistQueue = true, isStreaming, d
       if (storage) saveQueue(storage, sessionId, loadQueue(storage, sessionId).filter(message => message.id !== id), Date.now())
     }
     if (item?.attachments?.length) onDiscardAttachmentsRef.current?.(item.attachments)
-    store.update(previous => cancelEntry(previous, id))
+    // A posted event overlay remains until the server confirms cancellation.
+    if (!waitForReceipt || !remote || item?.optimistic) store.update(previous => cancelEntry(previous, id))
   }, [store, remote, sessionId])
 
   /** Removes an entry and hands it back, for pulling its text into the composer to edit. */
@@ -326,5 +327,5 @@ export function useMessageQueue({ sessionId, persistQueue = true, isStreaming, d
     if (remote && sessionId) settleRemoteMessageQueue(sessionId, messageUids)
   }, [remote, sessionId])
 
-  return { queue, add, addInput, cancel, pullback, retry, sendNow, steer, settleDelivered, remote }
+  return { queue, cancelledInputUids: storeSnapshot.cancelledInputUids, add, addInput, cancel, pullback, retry, sendNow, steer, settleDelivered, remote }
 }

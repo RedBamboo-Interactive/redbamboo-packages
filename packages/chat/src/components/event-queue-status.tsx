@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import type { QueuedMessage } from "../lib/message-queue"
-import { queuedMessageCanRetry, queuedMessageSendBlockedReason, queuedMessageStatusLabel } from "../lib/queue-status"
+import { failedHeadBlocksQueuedMessage, queuedMessageCanRetry, queuedMessageSendBlockedReason, queuedMessageStatusLabel } from "../lib/queue-status"
 import type { MessagePart } from "../types"
 
 export interface EventQueueStatus {
@@ -27,22 +27,26 @@ export function eventQueueStatus(
   onCancel: (id: string) => void,
   onSendNow: (id: string) => void,
   send?: EventSendAction,
+  pending = false,
 ): EventQueueStatus | undefined {
-  if (!item || item.appearance === "message" || item.remoteState === "delivered") return undefined
+  if (!item || (!pending && (item.appearance === "message" || item.remoteState === "delivered"))) return undefined
+  if (item.remoteState === "delivered") return { label: "Delivering update", failed: false, pending, actions: null }
   const sendBlockedReason = queuedMessageSendBlockedReason(item)
-  const alreadySteering = !!send?.steers && item.delivery === "steer-current" && !item.deliveryError
+  const deliveryFailed = item.remoteState === "failed" || !!item.deliveryError
+  const alreadySteering = !!send?.steers && item.delivery === "steer-current" && !deliveryFailed
   return {
-    label: queuedMessageStatusLabel(item, true),
-    failed: !!item.deliveryError,
+    label: deliveryFailed ? item.deliveryError ?? "Delivery failed" : queuedMessageStatusLabel(item, true),
+    failed: deliveryFailed || failedHeadBlocksQueuedMessage(item),
+    ...(pending ? { pending } : {}),
     actions: <>
       {queuedMessageCanRetry(item) && !alreadySteering && <button
         disabled={!!sendBlockedReason}
         onClick={() => onSendNow(item.id)}
         className="w-5 h-5 flex items-center justify-center rounded text-text-disabled hover:text-amber-400 hover:bg-overlay-6 transition-colors disabled:opacity-40 disabled:pointer-events-none"
-        title={sendBlockedReason ?? (item.deliveryError ? "Retry" : send?.title ?? "Send now (interrupts the current turn)")}
-        aria-label={item.deliveryError ? "Retry queued event" : "Send queued event now"}
+        title={sendBlockedReason ?? (deliveryFailed ? "Retry" : send?.title ?? "Send now (interrupts the current turn)")}
+        aria-label={deliveryFailed ? "Retry queued event" : "Send queued event now"}
       >
-        <i className={`ph-bold ${item.deliveryError ? "ph-arrow-clockwise" : "ph-paper-plane-tilt"} text-[10px]`} />
+        <i className={`ph-bold ${deliveryFailed ? "ph-arrow-clockwise" : "ph-paper-plane-tilt"} text-[10px]`} />
       </button>}
       {!item.admissionUncertain && <button
         onClick={() => onCancel(item.id)}

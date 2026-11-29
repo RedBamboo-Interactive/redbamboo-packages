@@ -21,14 +21,16 @@ const queued = (uid: string, remoteState: QueuedMessage["remoteState"], extra: P
   id: `client-${uid}`, remoteId: `q-${uid}`, text: "<nova-event>", messageUid: uid, remoteState, appearance: "queue", createdAt: T0, ...extra,
 })
 
-test("a waiting event isn't in the conversation, and the turn around it is untouched", () => {
+test("a waiting note leaves the transcript without changing the turn around it", () => {
   const before = text("turn", T0)
   const after = text("turn:segment:1", T2)
   const part = eventPart("note")
   for (const state of ["pending", "delivering", "failed"] as const) {
     const placed = placeQueuedEvents([before, eventBlock(T1, part), after], [queued("note", state)], true)
     assert.deepEqual(placed.messages.map(block => block.id), ["turn", "turn:segment:1"], state)
-    assert.equal(placed.waiting.get("client-note"), part, state)
+    const presentation = state === "failed" ? placed.waiting : placed.waitingMarkers
+    assert.equal(presentation.get("client-note"), part, state)
+    assert.equal(placed.waiting.size + placed.waitingMarkers.size, 1, state)
     assert.equal(placed.placedUids.has("note"), false, state)
   }
 })
@@ -39,7 +41,7 @@ test("only the waiting member leaves a merged group, with every other part's ide
     [queued("waiting", "pending")], true)
   assert.deepEqual(placed.messages[0]!.parts.map(part => part.messageUid ?? part.toolName), ["settled", "Read"])
   assert.equal(placed.messages[0]!.timestamp, T1)
-  assert.equal(placed.waiting.size, 1)
+  assert.equal(placed.waitingMarkers.size, 1)
 })
 
 test("nothing is hidden because its state is unknown: no queue item, or no remote state, stays put", () => {
@@ -54,28 +56,41 @@ test("a placed event stays at its place whatever its queue item still says", () 
   for (const state of ["pending", "delivering", "delivered", "failed"] as const) {
     const placed = placeQueuedEvents(messages, [queued("note", state)], true)
     assert.equal(placed.messages, messages, state)
-    assert.equal(placed.waiting.size, 0, state)
+    assert.equal(placed.waiting.size + placed.waitingMarkers.size, 0, state)
     assert.equal(placed.placedUids.has("note"), true, state)
   }
 })
 
-test("delivered with no record yet waits while the turn runs, so it moves once", () => {
+test("an unplaced note keeps its marker through a delivery receipt and end of turn", () => {
   const item = queued("note", "delivered", { delivery: "steer-current", deliveredAt: T1, timelineAt: T1 })
-  const placed = placeQueuedEvents([text("turn", T0), eventBlock(T0, eventPart("note"))], [item], true)
-  assert.deepEqual(placed.messages.map(block => block.id), ["turn"])
-  assert.equal(placed.waiting.has(item.id), true)
-  assert.equal(placed.placedUids.has("note"), false)
+  for (const streaming of [true, false]) {
+    const placed = placeQueuedEvents([text("turn", T0), eventBlock(T0, eventPart("note"))], [item], streaming)
+    assert.deepEqual(placed.messages.map(block => block.id), ["turn"])
+    assert.equal(placed.waitingMarkers.has(item.id), true)
+    assert.equal(placed.placedUids.has("note"), false)
+  }
   assert.equal(queuedMessageStatusLabel(item, true), "Sending into this turn")
   assert.equal(queuedMessageStatusLabel({ ...item, delivery: "after-current" }, true), "Delivering update")
   assert.equal(queuedMessageStatusLabel({ ...item, delivery: "after-current", steerUnavailable: true }, true), "Delivering update")
 })
 
-test("delivered with no record once the turn ended goes inline at its delivery time, never lost", () => {
-  const item = queued("note", "delivered", { deliveredAt: T1, timelineAt: T1 })
-  const placed = placeQueuedEvents([text("first", T0), eventBlock(T0, eventPart("note")), text("later", T2)], [item], false)
-  assert.deepEqual(placed.messages.map(block => block.id), ["first", "event-note", "later"])
+test("a delivered machine event still bridges at delivery time once the turn ends", () => {
+  const item = queued("weather", "delivered", { deliveredAt: T1, timelineAt: T1 })
+  const part = { ...eventPart("weather"), toolName: "event:weather" }
+  const messages = [text("first", T0), eventBlock(T0, part), text("later", T2)]
+  assert.equal(placeQueuedEvents(messages, [item], true).waiting.get(item.id), part)
+  const placed = placeQueuedEvents(messages, [item], false)
+  assert.deepEqual(placed.messages.map(block => block.id), ["first", "event-weather", "later"])
   assert.equal(placed.messages[1]!.timestamp, T1)
   assert.equal(placed.waiting.size, 0)
+})
+
+test("a cancellation removes the unplaced overlay, while an already placed record wins", () => {
+  const waiting = eventBlock(T0, eventPart("cancelled"))
+  const placed = eventBlock(T1, eventPart("placed", true))
+  const result = placeQueuedEvents([waiting, placed], [], true, new Set(["cancelled", "placed"]))
+  assert.deepEqual(result.messages, [placed])
+  assert.equal(result.placedUids.has("placed"), true)
 })
 
 test("the audit's queue copy stays gone: a waiting or delivered projected event never also draws a ghost", () => {
@@ -107,6 +122,6 @@ test("a batch's members each wait under their own uid", () => {
   const placed = placeQueuedEvents(
     [eventBlock(T1, ...members.map(uid => eventPart(uid)))],
     members.map(uid => queued(uid, "delivering", { deliveredMessageUid: "a" })), true)
-  assert.deepEqual([...placed.waiting.keys()], ["client-a", "client-b", "client-c"])
+  assert.deepEqual([...placed.waitingMarkers.keys()], ["client-a", "client-b", "client-c"])
   assert.equal(placed.messages.length, 0)
 })

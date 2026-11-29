@@ -811,7 +811,8 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
   })
   const visibleJobs = minimal
     ? [...(rowJobs ?? []).filter(job => positions.includes(launchAt.get(job.id) ?? -1)), ...trailingJobs] : []
-  const collapsedVisibleCount = squares.filter(part => part.type === "provider_switch" || part.type === "question_activity").length
+  const collapsedVisibleCount = markers.filter(({ part, queueStatus }) =>
+    part.type === "provider_switch" || part.type === "question_activity" || queueStatus?.pending).length
   const count = markers.length - collapsedVisibleCount + visibleJobs.length
   const failed = minimal
     ? markers.filter(marker => marker.failed).length + visibleJobs.filter(job => job.state === "failed").length : 0
@@ -856,7 +857,7 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
             const jobs = (rowJobs ?? []).filter(job => launchAt.get(job.id) === positions[i]).map(twinOf)
             const providerSwitch = part.type === "provider_switch"
             const answeredQuestion = part.type === "question_activity"
-            if (collapsed && !waitingApproval && !providerSwitch && !answeredQuestion) return [...origins, ...jobs]
+            if (collapsed && !waitingApproval && !providerSwitch && !answeredQuestion && !queueStatus?.pending) return [...origins, ...jobs]
             const inFlight = turnActive || backgroundActive
             const event = isEventPart(part)
             const squareEvent = usesSquareEventMarker(part)
@@ -865,13 +866,13 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
             const time = note ? agentNoteTime(parsed?.timestamp) : undefined
             const label = providerSwitch ? `${partLabel(part)}: ${part.content}`
               : note ? [note.lead + " " + note.discussion, time].filter(Boolean).join(" · ") : partLabel(part)
-            const inlineLabel = parsed?.inlineLabel ? parsed.label : null
+            const inlineLabel = !queueStatus?.pending && parsed?.inlineLabel ? parsed.label : null
             const paint = friezeMarkerPaint(density, color, { active: inFlight, failed, needsAttention: waitingApproval })
             const marker = (
               <button
                 type="button"
                 onClick={() => handleClick(part)}
-                className={`activity-marker w-2.5 h-2.5 ${event && !squareEvent ? "rounded-full" : "rounded-[2px]"} cursor-pointer${inFlight ? " square-jiggle" : " square-spawn"}${paint.highlight ? " quiet-frieze-marker" : ""}`}
+                className={`activity-marker w-2.5 h-2.5 ${event && (!squareEvent || queueStatus?.pending) ? "rounded-full" : "rounded-[2px]"} cursor-pointer${inFlight ? " square-jiggle" : " square-spawn"}${paint.highlight ? " quiet-frieze-marker" : ""}`}
                 style={{ ...paint.highlight, ...(quiet ? { width: 8, height: 8 } : {}) }}
                 title={note ? undefined : part.task ? `${label}: ${part.task.status}` : label}
                 aria-label={queueStatus ? `${label}: ${queueStatus.label}` : part.task ? `${label}: ${part.task.status}` : label}

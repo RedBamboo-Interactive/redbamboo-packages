@@ -3,6 +3,7 @@ import { drainStep, type QueuedMessage } from "./message-queue.ts"
 export interface MessageQueueStoreSnapshot {
   queue: QueuedMessage[]
   draining: boolean
+  cancelledInputUids?: ReadonlySet<string>
   revision: number
 }
 
@@ -15,7 +16,7 @@ export interface MessageQueueDrainClaim {
 export interface MessageQueueStore {
   getSnapshot(): MessageQueueStoreSnapshot
   subscribe(listener: () => void): () => void
-  update(updater: (queue: QueuedMessage[]) => QueuedMessage[]): void
+  update(updater: (queue: QueuedMessage[]) => QueuedMessage[], cancelledInputUids?: ReadonlySet<string>): void
   claimDrain(): MessageQueueDrainClaim | null
 }
 
@@ -31,8 +32,8 @@ export function createMessageQueueStore(
   let snapshot: MessageQueueStoreSnapshot = { queue: initialQueue, draining: false, revision: 0 }
   const listeners = new Set<() => void>()
 
-  const publish = (queue: QueuedMessage[], draining: boolean, persistQueue: boolean) => {
-    snapshot = { queue, draining, revision: snapshot.revision + 1 }
+  const publish = (queue: QueuedMessage[], draining: boolean, persistQueue: boolean, cancelledInputUids = snapshot.cancelledInputUids) => {
+    snapshot = { queue, draining, revision: snapshot.revision + 1, ...(cancelledInputUids ? { cancelledInputUids } : {}) }
     if (persistQueue) persist?.(queue)
     for (const listener of listeners) listener()
   }
@@ -43,10 +44,10 @@ export function createMessageQueueStore(
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    update(updater) {
+    update(updater, cancelledInputUids = snapshot.cancelledInputUids) {
       const next = updater(snapshot.queue)
-      if (next === snapshot.queue) return
-      publish(next, snapshot.draining, true)
+      if (next === snapshot.queue && cancelledInputUids === snapshot.cancelledInputUids) return
+      publish(next, snapshot.draining, next !== snapshot.queue, cancelledInputUids)
     },
     claimDrain() {
       if (snapshot.draining) return null

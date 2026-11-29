@@ -1,4 +1,5 @@
 import { eventInputMessageUid } from "./event-parts.ts"
+import { parseNovaEvent } from "./nova-event.ts"
 import type { ChatQueuedItem, ChatQueueSummary, ImageAttachment, MessageBlock, MessagePart, SendOptions, UploadedAttachment } from "../types"
 
 export interface QueuedMessage {
@@ -94,13 +95,22 @@ export interface QueuedEventPlacement {
   messages: MessageBlock[]
   /** Inputs that are in the conversation, at the place the turn received them. */
   placedUids: Set<string>
-  /** The projected part of each event still waiting, by queue item id. */
+  /** The projected part of each event still waiting in a queue row, by queue item id. */
   waiting: Map<string, MessagePart>
+  /** Unplaced Agent notes drawn in the frieze, by queue item id. */
+  waitingMarkers: Map<string, MessagePart>
+}
+
+/** Use the host projection for notes, and the tagged receipt for Agent-authored machine types. */
+export function isAgentNoteInput(part: MessagePart, item?: QueuedMessage): boolean {
+  return part.toolName === "event:agent-note" || part.toolName === "event:orchestration"
+    || part.toolName === "event:spark" || (!!item && parseNovaEvent(item.text)?.fromAgent === true)
 }
 
 /**
  * A queued event isn't in the conversation until it is processed, like a queued message. It waits
- * with the queue, and a delivered one whose canonical record hasn't arrived keeps waiting while the
+ * as a frieze marker for Agent notes, whose canonical record decides when the marker fills.
+ * Other events wait with the queue, and a delivered one whose canonical record hasn't arrived keeps waiting while the
  * turn runs (a steer is only folded in later; going inline first would move it twice). If the turn
  * ends with no record, it goes inline at its delivery time, as an outgoing message's bridge does.
  * An event with no queue item, or an unplaced one with no known state, is left exactly where it is:
@@ -110,6 +120,7 @@ export function placeQueuedEvents(
   messages: MessageBlock[],
   queue: readonly QueuedMessage[],
   isStreaming: boolean,
+  cancelledInputUids?: ReadonlySet<string>,
 ): QueuedEventPlacement {
   const placedUids = new Set<string>()
   for (const message of messages) {
@@ -124,16 +135,27 @@ export function placeQueuedEvents(
   }
 
   const waiting = new Map<string, MessagePart>()
+  const waitingMarkers = new Map<string, MessagePart>()
   const byUid = new Map(queue.flatMap(item => item.messageUid && item.remoteState ? [[item.messageUid, item] as const] : []))
-  if (byUid.size === 0) return { messages, placedUids, waiting }
+  if (byUid.size === 0 && !cancelledInputUids?.size) return { messages, placedUids, waiting, waitingMarkers }
 
   const bridged: MessageBlock[] = []
   let moved = false
   const remaining = messages.flatMap(block => {
     const parts = block.parts.filter(part => {
       const uid = eventInputMessageUid(part)
-      const item = uid && !part.inputPlaced ? byUid.get(uid) : undefined
+      if (!uid || part.inputPlaced) return true
+      if (cancelledInputUids?.has(uid)) {
+        moved = true
+        return false
+      }
+      const item = byUid.get(uid)
       if (!item) return true
+      if (isAgentNoteInput(part, item) && item.remoteState !== "failed" && !item.deliveryError && item.blockedReason !== "failed_head") {
+        if (!placedUids.has(uid)) waitingMarkers.set(item.id, part)
+        moved = true
+        return false
+      }
       const deliveredAt = item.remoteState === "delivered" ? queuedMessageTimelineTimestamp(item) : Number.NaN
       if (item.remoteState === "delivered" && !isStreaming) {
         if (!Number.isFinite(deliveredAt)) return true
@@ -147,14 +169,14 @@ export function placeQueuedEvents(
     if (parts.length === block.parts.length) return [block]
     return parts.length > 0 ? [{ ...block, parts }] : []
   })
-  if (!moved) return { messages, placedUids, waiting }
+  if (!moved) return { messages, placedUids, waiting, waitingMarkers }
 
   for (const block of bridged) {
     const time = Date.parse(block.timestamp)
     const after = remaining.findIndex(other => Date.parse(other.timestamp) > time)
     remaining.splice(after < 0 ? remaining.length : after, 0, block)
   }
-  return { messages: remaining, placedUids, waiting }
+  return { messages: remaining, placedUids, waiting, waitingMarkers }
 }
 
 export interface RemoteMessageAdmission {

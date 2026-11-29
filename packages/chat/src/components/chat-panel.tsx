@@ -12,7 +12,7 @@ import type { SquareRow } from "../lib/part-navigation"
 import { ActivityRowsContext } from "./activity-rows-context"
 import { Composer, type ComposerHandle } from "./composer"
 import { QueuedMessageGhost } from "./queued-message-ghost"
-import { canonicalUserMessageUids, isCanonicalQueuedMessage, isVisibleOutgoingMessage, placeQueuedEvents, queuedItemsByInputUid, queuedMessageTimelineTimestamp, type QueuedMessage } from "../lib/message-queue"
+import { canonicalUserMessageUids, isCanonicalQueuedMessage, isVisibleOutgoingMessage, isAgentNoteInput, placeQueuedEvents, queuedItemsByInputUid, queuedMessageTimelineTimestamp, type QueuedMessage } from "../lib/message-queue"
 import { ChatStatusLine, StreamingStatusLine } from "./streaming-status-line"
 import { BackgroundTaskList, BackgroundWorkContext, taskTitle, type BackgroundWorkContextValue } from "./background-task-view"
 import { ActivityItemDialog, ActivityNoteProvider, ActivityShapes, ActivityShapesProvider, type ActivityShape } from "./activity-status-row"
@@ -168,8 +168,8 @@ export function ChatPanel(props: ChatPanelProps) {
   const canonicalUserUids = useMemo(() => canonicalUserMessageUids(sourceMessages), [sourceMessages])
   const queuedEventsWait = !!props.queuedEventsWait
   const eventPlacement = useMemo(
-    () => queuedEventsWait ? placeQueuedEvents(sourceMessages, messageQueue.queue, isStreaming) : null,
-    [queuedEventsWait, sourceMessages, messageQueue.queue, isStreaming],
+    () => queuedEventsWait ? placeQueuedEvents(sourceMessages, messageQueue.queue, isStreaming, messageQueue.cancelledInputUids) : null,
+    [queuedEventsWait, sourceMessages, messageQueue.queue, isStreaming, messageQueue.cancelledInputUids],
   )
   // Everything below reads the conversation without the events that aren't in it yet.
   const messages = eventPlacement?.messages ?? sourceMessages
@@ -198,8 +198,8 @@ export function ChatPanel(props: ChatPanelProps) {
     if (settledUids.length > 0) messageQueue.settleDelivered(settledUids)
   }, [messageQueue.settleDelivered, settledKey])
   const visibleOutgoing = useMemo(() => messageQueue.queue.filter(
-    item => isVisibleOutgoingMessage(item, canonicalUserUids),
-  ), [canonicalUserUids, messageQueue.queue])
+    item => !eventPlacement?.waitingMarkers.has(item.id) && isVisibleOutgoingMessage(item, canonicalUserUids),
+  ), [canonicalUserUids, eventPlacement, messageQueue.queue])
 
   const enqueueMessage = useCallback((content: string, images?: ImageAttachment[], options?: SendOptions) => {
     const prepared = prepareMessage({ content, images })
@@ -220,7 +220,7 @@ export function ChatPanel(props: ChatPanelProps) {
 
   const handleSendQueued = useCallback((id: string) => {
     const current = messageQueue.queue.find(message => message.id === id)
-    if (current?.deliveryError) messageQueue.retry(id)
+    if (current?.remoteState === "failed" || current?.deliveryError) messageQueue.retry(id)
     else if (!messageQueue.sendNow()) interrupt()
   }, [messageQueue.queue, messageQueue.retry, messageQueue.sendNow, interrupt])
 
@@ -232,7 +232,7 @@ export function ChatPanel(props: ChatPanelProps) {
     : undefined, [eventSteers, isStreaming])
   const handleSendQueuedEvent = useCallback((id: string) => {
     const current = messageQueue.queue.find(message => message.id === id)
-    if (eventSteers && !current?.deliveryError && messageQueue.steer(id)) return
+    if (eventSteers && current?.remoteState !== "failed" && !current?.deliveryError && messageQueue.steer(id)) return
     handleSendQueued(id)
   }, [eventSteers, messageQueue.queue, messageQueue.steer, handleSendQueued])
 
@@ -240,9 +240,12 @@ export function ChatPanel(props: ChatPanelProps) {
   const { resolveHostEventStatus } = props
   const resolveEventQueueStatus = useCallback<ResolveEventQueueStatus>(part => {
     const uid = eventInputMessageUid(part)
-    const queued = uid ? eventQueueStatus(eventQueueByUid.get(uid), messageQueue.cancel, handleSendQueuedEvent, eventSend) : undefined
+    const item = uid ? eventQueueByUid.get(uid) : undefined
+    if (queuedEventsWait && part.inputPlaced && isAgentNoteInput(part, item) && item?.remoteState !== "failed") return undefined
+    const pending = !!item && !!eventPlacement?.waitingMarkers.has(item.id) && !part.inputPlaced
+    const queued = eventQueueStatus(item, id => messageQueue.cancel(id, pending), handleSendQueuedEvent, eventSend, pending)
     return queued ?? resolveHostEventStatus?.(part)
-  }, [eventQueueByUid, messageQueue.cancel, handleSendQueuedEvent, eventSend, resolveHostEventStatus])
+  }, [eventQueueByUid, eventPlacement, queuedEventsWait, messageQueue.cancel, handleSendQueuedEvent, eventSend, resolveHostEventStatus])
 
   // The host's marker preference, except where a marker needs attention.
   const { isFriezeMarkerVisible, friezeDensity } = props
@@ -509,7 +512,7 @@ export function ChatPanel(props: ChatPanelProps) {
     })
   }, [])
 
-  const outgoingLayoutKey = [...visibleOutgoing, ...messageQueue.queue.filter(item => eventPlacement?.waiting.has(item.id))].map(item => (
+  const outgoingLayoutKey = [...visibleOutgoing, ...messageQueue.queue.filter(item => eventPlacement?.waiting.has(item.id) || eventPlacement?.waitingMarkers.has(item.id))].map(item => (
     `${item.id}:${item.appearance ?? "queue"}:${item.remoteState ?? "local"}`
   )).join("\u0000")
 
@@ -859,7 +862,7 @@ export function ChatPanel(props: ChatPanelProps) {
     />
   )
 
-  if (messages.length === 0 && !header && visibleOutgoing.length === 0 && !eventPlacement?.waiting.size && !isStreaming && !answerable) {
+  if (messages.length === 0 && !header && visibleOutgoing.length === 0 && !eventPlacement?.waiting.size && !eventPlacement?.waitingMarkers.size && !isStreaming && !answerable) {
     return (
       <div data-slot="chat-panel" className={`flex-1 flex flex-col min-h-0 min-w-0 ${className || ""}`}>
         <div className="flex-1 flex flex-col items-center justify-center gap-4 text-text-muted">
@@ -877,7 +880,8 @@ export function ChatPanel(props: ChatPanelProps) {
 
   const visibleMessages = startIndex > 0 ? messages.slice(startIndex) : messages
   const previousProvider = activityProviderBefore(messages, startIndex)
-  const timelineRows = projectActivityTimeline(visibleMessages, startIndex, props.eventRows?.isRow, isMarkerShown, previousProvider)
+  const waitingMarkers = eventPlacement ? [...eventPlacement.waitingMarkers.values()] : undefined
+  const timelineRows = projectActivityTimeline(visibleMessages, startIndex, props.eventRows?.isRow, isMarkerShown, previousProvider, waitingMarkers)
   timelineRowsRef.current = timelineRows
   // A job is a twin right after the square of the tool call that launched it; one no loaded
   // result names sits at the end of its block's last frieze row (a row with none gets one). Not rendered: not shown. A row's list keeps its reference while its

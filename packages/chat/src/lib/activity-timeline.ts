@@ -90,6 +90,7 @@ export function projectActivityTimeline(
   isEventRow?: (part: MessagePart) => boolean,
   isMarkerShown?: FriezeMarkerVisibility,
   previousProvider?: string,
+  waitingMarkers: readonly MessagePart[] = [],
 ): ActivityTimelineRow[] {
   const rows: ActivityTimelineRow[] = []
   let activityParts: MessagePart[] = []
@@ -125,7 +126,7 @@ export function projectActivityTimeline(
       origins = activityOrigins.map(entry => ({ ...entry, before: visible.kept.filter(index => index < entry.before).length }))
       parts = visible.parts
       // Sources follow what is drawn; an origin's own block stays a source.
-      sources = [...activityOriginSources, ...visible.kept.map(index => activityPartSources[index]!)]
+      sources = [...activityOriginSources, ...visible.kept.flatMap(index => activityPartSources[index] === undefined ? [] : [activityPartSources[index]])]
         .sort((a, b) => a - b)
       if (!parts.some(part => part.type !== "tool_result") && !origins.length) {
         resetActivity()
@@ -262,6 +263,17 @@ export function projectActivityTimeline(
       activitySources.push(sourceIndex)
     }
     flushContent()
+  }
+
+  // Waiting notes join the trailing frieze without contributing any transcript positions.
+  if (waitingMarkers.length) {
+    activityFirstBlock ??= {
+      id: "queued-events", role: "assistant", parts: [],
+      timestamp: blocks.at(-1)?.timestamp ?? "",
+    }
+    activityLastBlock ??= activityFirstBlock
+    activityAnchor ??= "queued-events"
+    activityParts.push(...waitingMarkers)
   }
   flushActivity()
 

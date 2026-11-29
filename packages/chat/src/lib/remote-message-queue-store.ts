@@ -90,6 +90,10 @@ export async function refreshRemoteMessageQueue(sessionId: string): Promise<void
       // its older state (or resurrect a settled bridge) while the next read runs.
       if (entry.invalidated) continue
       const authoritative = snapshot.items
+      const previousCancelled = entry.store.getSnapshot().cancelledInputUids
+      const cancelled = new Set(authoritative.filter(item => item.state === "cancelled").map(item => item.messageUid))
+      const cancelledInputUids = cancelled.size === (previousCancelled?.size ?? 0)
+        && [...cancelled].every(uid => previousCancelled?.has(uid)) ? previousCancelled : cancelled
       const server = authoritative
         .map(item => ({ item, previous: entry.store.getSnapshot().queue.find(message => matches(item, message)) }))
         // Delivered receipts remain only when they bridge a bubble already visible in this client.
@@ -105,7 +109,7 @@ export async function refreshRemoteMessageQueue(sessionId: string): Promise<void
         if (next.length === previous.length && next.every((message, index) => sameMessage(message, previous[index]!)))
           return previous
         return next
-      })
+      }, cancelledInputUids)
     } while (entry.invalidated)
   })().finally(() => { entry.refresh = undefined })
   return entry.refresh
