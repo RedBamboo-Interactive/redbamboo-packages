@@ -1,6 +1,21 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { Badge, EntityCard, Input, NodeIcon, cn, nodeIdentity } from "@redbamboo/ui"
+import {
+  Badge,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  EntityCard,
+  Input,
+  NodeIcon,
+  buttonVariants,
+  cn,
+  nodeIdentity,
+} from "@redbamboo/ui"
 import type {
+  SessionInfoAttachment,
+  SessionInfoCapabilityKind,
   SessionInfoInstructions,
   SessionInfoMemory,
   SessionInfoNode,
@@ -8,6 +23,7 @@ import type {
   SessionInfoSkills,
   SessionInfoWorkspace,
 } from "../types"
+import { PermissionApprovalCard } from "./permission-approval-card"
 import { skillKey, withoutPaths, type MemoryAccess, type OpenedMemoryFile, type UsedSkill } from "../lib/session-info-usage"
 
 /**
@@ -129,79 +145,259 @@ export function PartialHistoryHint({ show }: { show?: boolean }) {
   )
 }
 
-/* ── Skills ───────────────────────────────────────────────────────────────── */
+/* ── Capabilities: Skills and MCP servers ─────────────────────────────────── */
+
+const DEFAULT_MCP_ICON = "ph-bold ph-plugs-connected"
+const KIND_LABEL: Record<SessionInfoCapabilityKind, string> = { skill: "Skill", mcp: "MCP server" }
+
+function capabilityIcon(kind: SessionInfoCapabilityKind | undefined, icon?: string | null): string {
+  return icon || (kind === "mcp" ? DEFAULT_MCP_ICON : DEFAULT_SKILL_ICON)
+}
 
 export interface ResolvedSkill extends SessionInfoSkill {
   used?: number
 }
 
-/** The skills the conversation used (known or not) and the ones the agent has but did not use. */
-export function resolveSkills(skills: SessionInfoSkills, used: readonly UsedSkill[]): { used: ResolvedSkill[]; available: ResolvedSkill[] } {
-  const byKey = new Map<string, SessionInfoSkill>()
-  for (const skill of skills.items) {
-    byKey.set(skillKey(skill.slug ?? skill.name), skill)
-    byKey.set(skillKey(skill.name), skill)
-  }
-  const usedKeys = new Set<string>()
-  const usedSkills = used.map(entry => {
-    const known = byKey.get(skillKey(entry.name))
-    if (known) usedKeys.add(known.id)
-    return { ...(known ?? { id: `used:${skillKey(entry.name)}`, name: entry.name }), used: entry.count }
-  })
-  return { used: usedSkills, available: skills.items.filter(skill => !usedKeys.has(skill.id)) }
+export interface ResolvedAttachment extends SessionInfoAttachment {
+  used?: number
 }
 
-function SkillRow({ skill }: { skill: ResolvedSkill }) {
+export interface ResolvedCapabilities {
+  /** Everything the conversation used, the agent's own, attached or unknown, most used first. */
+  used: ResolvedSkill[]
+  /** Attached to this conversation only, in the host's order, with their use. */
+  attached: ResolvedAttachment[]
+  /** The agent's own, used first, then in the agent's order. */
+  own: ResolvedSkill[]
+}
+
+/** Matches what the conversation used to what the agent has and what is attached, by slug or name. */
+export function resolveCapabilities(
+  skills: SessionInfoSkills,
+  usedSkills: readonly UsedSkill[],
+  usedMcp: readonly UsedSkill[] = [],
+): ResolvedCapabilities {
+  const known = new Map<string, SessionInfoSkill>()
+  const register = (item: SessionInfoSkill) => {
+    const kind = item.kind ?? "skill"
+    for (const key of [skillKey(item.slug ?? item.name), skillKey(item.name)])
+      if (!known.has(`${kind}:${key}`)) known.set(`${kind}:${key}`, item)
+  }
+  for (const attachment of skills.attached ?? [])
+    register({ id: attachment.id, name: attachment.name, slug: attachment.slug, description: attachment.description, kind: attachment.kind })
+  for (const item of skills.items) register(item)
+
+  const used = new Map<string, ResolvedSkill>()
+  const take = (kind: SessionInfoCapabilityKind, entries: readonly UsedSkill[]) => {
+    for (const entry of entries) {
+      const item = known.get(`${kind}:${skillKey(entry.name)}`)
+      const id = item?.id ?? `used:${kind}:${skillKey(entry.name)}`
+      const existing = used.get(id)
+      if (existing) existing.used = (existing.used ?? 0) + entry.count
+      else used.set(id, { ...(item ?? { id, name: entry.name }), kind, used: entry.count })
+    }
+  }
+  take("skill", usedSkills)
+  take("mcp", usedMcp)
+
+  const countOf = (id: string) => used.get(id)?.used
+  const own = skills.items.map(item => ({ ...item, used: countOf(item.id) }))
+  return {
+    used: [...used.values()].sort((a, b) => (b.used ?? 0) - (a.used ?? 0)),
+    attached: (skills.attached ?? []).map(attachment => ({ ...attachment, used: countOf(attachment.id) })),
+    // A stable sort: used first, the agent's own order otherwise.
+    own: own.sort((a, b) => (b.used ? 1 : 0) - (a.used ? 1 : 0)),
+  }
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
+}
+
+/** "22 Skills, always on", "3 Skills and 1 MCP server, always on". */
+export function ownCapabilitiesLabel(items: readonly SessionInfoSkill[]): string {
+  const servers = items.filter(item => item.kind === "mcp").length
+  const parts = [
+    items.length - servers ? plural(items.length - servers, "Skill", "Skills") : null,
+    servers ? plural(servers, "MCP server", "MCP servers") : null,
+  ].filter(Boolean)
+  return `${parts.join(" and ")}, always on`
+}
+
+function UsedChip({ item }: { item: ResolvedSkill }) {
   return (
-    <div className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-overlay-6" data-slot="session-info-skill" data-skill={skill.slug ?? skill.name}>
+    <Chip icon={capabilityIcon(item.kind, item.icon)} title={item.description ?? undefined} className="h-7">
+      {item.name}
+      <span className="ml-1.5 tabular-nums text-text-muted">{item.used}×</span>
+    </Chip>
+  )
+}
+
+function AttachedRow({ item, busy, onDetach }: { item: ResolvedAttachment; busy: boolean; onDetach?: () => void }) {
+  const about = [item.detail, item.description].filter(Boolean).join(" · ")
+  return (
+    <div className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-overlay-6"
+      data-slot="session-info-attachment" data-kind={item.kind} data-skill={item.slug ?? item.name}>
       <span className="grid size-8 shrink-0 place-items-center rounded-md bg-overlay-6 text-foreground">
-        <i aria-hidden="true" className={cn(skill.icon || DEFAULT_SKILL_ICON, "text-base")} />
+        <i aria-hidden="true" className={cn(capabilityIcon(item.kind), "text-base")} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium text-contrast">{skill.name}</div>
-        {skill.description && <div className="truncate text-xs text-text-muted" title={skill.description}>{skill.description}</div>}
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-sm font-medium text-contrast">{item.name}</span>
+          <Badge variant="outline" className="font-normal text-text-muted">{KIND_LABEL[item.kind]}</Badge>
+        </div>
+        <div className="truncate text-xs text-text-muted" title={item.description ?? undefined}>
+          {item.origin}
+          {" · "}
+          {item.used ? <span className="text-accent-teal">used {item.used}×</span> : "not used yet"}
+          {about ? ` · ${about}` : ""}
+        </div>
       </div>
-      {skill.used ? <Badge variant="secondary" className="shrink-0">Used {skill.used}×</Badge> : null}
+      {onDetach && (
+        <Button type="button" variant="ghost" size="icon-sm" className="text-text-muted" disabled={busy}
+          aria-label={`Detach ${item.name}`} title="Detach from this conversation" data-slot="session-info-detach" onClick={onDetach}>
+          <i aria-hidden="true" className={busy ? "ph-bold ph-circle-notch animate-spin text-xs" : "ph-bold ph-x text-xs"} />
+        </Button>
+      )}
     </div>
   )
 }
 
-export function SkillsPanel({ skills, used, historyPartial, onNavigate }: {
+function OwnTile({ item }: { item: ResolvedSkill }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-overlay-6" title={item.description ?? undefined}
+      data-slot="session-info-skill" data-kind={item.kind ?? "skill"} data-skill={item.slug ?? item.name}>
+      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-overlay-6 text-foreground">
+        <i aria-hidden="true" className={cn(capabilityIcon(item.kind, item.icon), "text-sm")} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-[13px] font-medium text-contrast">{item.name}</span>
+          {item.used ? <span className="shrink-0 text-[11px] tabular-nums text-accent-teal">{item.used}×</span> : null}
+        </div>
+        {item.description && <div className="truncate text-[11px] text-text-muted">{item.description}</div>}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The Capabilities tab: what the conversation used, what is attached to it alone, and the agent's own
+ * Skills and MCP servers. Attach, detach and the agent's requests show only when the host handles them.
+ */
+export function CapabilitiesPanel({ skills, usedSkills, usedMcp, agentName, historyPartial, onNavigate }: {
   skills: SessionInfoSkills
-  used: readonly UsedSkill[]
+  usedSkills: readonly UsedSkill[]
+  usedMcp?: readonly UsedSkill[]
+  agentName?: string | null
   historyPartial?: boolean
   onNavigate: () => void
 }) {
   const [query, setQuery] = useState("")
-  const resolved = useMemo(() => resolveSkills(skills, used), [skills, used])
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const resolved = useMemo(() => resolveCapabilities(skills, usedSkills, usedMcp), [skills, usedSkills, usedMcp])
   const needle = query.trim().toLowerCase()
-  const matches = (skill: ResolvedSkill) => !needle
-    || skill.name.toLowerCase().includes(needle)
-    || (skill.description ?? "").toLowerCase().includes(needle)
+  const matches = (item: { name: string; description?: string | null; detail?: string | null }) => !needle
+    || [item.name, item.description, item.detail].some(text => text?.toLowerCase().includes(needle))
   const usedShown = resolved.used.filter(matches)
-  const availableShown = resolved.available.filter(matches)
+  const attachedShown = resolved.attached.filter(matches)
+  const ownShown = resolved.own.filter(matches)
+  const name = agentName?.trim()
+  const agent = name || "the agent"
+  const requests = skills.onDecide ? skills.requests ?? [] : []
+  const attachable = !!skills.onAttach || (skills.attached?.length ?? 0) > 0
+  const nothingMatches = !!needle && usedShown.length + attachedShown.length + ownShown.length === 0
+
+  const detach = async (attachment: SessionInfoAttachment) => {
+    if (!skills.onDetach) return
+    setBusy(attachment.id)
+    setError(null)
+    try {
+      await skills.onDetach(attachment)
+    } catch (failure) {
+      setError(failure instanceof Error && failure.message ? failure.message : `${attachment.name} could not be detached.`)
+    } finally {
+      setBusy(null)
+    }
+  }
 
   return (
-    <div className="flex flex-col gap-4" data-slot="session-info-skills">
-      <div className="relative">
-        <i aria-hidden="true" className="ph-bold ph-magnifying-glass pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-text-muted" />
-        <Input value={query} onChange={event => setQuery(event.target.value)} placeholder={`Search ${skills.items.length} skills`}
-          aria-label="Search skills" className="pl-8" />
+    <div className="flex flex-col gap-5" data-slot="session-info-skills">
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <i aria-hidden="true" className="ph-bold ph-magnifying-glass pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-text-muted" />
+          <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search capabilities"
+            aria-label="Search capabilities" className="pl-8" />
+        </div>
+        {skills.onAttach && (
+          <DropdownMenu>
+            <DropdownMenuTrigger className={buttonVariants()} data-slot="session-info-attach">
+              <i aria-hidden="true" className="ph-bold ph-plus text-sm" />
+              Attach
+              <i aria-hidden="true" className="ph-bold ph-caret-down text-xs" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" sideOffset={4} className="w-64">
+              <DropdownMenuItem onClick={() => skills.onAttach?.("skill")} data-slot="session-info-attach-skill">
+                <i aria-hidden="true" className="ph-bold ph-puzzle-piece" />
+                <div className="min-w-0">
+                  <div>A Skill…</div>
+                  <div className="text-[11px] text-text-muted">Instructions {agent} follows here</div>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => skills.onAttach?.("mcp")} data-slot="session-info-attach-mcp">
+                <i aria-hidden="true" className="ph-bold ph-plugs-connected" />
+                <div className="min-w-0">
+                  <div>An MCP server…</div>
+                  <div className="text-[11px] text-text-muted">Tools {agent} can call here</div>
+                </div>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
-      {resolved.used.length > 0 && usedShown.length > 0 && (
-        <div>
-          <SectionLabel>Used in this discussion</SectionLabel>
-          <div className="flex flex-col">{usedShown.map(skill => <SkillRow key={skill.id} skill={skill} />)}</div>
+
+      {requests.map(request => (
+        <PermissionApprovalCard key={request.id} className="my-0 max-w-none" approval={request.approval}
+          onDecide={decision => skills.onDecide?.(request, decision)} />
+      ))}
+
+      {usedShown.length > 0 && (
+        <div data-slot="session-info-used">
+          <SectionLabel>Used in this conversation</SectionLabel>
+          <div className="flex flex-wrap gap-1.5">{usedShown.map(item => <UsedChip key={item.id} item={item} />)}</div>
         </div>
       )}
-      <div>
-        <SectionLabel trailing={skills.manageHref ? (
-          <a href={skills.manageHref} onClick={onNavigate} className="text-[11px] text-primary hover:underline">{skills.manageLabel ?? "Manage"}</a>
-        ) : undefined}>Available</SectionLabel>
-        {availableShown.length > 0
-          ? <div className="flex flex-col">{availableShown.map(skill => <SkillRow key={skill.id} skill={skill} />)}</div>
-          : <p className="px-2 text-xs text-text-muted">{needle ? "No skill matches your search." : "No other skills."}</p>}
-      </div>
+
+      {attachable && !(needle && attachedShown.length === 0) && (
+        <div data-slot="session-info-attached">
+          <SectionLabel trailing={<span className="text-[11px] text-text-muted">Only here · survives restarts</span>}>
+            Attached to this conversation
+          </SectionLabel>
+          {attachedShown.length > 0
+            ? <div className="flex flex-col">{attachedShown.map(item => (
+              <AttachedRow key={`${item.kind}:${item.id}`} item={item} busy={busy === item.id}
+                onDetach={skills.onDetach ? () => void detach(item) : undefined} />
+            ))}</div>
+            : <p className="px-2 text-xs text-text-muted">Nothing attached. Attach a Skill or an MCP server for this conversation only.</p>}
+          {error && <p role="alert" className="mt-1 px-2 text-xs text-red-400">{error}</p>}
+        </div>
+      )}
+
+      {ownShown.length > 0 && (
+        <div data-slot="session-info-own">
+          <SectionLabel trailing={skills.manageHref ? (
+            <a href={skills.manageHref} onClick={onNavigate} className="text-[11px] text-primary hover:underline">{skills.manageLabel ?? "Manage"}</a>
+          ) : undefined}>
+            {`${name ? `${name}'s own` : "Own"} · ${ownCapabilitiesLabel(skills.items)}`}
+          </SectionLabel>
+          <div className="grid grid-cols-1 gap-x-2 gap-y-0.5 min-[480px]:grid-cols-2">
+            {ownShown.map(item => <OwnTile key={item.id} item={item} />)}
+          </div>
+        </div>
+      )}
+
+      {nothingMatches && <p className="px-2 text-xs text-text-muted">Nothing matches your search.</p>}
       <PartialHistoryHint show={historyPartial} />
     </div>
   )

@@ -511,13 +511,49 @@ export interface SessionInfoSkill {
   /** A Phosphor class, for example `ph-bold ph-waveform`. */
   icon?: string | null
   description?: string | null
+  /** `mcp` for an MCP server the agent always has. A Skill when absent. */
+  kind?: SessionInfoCapabilityKind
+}
+
+export type SessionInfoCapabilityKind = "skill" | "mcp"
+
+/** A Skill or an MCP server attached to this conversation only, beside the agent's own. */
+export interface SessionInfoAttachment {
+  id: string
+  kind: SessionInfoCapabilityKind
+  name: string
+  /** What the conversation calls it: a `Skill` call's `skill`, or an MCP server's slug in its tool names. */
+  slug?: string
+  description?: string | null
+  /** Who put it here, as a phrase: "You attached it", "Nova attached it", "Nova asked, you approved". */
+  origin: string
+  /** Shown after the origin, for example an MCP server's host. */
+  detail?: string | null
+}
+
+/** The agent asking to attach a Skill or an MCP server here, waiting on the person. */
+export interface SessionInfoCapabilityRequest {
+  id: string
+  /** Drawn by `PermissionApprovalCard`, as the conversation draws it. */
+  approval: PermissionApproval
 }
 
 export interface SessionInfoSkills {
+  /** The agent's own Skills (and MCP servers, kind `mcp`), on every conversation. */
   items: SessionInfoSkill[]
   /** Where the host manages the skills (the agent entity). The "Manage" link shows only with it. */
   manageHref?: string | null
   manageLabel?: string
+  /** Attached to this conversation only. Absent: the host has no per-conversation attachments. */
+  attached?: SessionInfoAttachment[]
+  /** The agent's pending requests. Drawn only with `onDecide`. */
+  requests?: SessionInfoCapabilityRequest[]
+  /** Opens the host's picker. Absent: no Attach button (the panel is read-only). */
+  onAttach?: (kind: SessionInfoCapabilityKind) => void
+  /** Detaches one attachment. Absent: no detach button. */
+  onDetach?: (attachment: SessionInfoAttachment) => Promise<void>
+  /** Decides one request. Absent: requests are not drawn here. */
+  onDecide?: (request: SessionInfoCapabilityRequest, decision: PermissionDecision) => Promise<void>
 }
 
 /** The node a session runs on. Every field is optional but the name: what the host does not know is not shown. */

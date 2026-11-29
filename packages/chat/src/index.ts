@@ -78,6 +78,9 @@ export type {
   ProviderUsageLoader,
   ContextIndicatorProps,
   SessionInfoButtonProps,
+  SessionInfoAttachment,
+  SessionInfoCapabilityKind,
+  SessionInfoCapabilityRequest,
   SessionInfoSkill,
   SessionInfoSkills,
   SessionInfoNode,
@@ -109,7 +112,7 @@ export { PART_COLOR } from "./lib/part-colors"
 export { ToolCallCard } from "./components/tool-call-card"
 export { ContextIndicator, SessionInfoButton } from "./components/context-indicator"
 export { SessionStatsModal, getContextPercent, getMaxContext } from "./components/session-stats-modal"
-export { deriveOpenedMemory, deriveUsedSkills, skillKey } from "./lib/session-info-usage"
+export { deriveOpenedMemory, deriveUsedMcpServers, deriveUsedSkills, skillKey } from "./lib/session-info-usage"
 export type { MemoryAccess, OpenedMemoryFile, UsedSkill } from "./lib/session-info-usage"
 export { sessionInfoNodeFrom } from "./lib/session-info-sources"
 export {

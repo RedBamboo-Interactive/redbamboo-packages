@@ -21,14 +21,14 @@ import {
 } from "@redbamboo/ui"
 import { MorphSpinner } from "./morph-spinner"
 import {
-  Bar, Chip, GlanceTile, InstructionsPanel, MemoryPanel, NodeSection, SectionLabel, SkillsPanel,
-  StatTile, Tile, WorkspaceSection, memorySummary, resolveSkills,
+  Bar, CapabilitiesPanel, Chip, GlanceTile, InstructionsPanel, MemoryPanel, NodeSection, SectionLabel,
+  StatTile, Tile, WorkspaceSection, memorySummary, resolveCapabilities,
 } from "./session-info-panels"
 import { getSessionResourceHref, type SessionResourceKind } from "../lib/session-resource-links"
 import { formatProviderUsageWindow, remainingProviderUsage, usageToneColor } from "../lib/provider-usage"
 import { formatModelName } from "../lib/model-name"
 import { formatProviderEffort } from "../lib/provider-effort"
-import { deriveOpenedMemory, deriveUsedSkills, formatPromptCacheCounts, withoutPaths } from "../lib/session-info-usage"
+import { deriveOpenedMemory, deriveUsedMcpServers, deriveUsedSkills, formatPromptCacheCounts, withoutPaths } from "../lib/session-info-usage"
 import { ACCESS_LEVEL_LABELS, accessLevelChoices, isAccessLevel, type AccessLevelChoice } from "../lib/access-level"
 
 interface Props extends Omit<SessionInfoButtonProps, "loadProviderUsage" | "open" | "onOpenChange" | "stats"> {
@@ -690,6 +690,12 @@ export function SessionStatsModal({
 
   // Worked out from the loaded messages, and only while the modal is open.
   const usedSkills = useMemo(() => open && skills ? deriveUsedSkills(messages) : EMPTY, [open, skills, messages])
+  // Only the MCP servers this conversation can reach count: their slugs pick them out of the tool names.
+  const mcpSlugs = useMemo(() => skills ? [
+    ...skills.items.filter(item => item.kind === "mcp").map(item => item.slug ?? item.name),
+    ...(skills.attached ?? []).filter(item => item.kind === "mcp").map(item => item.slug ?? item.name),
+  ] : EMPTY, [skills])
+  const usedMcp = useMemo(() => open && mcpSlugs.length > 0 ? deriveUsedMcpServers(messages, mcpSlugs) : EMPTY, [open, mcpSlugs, messages])
   const openedMemory = useMemo(() => open && memory ? deriveOpenedMemory(messages, memory.root) : EMPTY, [open, memory, messages])
   const toolCalls = useMemo(() => open ? countToolCalls(messages) : 0, [open, messages])
 
@@ -723,11 +729,13 @@ export function SessionStatsModal({
   }
 
   const close = () => onOpenChange(false)
+  const attachedCount = skills?.attached?.length ?? 0
+  const capabilityCount = (skills?.items.length ?? 0) + attachedCount
   const showInstructions = !memory && !!instructions
   const showWorkspace = !!(node || workspace || nodeExtra || workspaceExtra)
   const tabs: { value: InfoTab; label: string; icon: string; count?: number }[] = [
     { value: "overview", label: "Overview", icon: "ph-bold ph-sparkle" },
-    ...(skills ? [{ value: "skills" as const, label: "Skills", icon: "ph-bold ph-puzzle-piece", count: skills.items.length }] : []),
+    ...(skills ? [{ value: "skills" as const, label: "Capabilities", icon: "ph-bold ph-puzzle-piece", count: capabilityCount }] : []),
     ...(memory ? [{ value: "memory" as const, label: "Memory", icon: "ph-bold ph-brain" }] : []),
     ...(showInstructions ? [{ value: "memory" as const, label: "Instructions", icon: "ph-bold ph-files" }] : []),
     ...(showWorkspace ? [{ value: "workspace" as const, label: "Workspace", icon: "ph-bold ph-folder-simple" }] : []),
@@ -749,7 +757,7 @@ export function SessionStatsModal({
   const usageWindowLeft = usageWindow ? remainingProviderUsage(usageWindow) : null
   const cost = s.costUsd != null ? `${formatCostShort(s.costUsd)}${s.costEstimated ? " est." : ""}` : null
   const duration = s.startedAt ? formatDuration(s.startedAt) : null
-  const skillsResolved = skills ? resolveSkills(skills, usedSkills) : null
+  const skillsResolved = skills ? resolveCapabilities(skills, usedSkills, usedMcp) : null
   const usedChips = skillsResolved?.used.slice(0, 4) ?? []
 
   const activeBehaviours = behaviourSummary?.filter(item => item.checked).length ?? 0
@@ -758,11 +766,12 @@ export function SessionStatsModal({
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-1 gap-2.5 min-[480px]:grid-cols-2">
         {skills && skillsResolved && (
-          <GlanceTile slot="session-info-tile-skills" icon="ph-bold ph-puzzle-piece" title="Skills"
-            value={`${skills.items.length} available`} onClick={() => setTab("skills")}>
+          <GlanceTile slot="session-info-tile-skills" icon="ph-bold ph-puzzle-piece" title="Capabilities"
+            value={`${capabilityCount} available${attachedCount ? ` · ${attachedCount} attached` : ""}`} onClick={() => setTab("skills")}>
             <span className="flex flex-wrap items-center gap-1">
               {usedChips.map(skill => (
-                <Chip key={skill.id} icon={skill.icon || "ph-bold ph-puzzle-piece"} className="h-5 text-[11px]">{skill.name}</Chip>
+                <Chip key={skill.id} icon={skill.icon || (skill.kind === "mcp" ? "ph-bold ph-plugs-connected" : "ph-bold ph-puzzle-piece")}
+                  className="h-5 text-[11px]">{skill.name}</Chip>
               ))}
               {skillsResolved.used.length > usedChips.length && (
                 <span className="text-[11px] text-text-muted">+{skillsResolved.used.length - usedChips.length}</span>
@@ -1015,7 +1024,8 @@ export function SessionStatsModal({
             <TabsContent value="overview">{overview}</TabsContent>
             {skills && (
               <TabsContent value="skills">
-                <SkillsPanel skills={skills} used={usedSkills} historyPartial={historyPartial} onNavigate={close} />
+                <CapabilitiesPanel skills={skills} usedSkills={usedSkills} usedMcp={usedMcp} agentName={agent?.name}
+                  historyPartial={historyPartial} onNavigate={close} />
               </TabsContent>
             )}
             {memory && (

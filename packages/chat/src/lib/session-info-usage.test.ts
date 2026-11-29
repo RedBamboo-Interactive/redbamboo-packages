@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { MessageBlock, MessagePart } from "../types.ts"
-import { deriveOpenedMemory, deriveUsedSkills, skillKey, withoutPaths } from "./session-info-usage.ts"
+import { deriveOpenedMemory, deriveUsedMcpServers, deriveUsedSkills, skillKey, withoutPaths } from "./session-info-usage.ts"
 
 function call(toolName: string, input: Record<string, unknown>): MessagePart {
   return { type: "tool_use", content: "", toolName, toolInput: JSON.stringify(input) }
@@ -120,4 +120,30 @@ test("memory: startup notes are taken out of the opened list so nothing shows tw
   ))
   assert.deepEqual(withoutPaths(opened, ["memory/index.md", "memory/dreaming/mood.md"]).map(file => file.path), ["memory/catalogue.md"])
   assert.deepEqual(withoutPaths([], ["memory/index.md"]), [])
+})
+
+test("mcp: gateway calls and native tool names count for their server, most used first", () => {
+  const used = deriveUsedMcpServers(blocks(
+    call("mcp__leaf__leaf_mcp_call", { server: "galaxus", tool: "search_products", arguments: {} }),
+    call("galaxus__search_products", { query: "kettle" }),
+    call("mcp__leaf__galaxus__get_product", { id: 1 }),
+    call("mcp__leaf__notes__write", { text: "x" }),
+    call("mcp__leaf__notes__read", {}),
+    call("mcp__leaf__notes__read", {}),
+    call("mcp__leaf__notes__read", {}),
+  ), ["galaxus", "notes"])
+  assert.deepEqual(used, [{ name: "notes", count: 4 }, { name: "galaxus", count: 3 }])
+})
+
+test("mcp: only the given servers count, and a tool named like a server is not one", () => {
+  const used = deriveUsedMcpServers(blocks(
+    call("mcp__leaf__leaf_mcp_call", { server: "unknown", tool: "x" }),
+    call("mcp__leaf__leaf_mcp_tools", { server: "galaxus" }),
+    call("search__galaxus", {}),
+    call("galaxus", {}),
+    call("Read", { file_path: "galaxus/notes.md" }),
+    { type: "tool_use", content: "", toolName: "mcp__leaf__leaf_mcp_call", toolInput: "{not json" },
+  ), ["Galaxus"])
+  assert.deepEqual(used, [])
+  assert.deepEqual(deriveUsedMcpServers(blocks(call("galaxus__search_products", {})), []), [])
 })

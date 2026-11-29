@@ -86,6 +86,42 @@ export function deriveUsedSkills(messages: readonly MessageBlock[]): UsedSkill[]
   return [...counts.values()].sort((a, b) => b.count - a.count)
 }
 
+const MCP_CALL_TOOL = /(?:^|[_.:/-])leaf_mcp_call$/i
+const TOOL_NAME_SEGMENTS = /__|[.:/]/
+
+/**
+ * MCP servers the conversation called, among `slugs` only, most used first. A call through Leaf's gateway
+ * (`leaf_mcp_call` with `server`) counts for its server; a native tool counts when a segment of its name
+ * before the tool itself is the server's slug: `galaxus__search_products`, `mcp__leaf__galaxus__search_products`.
+ */
+export function deriveUsedMcpServers(messages: readonly MessageBlock[], slugs: readonly string[]): UsedSkill[] {
+  const known = new Map(slugs.map(slug => [skillKey(slug), slug]))
+  if (known.size === 0) return []
+  const counts = new Map<string, UsedSkill>()
+  const add = (slug: string) => {
+    const name = known.get(skillKey(slug))
+    if (!name) return
+    const existing = counts.get(name)
+    if (existing) existing.count++
+    else counts.set(name, { name, count: 1 })
+  }
+
+  for (const message of messages) {
+    for (const part of message.parts) {
+      if (part.type !== "tool_use" || !part.toolName) continue
+      if (MCP_CALL_TOOL.test(part.toolName)) {
+        const server = parseInput(part.toolInput)?.server
+        if (typeof server === "string") add(server)
+        continue
+      }
+      const segments = part.toolName.split(TOOL_NAME_SEGMENTS)
+      const server = segments.slice(0, -1).find(segment => known.has(skillKey(segment)))
+      if (server) add(server)
+    }
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count)
+}
+
 /** `memory/...` from a path or a shell command, forward slashes; null when nothing is under the root. */
 function memoryPathIn(text: string, root: string): string | null {
   const normalized = text.replace(/\\/g, "/")
