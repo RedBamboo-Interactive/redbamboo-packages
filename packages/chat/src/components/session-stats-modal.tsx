@@ -674,7 +674,7 @@ export function SessionStatsModal({
   open, onOpenChange, stats, messages, agent, modelOptions, effortOptions, qualityTierOptions, providerOptions,
   providerUsage, providerUsageLoading, onConfigChange, onAccessLevelChange, onAccessCapRaise, inferenceSettingsClient, nodeSettingsClient, subscribeInferenceSettings, fullAccessEnabled, fullAccessSettingsHref,
   children, behaviourSummary, subtitle, skills, node, workspace, memory, instructions, workingOn, nodeExtra, workspaceExtra, primaryLink,
-  historyPartial, titleLeading, group,
+  historyPartial, titleLeading, group, usageCost,
 }: Props) {
   const s = stats ?? {} as SessionStats
   const maxContext = getMaxContext(s)
@@ -926,9 +926,10 @@ export function SessionStatsModal({
         <StatTile label="Output" value={formatTokens(s.outputTokens)} />
         <StatTile label="Messages" value={String(s.messageCount || messages.length)} sub={`${userMessages} from you`} />
         <StatTile label="Tool calls" value={String(toolCalls)} />
-        {s.costUsd != null && <StatTile label={s.costEstimated ? "Est. standard API cost" : "Cost"} value={formatCost(s.costUsd)} />}
+        {usageCost == null && s.costUsd != null && <StatTile label={s.costEstimated ? "Est. standard API cost" : "Cost"} value={formatCost(s.costUsd)} />}
         {duration && <StatTile label="Duration" value={duration} />}
       </div>
+      {open && activeTab === "usage" && usageCost}
       <PromptCacheBlock usage={s.promptCache} />
       <ProviderUsageBlock usage={providerUsage} loading={providerUsageLoading} />
     </div>
