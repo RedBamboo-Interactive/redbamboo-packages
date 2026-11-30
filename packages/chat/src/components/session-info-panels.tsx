@@ -492,7 +492,7 @@ export function NodeSection({ node, extra }: { node?: SessionInfoNode | null; ex
   if (!node && !extra) return null
   const identity = node ? nodeIdentity({ icon: node.icon, color: node.color, os: node.os }) : null
   const details = node
-    ? [node.platformLabel, node.agentVersion ? `node agent ${node.agentVersion}` : null, "this session runs here"].filter(Boolean).join(" · ")
+    ? [node.platformLabel, node.agentVersion ? `Leaf Node ${node.agentVersion}` : null, "this session runs here"].filter(Boolean).join(" · ")
     : ""
   return (
     <div data-slot="session-info-node">

@@ -8,7 +8,7 @@ interface NodeRecord {
   icon?: unknown
   color?: unknown
   agentVersion?: unknown
-  /** RedCompute's GET /compute/nodes calls the node agent's version `version`. */
+  /** RedCompute's GET /compute/nodes calls Leaf Node's version `version`. */
   version?: unknown
   revokedAt?: unknown
   platform?: { os?: unknown; arch?: unknown; architecture?: unknown; chassis?: unknown } | null
