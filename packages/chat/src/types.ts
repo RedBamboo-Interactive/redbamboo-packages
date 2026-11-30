@@ -644,6 +644,7 @@ export interface SessionInferenceOperation {
 }
 
 export interface SessionInferenceOptions {
+  credentialLabel?: string | null
   pendingChanges?: SessionInferenceOperation[]
   provider?: string | null
   providers?: { id: string; name: string }[]

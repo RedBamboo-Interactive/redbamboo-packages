@@ -368,7 +368,13 @@ function InferenceSettingsRows({ client, subscribe, sessionId, model, effort, pr
     return () => { current = false; unsubscribe?.() }
   }, [client, subscribe, sessionId, model, effort])
 
-  if (!options || (!options.models.length && !options.providers?.length)) return fallback
+  if (!options) return fallback
+  const credential = options.credentialLabel && (
+    <div data-slot="session-info-credential">
+      <StatRow label="Credential" value={options.credentialLabel} />
+    </div>
+  )
+  if (!options.models.length && !options.providers?.length) return <>{fallback}{credential}</>
   const providers = options.providers?.map(({ id, name }) => {
     const presentation = findOption(providerOptions, id)
     return { ...presentation, value: id, label: presentation?.label ?? name }
@@ -405,6 +411,7 @@ function InferenceSettingsRows({ client, subscribe, sessionId, model, effort, pr
           current={{ ...currentProvider, value: provider, label: currentProvider?.label ?? provider }}
           disabled={saving} onChange={provider => select({ provider })} />
       ) : providerFallback}
+      {credential}
       <SettingChoice label="Model" slot="session-info-model" value={modelValue} options={models}
         current={{ value: modelValue, label: formatModelName(modelValue) || "Provider default" }}
         disabled={saving} onChange={model => select({ model })} />

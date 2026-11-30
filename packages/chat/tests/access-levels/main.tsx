@@ -30,6 +30,7 @@ const view = params.get("view") ?? "modal"
 const stamp = "2026-11-09T10:00:00.000Z"
 
 let inference: SessionInferenceOptions = {
+  credentialLabel: params.get("credential"),
   provider: params.get("retiredProvider") === "1" ? "opencode" : "claude-code",
   providers: [
     { id: "claude-code", name: "Claude Code" },

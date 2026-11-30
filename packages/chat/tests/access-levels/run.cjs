@@ -81,6 +81,29 @@ async function main() {
       await row(page).waitFor()
     }
 
+    for (const label of [null, "Google sign-in", "Gemini API key", "Google Cloud"]) {
+      const query = new URLSearchParams({ view: "modal", host: "level-only", inference: "1" })
+      if (label) query.set("credential", label)
+      const { page, errors, close } = await open(query.toString())
+      await openModal(page)
+      await selected(page, "model", "first-model").waitFor()
+      const credential = setting(page, "credential")
+      if (label) {
+        await credential.getByText(label, { exact: true }).waitFor()
+        assert.equal(await credential.getByText("Credential", { exact: true }).count(), 1)
+        assert.equal(await credential.getByRole("button").count(), 0)
+      } else {
+        assert.equal(await credential.count(), 0)
+      }
+      assert.deepEqual(errors, [])
+      await close()
+    }
+    check("phone: Session Info shows only the credential the API reports, as a read-only label")
+    if (process.argv.includes("--credential-only")) {
+      console.log(checks[0])
+      return
+    }
+
     // ── The row: supported levels, Full off with its link ──
     {
       const { page, errors, close } = await open("view=modal&level=ask&full=off")
@@ -208,6 +231,7 @@ async function main() {
       await close()
       check("phone: Model and Thinking persist accepted selections and show a refusal without losing the current values")
     }
+
 
     {
       const { page, errors, close } = await open("view=modal&host=level-only&inference=1&nodeMove=1&loseNodeReply=1")
