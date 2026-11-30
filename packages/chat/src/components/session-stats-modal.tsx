@@ -674,7 +674,7 @@ export function SessionStatsModal({
   open, onOpenChange, stats, messages, agent, modelOptions, effortOptions, qualityTierOptions, providerOptions,
   providerUsage, providerUsageLoading, onConfigChange, onAccessLevelChange, onAccessCapRaise, inferenceSettingsClient, nodeSettingsClient, subscribeInferenceSettings, fullAccessEnabled, fullAccessSettingsHref,
   children, behaviourSummary, subtitle, skills, node, workspace, memory, instructions, workingOn, nodeExtra, workspaceExtra, primaryLink,
-  historyPartial, titleLeading, group, usageCost,
+  historyPartial, titleLeading, group, usageCost, overviewUsageCost,
 }: Props) {
   const s = stats ?? {} as SessionStats
   const maxContext = getMaxContext(s)
@@ -833,6 +833,7 @@ export function SessionStatsModal({
         )}
         <GlanceTile slot="session-info-tile-usage" icon="ph-bold ph-chart-bar" title="Usage"
           value={[cost, duration].filter(Boolean).join(" · ") || "--"} onClick={() => setTab("usage")}>
+          {overviewUsageCost}
           {usageWindow && usageWindowLeft != null && (
             <span className="flex items-center gap-2 text-[11px] text-text-muted">
               <Bar pct={usageWindow.usedPercent} color={usageToneColor(usageWindow.usedPercent)} className="flex-1" />

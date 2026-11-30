@@ -702,6 +702,8 @@ export interface SessionInfoButtonProps {
   loadProviderUsage?: ProviderUsageLoader
   /** Replaces the session cost tile for hosts that show a discussion cost breakdown. */
   usageCost?: React.ReactNode
+  /** Additional cost shown below the session's own value on the Usage overview tile. */
+  overviewUsageCost?: React.ReactNode
   inferenceSettingsClient?: SessionInferenceSettingsClient
   nodeSettingsClient?: SessionNodeSettingsClient
   subscribeInferenceSettings?: ChatQueueTransport["subscribe"]
