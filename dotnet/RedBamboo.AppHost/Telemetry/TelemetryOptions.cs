@@ -30,6 +30,12 @@ public class TelemetryOptions
     /// <summary>How long after the service starts the one-time conversion of an old file begins.</summary>
     internal TimeSpan ConversionDelay { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Tests: free bytes of the volume holding a path; null reads the real one.</summary>
+    internal Func<string, long>? FreeBytes { get; set; }
+
+    /// <summary>Tests: the atomic replace of the database by the converted file (from, to); null is <c>File.Move(from, to, overwrite: true)</c>.</summary>
+    internal Action<string, string>? ReplaceFile { get; set; }
+
     /// <summary>Tests: false leaves the background cleanup, size checks and conversion off so they can be driven by hand.</summary>
     internal bool BackgroundMaintenance { get; set; } = true;
 

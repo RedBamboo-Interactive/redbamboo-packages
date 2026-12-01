@@ -60,7 +60,7 @@ public sealed class TelemetrySizeCapTests
             {
                 telemetry.Record(new TelemetryEntry { Method = "GET", Path = "/live", StatusCode = 200, DurationMs = 1 });
                 recorded++;
-                Thread.Sleep(2);
+                Thread.Sleep(15);
             }
         });
         writer.Start();
@@ -269,7 +269,7 @@ public sealed class TelemetrySizeCapTests
             {
                 telemetry.Record(new TelemetryEntry { Method = "GET", Path = "/live", StatusCode = 200, DurationMs = 1 });
                 recorded++;
-                Thread.Sleep(1);
+                Thread.Sleep(15);
             }
         });
         writer.Start();
@@ -367,6 +367,232 @@ public sealed class TelemetrySizeCapTests
         await telemetry.DisposeAsync();
     }
 
+    // ---- the swap is one atomic replace ----------------------------------------------------------------------
+
+    [Fact]
+    public async Task AFailedReplace_LeavesTheOldDatabaseWhole_NowAndAfterARestart()
+    {
+        using var db = new TempTelemetryDb();
+        TestDb.CreateLegacy(db);
+        TestDb.AddRequests(db, 30_000, DateTimeOffset.UtcNow.AddDays(-3), TimeSpan.FromDays(3) / 30_000);
+        TestDb.AddRecorderRows(db, 20, DateTimeOffset.UtcNow.AddHours(-1), TimeSpan.FromSeconds(15), groups: 2);
+        var rows = db.Scalar("SELECT COUNT(*) FROM requests");
+        TestDb.FileLengthAfterCheckpoint(db);
+
+        var telemetry = Service(db, budget: 4 * MB, o => o.ReplaceFile = (_, _) => throw new InvalidOperationException("replace refused"));
+        Assert.Throws<InvalidOperationException>(() => telemetry.ConvertDatabase());
+
+        Assert.Equal(TelemetryService.ConversionState.Failed, telemetry.Conversion);
+        Assert.False(File.Exists(db.Path_ + TelemetryService.ConvertingSuffix));
+        Assert.False(File.Exists(db.Path_ + TelemetryService.OldSuffix));
+        Assert.Equal(rows, db.Scalar("SELECT COUNT(*) FROM requests"));
+        Assert.Equal(0, db.Scalar("PRAGMA auto_vacuum"));
+
+        // The service goes on in the old file (the gate was released, the connections reopen).
+        telemetry.Record(new TelemetryEntry { Method = "GET", Path = "/after-failure", StatusCode = 200, DurationMs = 1 });
+        await Until(() => db.Scalar("SELECT COUNT(*) FROM requests WHERE path = '/after-failure'") == 1);
+        await telemetry.DisposeAsync();
+
+        var restarted = Service(db, budget: 4 * MB);
+        Assert.Null(restarted.RecoveryNote);
+        Assert.Equal(rows + 1, db.Scalar("SELECT COUNT(*) FROM requests"));
+        Assert.Equal(20, db.Scalar("SELECT COUNT(*) FROM process_samples"));
+        Assert.Equal(TelemetryService.ConversionState.Pending, restarted.Conversion);
+        await restarted.DisposeAsync();
+    }
+
+    [Fact]
+    public void TheNameIsNeverFreeDuringTheReplace()
+    {
+        using var db = new TempTelemetryDb();
+        TestDb.CreateLegacy(db);
+        TestDb.AddRequests(db, 5_000, DateTimeOffset.UtcNow.AddDays(-1), TimeSpan.FromHours(1) / 5_000);
+        var seen = new List<bool>();
+        var telemetry = Service(db, budget: 4 * MB, o => o.ReplaceFile = (from, to) =>
+        {
+            seen.Add(File.Exists(to));   // still there when the replace starts
+            File.Move(from, to, overwrite: true);
+            seen.Add(File.Exists(to));
+        });
+
+        Assert.True(telemetry.ConvertDatabase());
+
+        Assert.Equal([true, true], seen);
+        Assert.False(File.Exists(db.Path_ + TelemetryService.OldSuffix));   // no second file is ever made
+    }
+
+    [Theory]
+    [InlineData("a-zero-byte-file-beside-the-old-one", false)]
+    [InlineData("an-empty-database-beside-the-old-one", false)]
+    [InlineData("an-empty-database-beside-the-old-and-the-converted-file", true)]
+    [InlineData("a-complete-database-beside-the-old-one", true)]
+    public async Task AnEmptyDatabaseBesideAnOldFile_NeverCostsTheRows(string state, bool convertedWins)
+    {
+        using var rig = new TempTelemetryDb();
+        var (legacy, converted, legacyRows, convertedRows) = await MakeBothFiles(rig);
+        var db = rig.Path_;
+        foreach (var f in new[] { db, db + "-wal", db + "-shm" }) if (File.Exists(f)) File.Delete(f);
+
+        // What a reader with the default mode makes when it finds no file: an empty database.
+        void MakeEmptyDatabase()
+        {
+            using var c = new SqliteConnection($"Data Source={db};Pooling=False");
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "CREATE TABLE other (x)";
+            cmd.ExecuteNonQuery();
+        }
+        File.Copy(legacy, db + TelemetryService.OldSuffix);
+        switch (state)
+        {
+            case "a-zero-byte-file-beside-the-old-one": File.WriteAllBytes(db, []); break;
+            case "an-empty-database-beside-the-old-one": MakeEmptyDatabase(); break;
+            case "an-empty-database-beside-the-old-and-the-converted-file":
+                MakeEmptyDatabase();
+                File.Copy(converted, db + TelemetryService.ConvertingSuffix);
+                break;
+            case "a-complete-database-beside-the-old-one": File.Copy(converted, db); break;
+            default: throw new ArgumentException(state);
+        }
+
+        var telemetry = Service(rig, budget: 4 * MB);
+
+        Assert.NotNull(telemetry.RecoveryNote);
+        Assert.Equal(convertedWins ? convertedRows : legacyRows, rig.Scalar("SELECT COUNT(*) FROM requests"));
+        Assert.Equal("ok", TestDb.Text(rig, "PRAGMA integrity_check"));
+        Assert.False(File.Exists(db + TelemetryService.ConvertingSuffix));
+        Assert.False(File.Exists(db + TelemetryService.OldSuffix));
+        await telemetry.DisposeAsync();
+    }
+
+    [Fact]
+    public void AnOldFile_BesideSomethingThatIsNotADatabase_IsNotDeleted()
+    {
+        using var db = new TempTelemetryDb();
+        TestDb.CreateLegacy(db);
+        TestDb.AddRequests(db, 100, DateTimeOffset.UtcNow.AddHours(-1), TimeSpan.FromSeconds(1));
+        TestDb.FileLengthAfterCheckpoint(db);
+        SqliteConnection.ClearAllPools();
+        var old = db.Path_ + TelemetryService.OldSuffix;
+        File.Move(db.Path_, old);
+        File.WriteAllText(db.Path_, "not a database at all");
+
+        TelemetryService.RecoverInterruptedConversion(db.Path_);
+
+        // The old file was complete, so it takes the name back; nothing complete is ever deleted.
+        Assert.False(File.Exists(old));
+        Assert.Equal(100, db.Scalar("SELECT COUNT(*) FROM requests"));
+    }
+
+    // ---- the public reader never creates a file --------------------------------------------------------------
+
+    [Fact]
+    public void TheReaderOfAnotherAppsFile_CreatesNothingWhenItIsMissing()
+    {
+        using var db = new TempTelemetryDb();
+        var reader = new TelemetryReader(db.Path_);
+
+        Assert.Throws<SqliteException>(() => reader.GetTotalCount());
+        Assert.Throws<SqliteException>(() => reader.Query(new TelemetryQueryParams { Limit = 1 }));
+
+        Assert.False(File.Exists(db.Path_));
+        Assert.Empty(Directory.GetFiles(db.Directory));
+    }
+
+    [Fact]
+    public async Task TheReaderOfAnotherAppsFile_ReadsItWhileItsOwnerWrites()
+    {
+        using var db = new TempTelemetryDb();
+        var owner = Service(db, budget: 512 * MB);
+        owner.Record(new TelemetryEntry { Method = "GET", Path = "/one", StatusCode = 200, DurationMs = 1 });
+        await Until(() => db.Scalar("SELECT COUNT(*) FROM requests") == 1);
+
+        var reader = new TelemetryReader(db.Path_);
+        Assert.Equal(1, reader.GetTotalCount());
+        owner.Record(new TelemetryEntry { Method = "GET", Path = "/two", StatusCode = 200, DurationMs = 1 });
+        await Until(() => reader.GetTotalCount() == 2);
+        await owner.DisposeAsync();
+    }
+
+    // ---- no room, no conversion ------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task WithoutRoomForTheNewFile_TheConversionIsRefused_BeforeAnythingIsWritten()
+    {
+        using var db = new TempTelemetryDb();
+        TestDb.CreateLegacy(db);
+        TestDb.AddRequests(db, 5_000, DateTimeOffset.UtcNow.AddDays(-1), TimeSpan.FromHours(1) / 5_000);
+        var length = TestDb.FileLengthAfterCheckpoint(db);
+        var asked = new List<string>();
+        var telemetry = Service(db, budget: 100 * MB, o => o.FreeBytes = path =>
+        {
+            asked.Add(path);
+            return (long)(90 * MB * 1.25) + 256 * MB - 1;   // one byte short of the target plus 25 % and 256 MB
+        });
+        var warnings = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var log = new RedBamboo.AppHost.Logging.LogService(new RedBamboo.AppHost.Logging.LogServiceOptions { Source = "test" });
+        log.OnLogEntry += e => { if (e.Level == RedBamboo.AppHost.Logging.LogLevel.Warn) warnings.Enqueue(e.Message); };
+        telemetry.AttachLog(log);
+
+        telemetry.ConvertOrLog();
+
+        Assert.Equal(TelemetryService.ConversionState.Failed, telemetry.Conversion);
+        Assert.Single(asked);
+        Assert.Equal(db.Path_, asked[0]);
+        Assert.False(File.Exists(db.Path_ + TelemetryService.ConvertingSuffix));
+        Assert.Equal(length, new FileInfo(db.Path_).Length);
+        var message = Assert.Single(warnings);
+        Assert.Contains("MB free", message);
+        Assert.Contains("MB needed", message);
+        await telemetry.DisposeAsync();
+
+        // With the margin met, the same file converts.
+        var again = Service(db, budget: 100 * MB, o => o.FreeBytes = _ => (long)(90 * MB * 1.25) + 256 * MB);
+        Assert.True(again.ConvertDatabase());
+        await again.DisposeAsync();
+    }
+
+    // ---- a legacy file whose conversion failed stops growing -------------------------------------------------
+
+    [Fact]
+    public async Task AFailedConversion_HoldsTheLegacyFileAtItsSize_ByDeletingTheOldestRows()
+    {
+        using var db = new TempTelemetryDb();
+        TestDb.CreateLegacy(db);
+        TestDb.AddRequests(db, 60_000, DateTimeOffset.UtcNow.AddDays(-5), TimeSpan.FromDays(5) / 60_000);
+        TestDb.FileLengthAfterCheckpoint(db);
+        var telemetry = Service(db, budget: 4 * MB, o => o.FreeBytes = _ => 0);
+
+        // Pending: untouched, as before.
+        Assert.Equal(0, telemetry.EnforceSizeBudget());
+        Assert.Equal(0, db.Scalar("PRAGMA freelist_count"));
+
+        Assert.Throws<InvalidOperationException>(() => telemetry.ConvertDatabase());
+        Assert.Equal(TelemetryService.ConversionState.Failed, telemetry.Conversion);
+        var pages = db.Scalar("PRAGMA page_count");
+
+        var removed = telemetry.EnforceSizeBudget();
+        Assert.True(removed > 0);
+        Assert.True(db.Scalar("PRAGMA freelist_count") >= TelemetryService.LegacyMinFreePages);
+        Assert.True(db.Scalar("PRAGMA page_count") <= pages);   // no vacuum, no target: the file keeps its size
+        Assert.Equal(removed, telemetry.RowsRemovedForSize);
+        Assert.Equal(0, db.Scalar("PRAGMA auto_vacuum"));
+        var metrics = Metrics(telemetry);
+        Assert.Equal("failed", metrics.GetProperty("telemetry_db_conversion").GetString());
+        Assert.Equal(removed, metrics.GetProperty("telemetry_size_removed_rows").GetInt64());
+
+        // Growth reuses the freed pages: the page count stops rising, however many minutes pass.
+        for (var minute = 0; minute < 3; minute++)
+        {
+            TestDb.AddRequests(db, 3_000, DateTimeOffset.UtcNow.AddMinutes(-minute), TimeSpan.FromMilliseconds(10));
+            telemetry.EnforceSizeBudget();
+            Assert.True(db.Scalar("SELECT COUNT(*) FROM requests") > 0);
+            Assert.True(db.Scalar("PRAGMA page_count") <= pages, $"page_count {db.Scalar("PRAGMA page_count")} > {pages}");
+            Assert.True(db.Scalar("PRAGMA freelist_count") >= TelemetryService.LegacyMinFreePages);
+        }
+        await telemetry.DisposeAsync();
+    }
+
     // ---- helpers ---------------------------------------------------------------------------------------------
 
     /// <summary>An old file and the file the conversion makes from it, each kept as a plain closed copy.</summary>
@@ -393,14 +619,19 @@ public sealed class TelemetrySizeCapTests
         return (legacy, converted, legacyRows, convertedRows);
     }
 
-    private static TelemetryService Service(TempTelemetryDb db, long budget) => new(new TelemetryOptions
+    private static TelemetryService Service(TempTelemetryDb db, long budget, Action<TelemetryOptions>? tweak = null)
     {
-        AppName = "Test",
-        DbPath = db.Path_,
-        MaxDatabaseBytes = budget,
-        BackgroundMaintenance = false,
-        FlightRecorder = new FlightRecorderOptions { ProcessSampler = false, StallDetector = false },
-    });
+        var options = new TelemetryOptions
+        {
+            AppName = "Test",
+            DbPath = db.Path_,
+            MaxDatabaseBytes = budget,
+            BackgroundMaintenance = false,
+            FlightRecorder = new FlightRecorderOptions { ProcessSampler = false, StallDetector = false },
+        };
+        tweak?.Invoke(options);
+        return new TelemetryService(options);
+    }
 
     private static JsonElement Metrics(TelemetryService telemetry)
         => JsonDocument.Parse(JsonSerializer.Serialize(telemetry.GetProcessMetrics())).RootElement;

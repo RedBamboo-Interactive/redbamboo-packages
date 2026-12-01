@@ -18,11 +18,12 @@ public class TelemetryReader
     /// <summary>
     /// A reader of a file this process does not own (another app's): its connections are not pooled, so none
     /// stays open on the file between calls, and the owner can replace the file (the size-cap conversion)
-    /// without a Windows sharing violation.
+    /// without a Windows sharing violation. It never creates the file: a missing one is an error to the caller (SQLite
+    /// error 14), as a missing table is; an empty file made in the owner swap would otherwise take its name.
     /// </summary>
     public TelemetryReader(string dbPath, Func<string, string?>? describe = null)
     {
-        _connectionString = $"Data Source={dbPath};Pooling=False";
+        _connectionString = $"Data Source={dbPath};Mode=ReadWrite;Pooling=False";
         _describe = describe;
     }
 

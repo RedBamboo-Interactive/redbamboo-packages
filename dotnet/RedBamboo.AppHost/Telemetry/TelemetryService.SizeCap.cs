@@ -37,6 +37,7 @@ public partial class TelemetryService
     private readonly string? _recoveryNote;
     private int _conversion;
     private long _rowsRemovedForSize;
+    private int _swapRetries;
     private long _lastSizeFailureLog = long.MinValue;
     private long _lastConversionFailureLog = long.MinValue;
 
@@ -75,6 +76,9 @@ public partial class TelemetryService
 
     /// <summary>Longest time the conversion held every user of the file out, in the last conversion; tests and measurements.</summary>
     internal TimeSpan LastConversionGateHold { get; private set; }
+
+    /// <summary>Times the swap waited 100 ms for another process to let go of the file; measurements.</summary>
+    internal int SwapRetries => Volatile.Read(ref _swapRetries);
 
     /// <summary>What start-up did about a conversion the last process left unfinished; null when there was none.</summary>
     internal string? RecoveryNote => _recoveryNote;
@@ -160,7 +164,7 @@ public partial class TelemetryService
 
             // A file made without auto-vacuum cannot give pages back: its trim waits for the conversion, or
             // it would delete every row and stay as big as it is.
-            if (Pragma(conn, "auto_vacuum") == 0) return 0;
+            if (Pragma(conn, "auto_vacuum") == 0) return Conversion == ConversionState.Failed ? HoldLegacySize(conn) : 0;
             var (_, total) = Sizes(conn);
             if (total <= budget) return 0;
 
@@ -201,6 +205,33 @@ public partial class TelemetryService
             }
             return removed;
         }
+    }
+
+    /// <summary>Free pages a legacy file keeps while its conversion has failed: new rows reuse them instead of growing the file.</summary>
+    internal const long LegacyMinFreePages = 2_000;
+
+    /// <summary>
+    /// A file made without auto-vacuum whose conversion failed cannot shrink, but it must stop growing (the likeliest
+    /// reason for the failure is a nearly full disk): when its free list runs low the oldest request rows go, in the
+    /// usual chunks and pauses, until it is back above <see cref="LegacyMinFreePages"/>. No vacuum, no size target.
+    /// </summary>
+    private long HoldLegacySize(SqliteConnection conn)
+    {
+        long removed = 0;
+        while (Pragma(conn, "freelist_count") < LegacyMinFreePages && !_cts.IsCancellationRequested)
+        {
+            var deleted = DeleteOldestRequests(conn, CleanupChunkRows);
+            if (deleted == 0) break;
+            removed += deleted;
+            Thread.Sleep(TrimYield);
+        }
+        if (removed > 0)
+        {
+            Interlocked.Add(ref _rowsRemovedForSize, removed);
+            _log?.Info("telemetry", $"Telemetry database could not be converted and cannot shrink: removed {removed} oldest request rows " +
+                "so that new rows reuse their pages and the file stops growing.");
+        }
+        return removed;
     }
 
     private static int DeleteOldestRequests(SqliteConnection conn, int rows)
@@ -278,15 +309,15 @@ public partial class TelemetryService
     /// Replaces a file made without auto-vacuum with a new one made with it that holds the flight recorder rows inside
     /// their age limit and the newest request rows that fit the budget. A full VACUUM would need the old file's size
     /// in free disk and hold the lock for minutes; this needs about the budget and holds the gate for the last
-    /// catch-up and two renames. The steps, and what the next start does when the process dies in one (see
-    /// <see cref="RecoverInterruptedConversion"/>):
+    /// catch-up and one rename. It refuses to start when the volume cannot hold the new file with a margin. The steps,
+    /// and what the next start does when the process dies in one (see <see cref="RecoverInterruptedConversion"/>):
     /// <list type="number">
-    /// <item><description>Build <c>telemetry.db.converting</c> beside the old file, reading the old one through ATTACH in
+    /// <item><description>Build <c>telemetry.db.converting</c> beside the database, reading the old file through ATTACH in
     /// short transactions while the writers carry on. Crash: the half-built file is deleted at the next start.</description></item>
     /// <item><description>Under the gate (every in-process user of the file waits): copy what was written meanwhile, finish
     /// and close the new file, checkpoint the old one and remove its log files.</description></item>
-    /// <item><description>Rename <c>telemetry.db</c> to <c>telemetry.db.old</c>. Crash after it: the next start finishes step 4.</description></item>
-    /// <item><description>Rename <c>telemetry.db.converting</c> to <c>telemetry.db</c>. Crash after it: the next start deletes the old file.</description></item>
+    /// <item><description>Replace <c>telemetry.db</c> by <c>telemetry.db.converting</c> in one atomic rename. Crash before it: the
+    /// old file is complete and <c>.converting</c> is deleted. Crash after it: the new file is complete and in place.</description></item>
     /// </list>
     /// </summary>
     /// <returns>True when the file was replaced.</returns>
@@ -304,9 +335,8 @@ public partial class TelemetryService
             try
             {
                 DeleteDatabaseFiles(converting);
+                EnsureRoomForConversion();
                 var (requestRows, recorderRows) = BuildAndSwap(converting);
-                // Off the gate's time (18 GB on the first run); a failure leaves it for the next start.
-                DeleteDatabaseFiles(_dbPath + OldSuffix);
                 Volatile.Write(ref _conversion, (int)ConversionState.Done);
                 _log?.Info("telemetry", $"Telemetry database converted to incremental auto-vacuum in {sw.Elapsed.TotalSeconds:F1} s: " +
                     $"{before / 1_048_576} MB -> {DatabaseBytes / 1_048_576} MB, kept {requestRows} request rows and {recorderRows} flight recorder rows " +
@@ -326,6 +356,35 @@ public partial class TelemetryService
                 throw;
             }
         }
+    }
+
+    /// <summary>The new file is written up to the target beside the old one: refuse without that, plus 25 % and 256 MB.</summary>
+    private void EnsureRoomForConversion()
+    {
+        var target = (long)(_options.MaxDatabaseBytes * TrimTargetFraction);
+        var needed = target + target / 4 + 256L * 1_048_576;
+        var free = (_options.FreeBytes ?? FreeSpaceOf)(_dbPath);
+        if (free < needed)
+            throw new InvalidOperationException($"not enough free disk for the new file: {free / 1_048_576} MB free, {needed / 1_048_576} MB needed " +
+                $"(up to {target / 1_048_576} MB for the file + 25 % + 256 MB); the old file is untouched.");
+    }
+
+    /// <summary>Free bytes on the volume that holds <paramref name="path"/>: the longest mount point or drive root that prefixes it.</summary>
+    internal static long FreeSpaceOf(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        DriveInfo? best = null;
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            try
+            {
+                var root = drive.RootDirectory.FullName;
+                if (full.StartsWith(root, comparison) && (best is null || root.Length > best.RootDirectory.FullName.Length)) best = drive;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return best?.AvailableFreeSpace ?? 0;   // unknown volume: no room is assumed
     }
 
     private (long RequestRows, long RecorderRows) BuildAndSwap(string converting)
@@ -483,23 +542,15 @@ public partial class TelemetryService
         foreach (var sidecar in new[] { _dbPath + "-wal", _dbPath + "-shm" })
             RetryWhileInUse(() => File.Delete(sidecar));
 
-        var old_ = _dbPath + OldSuffix;
-        DeleteDatabaseFiles(old_);
-        // The old file keeps its name until the new one is complete; a failure here changes nothing.
-        RetryWhileInUse(() => File.Move(_dbPath, old_));
-        try
-        {
-            File.Move(converting, _dbPath);
-        }
-        catch
-        {
-            File.Move(old_, _dbPath);
-            throw;
-        }
+        // One atomic replace (rename(2) on Linux, MoveFileEx with replace on Windows): the name never stands free,
+        // so nothing can create an empty database under it, and a failure leaves the old file exactly as it was.
+        // On Windows it fails while another process has the old file open, hence the retry.
+        var replace = _options.ReplaceFile ?? ((from, to) => File.Move(from, to, overwrite: true));
+        RetryWhileInUse(() => replace(converting, _dbPath));
     }
 
     /// <summary>A reader in another process (RedLeaf reads RedCompute's file) may hold the file for the length of a query.</summary>
-    private static void RetryWhileInUse(Action action)
+    private void RetryWhileInUse(Action action)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -508,8 +559,10 @@ public partial class TelemetryService
                 action();
                 return;
             }
-            catch (IOException) when (attempt < 20)
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < 20)
             {
+                // Windows answers access denied, not a sharing violation, for a file whose delete is pending.
+                Interlocked.Increment(ref _swapRetries);
                 Thread.Sleep(100);
             }
         }
@@ -580,14 +633,12 @@ public partial class TelemetryService
     // Start-up
 
     /// <summary>
-    /// Settles what a process killed during a conversion left, before anything opens the file. Never leaves neither file:
-    /// <list type="bullet">
-    /// <item><description><c>.converting</c> beside the database: half built, or complete but not yet swapped; deleted, the old file is complete.</description></item>
-    /// <item><description>No database, <c>.old</c> and <c>.converting</c>: killed between the two renames; the complete new file takes the name.</description></item>
-    /// <item><description>No database and only <c>.old</c>: the old file takes its name back.</description></item>
-    /// <item><description>Database and <c>.old</c>: the swap was done; the old file is deleted.</description></item>
-    /// </list>
-    /// Returns what it did, or null.
+    /// Settles what a conversion left, before anything opens the file. The conversion replaces the database in one atomic
+    /// rename, so the only state a kill leaves is <c>.converting</c> beside a complete database, and that is deleted. A
+    /// <c>.old</c> can only come from an earlier build that swapped with two renames; it is deleted only when the file
+    /// that keeps the database name is known to be complete (it has the requests table). A database that is missing
+    /// or empty (something created it in the gap) is replaced by the best complete file: <c>.converting</c> when it is
+    /// complete, else <c>.old</c>. Never deletes the only complete copy.
     /// </summary>
     internal static string? RecoverInterruptedConversion(string dbPath)
     {
@@ -598,35 +649,35 @@ public partial class TelemetryService
         string? note = null;
         try
         {
-            if (!File.Exists(dbPath) && File.Exists(old))
+            if (File.Exists(old))
             {
-                // No log file may stand beside a file it was not written for.
-                DeleteIfExists(dbPath + "-wal");
-                DeleteIfExists(dbPath + "-shm");
-                if (File.Exists(converting))
+                if (HasRequestsTable(dbPath))
                 {
-                    DeleteIfExists(converting + "-wal");
-                    DeleteIfExists(converting + "-shm");
-                    File.Move(converting, dbPath);
-                    note = "Telemetry database conversion was interrupted between its two renames; finished it.";
+                    DeleteDatabaseFiles(old);
+                    note = "Telemetry database conversion left an old file beside a complete database; deleted it.";
+                }
+                else if (HasRequestsTable(old))
+                {
+                    // The name holds nothing: missing, or an empty file created in the gap of an earlier two-rename swap.
+                    var source = File.Exists(converting) && HasRequestsTable(converting) ? converting : old;
+                    DeleteIfExists(dbPath + "-wal");
+                    DeleteIfExists(dbPath + "-shm");
+                    DeleteIfExists(source + "-wal");
+                    DeleteIfExists(source + "-shm");
+                    File.Move(source, dbPath, overwrite: true);
+                    if (source != old) DeleteDatabaseFiles(old);   // the name now holds a complete copy
+                    note = $"Telemetry database conversion left no complete database; restored it from {Path.GetFileName(source)}.";
                 }
                 else
                 {
-                    File.Move(old, dbPath);
-                    note = "Telemetry database conversion was interrupted; restored the old file.";
+                    note = "Telemetry database conversion left an old file that is not a complete database; kept it beside the database.";
                 }
             }
 
-            if (File.Exists(dbPath) && File.Exists(old))
-            {
-                DeleteDatabaseFiles(old);
-                note ??= "Telemetry database conversion was done; deleted the old file it left.";
-            }
-
-            if (File.Exists(converting))
+            if (File.Exists(converting) && HasRequestsTable(dbPath))
             {
                 DeleteDatabaseFiles(converting);
-                note ??= "Telemetry database conversion was interrupted; discarded the partial new file.";
+                note ??= "Telemetry database conversion was interrupted; discarded the new file it was building.";
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -634,6 +685,24 @@ public partial class TelemetryService
             note = $"Telemetry database conversion recovery failed ({ex.Message}); the leftover files stay beside the database.";
         }
         return note;
+    }
+
+    /// <summary>True for a readable database file with the requests table; opened read-only, never creates anything.</summary>
+    private static bool HasRequestsTable(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) || new FileInfo(path).Length == 0) return false;
+            using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'requests'";
+            return Convert.ToInt64(cmd.ExecuteScalar()) == 1;
+        }
+        catch (SqliteException)
+        {
+            return false;
+        }
     }
 
     private static void DeleteIfExists(string path)
