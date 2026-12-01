@@ -16,7 +16,7 @@ public sealed class HttpPermissionDataSource : IPermissionDataSource
         PropertyNameCaseInsensitive = true
     };
 
-    private readonly HttpClient _http;
+    private readonly Func<HttpClient> _createClient;
     private readonly PermissionDataSourceOptions _options;
     private readonly ILogger<HttpPermissionDataSource> _logger;
 
@@ -24,8 +24,25 @@ public sealed class HttpPermissionDataSource : IPermissionDataSource
         HttpClient http,
         PermissionDataSourceOptions options,
         ILogger<HttpPermissionDataSource> logger)
+        : this(() => http, options, logger)
     {
-        _http = http;
+    }
+
+    /// <summary>For the container: a client per call, because the permission service keeps this source for good.</summary>
+    internal HttpPermissionDataSource(
+        IHttpClientFactory clients,
+        PermissionDataSourceOptions options,
+        ILogger<HttpPermissionDataSource> logger)
+        : this(() => clients.CreateClient(nameof(HttpPermissionDataSource)), options, logger)
+    {
+    }
+
+    private HttpPermissionDataSource(
+        Func<HttpClient> createClient,
+        PermissionDataSourceOptions options,
+        ILogger<HttpPermissionDataSource> logger)
+    {
+        _createClient = createClient;
         _options = options;
         _logger = logger;
     }
@@ -35,7 +52,7 @@ public sealed class HttpPermissionDataSource : IPermissionDataSource
         try
         {
             var url = $"{_options.RedLeafBaseUrl.TrimEnd('/')}/api/entities?type=role";
-            var response = await _http.GetAsync(url);
+            var response = await _createClient().GetAsync(url);
             response.EnsureSuccessStatusCode();
 
             var json = await response.Content.ReadAsStringAsync();

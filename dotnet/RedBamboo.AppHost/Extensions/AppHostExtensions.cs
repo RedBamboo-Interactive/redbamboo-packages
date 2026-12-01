@@ -124,21 +124,16 @@ public static class AppHostExtensions
         if (options.Google != null)
         {
             services.AddSingleton(options.Google);
-            services.AddHttpClient<GoogleAuthProvider>();
+            // Not typed clients: singletons keep these services, so each takes the factory instead of a client.
+            services.AddHttpClient(nameof(GoogleAuthProvider));
+            services.AddTransient(sp => new GoogleAuthProvider(
+                sp.GetRequiredService<GoogleAuthOptions>(), sp.GetRequiredService<IHttpClientFactory>()));
             services.AddSingleton<IAuthProvider>(sp => sp.GetRequiredService<GoogleAuthProvider>());
 
-            services.AddSingleton<GoogleTokenStore>(sp =>
-            {
-                var googleOpts = sp.GetRequiredService<GoogleAuthOptions>();
-                var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
-                return new GoogleTokenStore(googleOpts, httpClient);
-            });
-            services.AddSingleton<GoogleApiProxy>(sp =>
-            {
-                var tokenStore = sp.GetRequiredService<GoogleTokenStore>();
-                var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
-                return new GoogleApiProxy(tokenStore, httpClient);
-            });
+            services.AddSingleton<GoogleTokenStore>(sp => new GoogleTokenStore(
+                sp.GetRequiredService<GoogleAuthOptions>(), sp.GetRequiredService<IHttpClientFactory>()));
+            services.AddSingleton<GoogleApiProxy>(sp => new GoogleApiProxy(
+                sp.GetRequiredService<GoogleTokenStore>(), sp.GetRequiredService<IHttpClientFactory>()));
         }
 
         services.AddSingleton<AuthenticatedHttpClientFactory>();
@@ -150,7 +145,11 @@ public static class AppHostExtensions
         services.TryAddSingleton<IDeviceSessionHooks>(DefaultDeviceSessionHooks.Instance);
 
         services.AddSingleton(new PermissionDataSourceOptions());
-        services.AddHttpClient<HttpPermissionDataSource>();
+        services.AddHttpClient(nameof(HttpPermissionDataSource));
+        services.AddTransient(sp => new HttpPermissionDataSource(
+            sp.GetRequiredService<IHttpClientFactory>(),
+            sp.GetRequiredService<PermissionDataSourceOptions>(),
+            sp.GetRequiredService<ILogger<HttpPermissionDataSource>>()));
         services.AddSingleton<IPermissionDataSource>(sp => sp.GetRequiredService<HttpPermissionDataSource>());
         services.AddSingleton<IPermissionService, PermissionService>();
 

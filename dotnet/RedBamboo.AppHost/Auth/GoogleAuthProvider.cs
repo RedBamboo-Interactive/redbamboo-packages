@@ -8,12 +8,26 @@ namespace RedBamboo.AppHost.Auth;
 public sealed class GoogleAuthProvider : IAuthProvider
 {
     private readonly GoogleAuthOptions _options;
-    private readonly HttpClient _httpClient;
+    private readonly Func<HttpClient> _createClient;
 
     public GoogleAuthProvider(GoogleAuthOptions options, HttpClient httpClient)
+        : this(options, () => httpClient)
+    {
+    }
+
+    /// <summary>
+    /// For the container: a client per call. A singleton holds this provider, and a factory client held that
+    /// long keeps the factory's cleanup timer, and so the whole host, alive after the host is disposed.
+    /// </summary>
+    internal GoogleAuthProvider(GoogleAuthOptions options, IHttpClientFactory clients)
+        : this(options, () => clients.CreateClient(nameof(GoogleAuthProvider)))
+    {
+    }
+
+    private GoogleAuthProvider(GoogleAuthOptions options, Func<HttpClient> createClient)
     {
         _options = options;
-        _httpClient = httpClient;
+        _createClient = createClient;
     }
 
     public string Name => "google";
@@ -51,7 +65,7 @@ public sealed class GoogleAuthProvider : IAuthProvider
             ["grant_type"] = "authorization_code"
         });
 
-        var response = await _httpClient.PostAsync("https://oauth2.googleapis.com/token", payload);
+        var response = await _createClient().PostAsync("https://oauth2.googleapis.com/token", payload);
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();

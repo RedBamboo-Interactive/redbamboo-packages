@@ -9,7 +9,7 @@ public class GoogleTokenStore
 {
     private readonly string _filePath;
     private readonly GoogleAuthOptions _googleOptions;
-    private readonly HttpClient _httpClient;
+    private readonly Func<HttpClient> _createClient;
     private readonly PortableSecretFileStore _secrets;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
@@ -23,9 +23,20 @@ public class GoogleTokenStore
     private record RefreshResponse(string AccessToken, int ExpiresIn);
 
     public GoogleTokenStore(GoogleAuthOptions googleOptions, HttpClient httpClient)
+        : this(googleOptions, () => httpClient)
+    {
+    }
+
+    /// <summary>For the container: a client per call, never one stored for the life of this singleton.</summary>
+    internal GoogleTokenStore(GoogleAuthOptions googleOptions, IHttpClientFactory clients)
+        : this(googleOptions, () => clients.CreateClient())
+    {
+    }
+
+    private GoogleTokenStore(GoogleAuthOptions googleOptions, Func<HttpClient> createClient)
     {
         _googleOptions = googleOptions;
-        _httpClient = httpClient;
+        _createClient = createClient;
 
         var dir = googleOptions.DataDirectory
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "redsuite");
@@ -126,7 +137,7 @@ public class GoogleTokenStore
         });
         try
         {
-            var response = await _httpClient.PostAsync("https://oauth2.googleapis.com/token", payload);
+            var response = await _createClient().PostAsync("https://oauth2.googleapis.com/token", payload);
             response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadFromJsonAsync<JsonElement>();
             var accessToken = json.TryGetProperty("access_token", out var at) ? at.GetString() : null;

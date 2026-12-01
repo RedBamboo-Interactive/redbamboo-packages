@@ -17,12 +17,23 @@ public record CalendarEvent(
 public class GoogleApiProxy
 {
     private readonly GoogleTokenStore _tokenStore;
-    private readonly HttpClient _httpClient;
+    private readonly Func<HttpClient> _createClient;
 
     public GoogleApiProxy(GoogleTokenStore tokenStore, HttpClient httpClient)
+        : this(tokenStore, () => httpClient)
+    {
+    }
+
+    /// <summary>For the container: a client per call, never one stored for the life of this singleton.</summary>
+    internal GoogleApiProxy(GoogleTokenStore tokenStore, IHttpClientFactory clients)
+        : this(tokenStore, () => clients.CreateClient())
+    {
+    }
+
+    private GoogleApiProxy(GoogleTokenStore tokenStore, Func<HttpClient> createClient)
     {
         _tokenStore = tokenStore;
-        _httpClient = httpClient;
+        _createClient = createClient;
     }
 
     public async Task<List<CalendarEvent>> GetCalendarEventsAsync(
@@ -38,7 +49,7 @@ public class GoogleApiProxy
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var response = await _httpClient.SendAsync(request);
+        var response = await _createClient().SendAsync(request);
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -80,7 +91,7 @@ public class GoogleApiProxy
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Content = JsonContent.Create(body);
 
-        var response = await _httpClient.SendAsync(request);
+        var response = await _createClient().SendAsync(request);
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();
