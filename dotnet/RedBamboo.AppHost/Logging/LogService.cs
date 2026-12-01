@@ -64,7 +64,7 @@ public class LogService
 
         Enqueue(entry);
         PersistIfAvailable(entry);
-        OnLogEntry?.Invoke(entry);
+        NotifySubscribers(entry);
 
         return entry;
     }
@@ -155,6 +155,22 @@ public class LogService
 
         while (_buffer.Count > _options.BufferCapacity)
             _buffer.TryDequeue(out _);
+    }
+
+    /// <summary>
+    /// Each subscriber in its own try/catch: logging must never throw into the code that logs, and one failing
+    /// subscriber (a file logger on a full disk) must not starve the ones after it. The failure is dropped; it cannot be
+    /// logged through the thing that failed.
+    /// </summary>
+    private void NotifySubscribers(LogEntry entry)
+    {
+        var handlers = OnLogEntry;
+        if (handlers is null) return;
+        foreach (var handler in handlers.GetInvocationList())
+        {
+            try { ((Action<LogEntry>)handler)(entry); }
+            catch (Exception) { /* dropped on purpose */ }
+        }
     }
 
     private void PersistIfAvailable(LogEntry entry)
