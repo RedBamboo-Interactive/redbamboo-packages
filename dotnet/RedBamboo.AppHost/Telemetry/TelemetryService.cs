@@ -5,7 +5,7 @@ using RedBamboo.AppHost.Telemetry.FlightRecorder;
 
 namespace RedBamboo.AppHost.Telemetry;
 
-public class TelemetryService : IAsyncDisposable, IDisposable
+public partial class TelemetryService : IAsyncDisposable, IDisposable
 {
     /// <summary>
     /// How long disposal waits for the writer and the cleanup. One held up by a locked database (SQLite's
@@ -15,6 +15,8 @@ public class TelemetryService : IAsyncDisposable, IDisposable
 
     private readonly TelemetryOptions _options;
     private readonly string _connectionString;
+    private readonly string _dbPath;
+    private readonly TelemetryDbGate _gate = new();
     private readonly Channel<TelemetryEntry> _channel;
     private readonly Task _consumerTask;
     private readonly Task _cleanupTask;
@@ -49,6 +51,7 @@ public class TelemetryService : IAsyncDisposable, IDisposable
     {
         _log = log;
         Recorder.AttachLog(log);
+        if (_recoveryNote is not null) log.Warn("telemetry", _recoveryNote);
     }
 
     public event Action<TelemetryEntry>? OnEntry;
@@ -74,15 +77,20 @@ public class TelemetryService : IAsyncDisposable, IDisposable
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             options.AppName, "telemetry.db");
         Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
+        _dbPath = dbPath;
         _connectionString = $"Data Source={dbPath}";
-        Reader = new TelemetryReader(dbPath,
-            key => _descriptions.TryGetValue(key, out var desc) ? desc : null);
+        Reader = new TelemetryReader(_connectionString,
+            key => _descriptions.TryGetValue(key, out var desc) ? desc : null, _gate);
 
         _channel = Channel.CreateBounded<TelemetryEntry>(
             new BoundedChannelOptions(10_000) { FullMode = BoundedChannelFullMode.DropOldest });
 
+        // A conversion the last process did not finish is settled before anything opens the file.
+        _recoveryNote = RecoverInterruptedConversion(dbPath);
         InitializeDatabase();
-        Recorder = new FlightRecorderService(options.FlightRecorder, _connectionString);
+        _conversion = options.MaxDatabaseBytes <= 0 ? (int)ConversionState.Disabled
+            : IsLegacyFile() ? (int)ConversionState.Pending : (int)ConversionState.NotNeeded;
+        Recorder = new FlightRecorderService(options.FlightRecorder, _connectionString, gate: _gate);
         Recorder.Start();
         _consumerTask = Task.Run(() => ConsumeAsync(_cts.Token));
         _cleanupTask = Task.Run(() => CleanupLoopAsync(_cts.Token));
@@ -119,47 +127,56 @@ public class TelemetryService : IAsyncDisposable, IDisposable
             telemetry_write_failures = WriteFailures,
             telemetry_dropped_rows = DroppedRows,
             telemetry_cleanup_failures = CleanupFailures,
+            telemetry_db_bytes = DatabaseBytes,
+            telemetry_db_budget_bytes = Math.Max(0, _options.MaxDatabaseBytes),
+            telemetry_size_removed_rows = RowsRemovedForSize,
+            telemetry_db_conversion = DatabaseConversion,
         };
     }
 
     public int Cleanup()
     {
-        var cutoff = DateTimeOffset.UtcNow.AddDays(-_options.RetentionDays);
-        using var conn = new SqliteConnection(_connectionString);
-        conn.Open();
-
-        // In chunks, each its own transaction, so the request writer gets the lock between them. A single
-        // DELETE of a whole day (1.0 to 1.7 million rows here) holds it for as long as that takes.
-        var deleted = 0;
-        while (true)
+        lock (_maintenance)
         {
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                DELETE FROM requests WHERE id IN
-                    (SELECT id FROM requests WHERE timestamp < @cutoff ORDER BY timestamp LIMIT @chunk)
-                """;
-            cmd.Parameters.AddWithValue("@cutoff", cutoff.ToString("O"));
-            cmd.Parameters.AddWithValue("@chunk", CleanupChunkRows);
-            var chunk = cmd.ExecuteNonQuery();
-            deleted += chunk;
-            if (chunk < CleanupChunkRows || _cts.IsCancellationRequested) break;
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-_options.RetentionDays);
+            using var conn = OpenMaintenanceConnection();
+
+            // In chunks, each its own transaction, so the request writer gets the lock between them. A single
+            // DELETE of a whole day (1.0 to 1.7 million rows here) holds it for as long as that takes.
+            var deleted = 0;
+            while (true)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    DELETE FROM requests WHERE id IN
+                        (SELECT id FROM requests WHERE timestamp < @cutoff ORDER BY timestamp LIMIT @chunk)
+                    """;
+                cmd.Parameters.AddWithValue("@cutoff", cutoff.ToString("O"));
+                cmd.Parameters.AddWithValue("@chunk", CleanupChunkRows);
+                var chunk = cmd.ExecuteNonQuery();
+                deleted += chunk;
+                if (chunk < CleanupChunkRows || _cts.IsCancellationRequested) break;
+            }
+
+            // Stopping: what is left is for the next start's cleanup.
+            if (_cts.IsCancellationRequested) return deleted;
+
+            // The flight recorder's tables keep their own retention, whatever RetentionDays says.
+            var recorderDeleted = Recorder.Store.Cleanup(
+                DateTimeOffset.UtcNow.AddDays(-_options.FlightRecorder.RetentionDays));
+
+            if (deleted > 0 || recorderDeleted > 0)
+            {
+                using var optimize = conn.CreateCommand();
+                optimize.CommandText = "PRAGMA optimize";
+                optimize.ExecuteNonQuery();
+                // What the age rules freed goes back to the file system (files made with incremental auto-vacuum).
+                ReleaseFreePages(conn);
+            }
+
+            EnforceSizeBudget();
+            return deleted;
         }
-
-        // Stopping: what is left is for the next start's cleanup.
-        if (_cts.IsCancellationRequested) return deleted;
-
-        // The flight recorder's tables keep their own retention, whatever RetentionDays says.
-        var recorderDeleted = Recorder.Store.Cleanup(
-            DateTimeOffset.UtcNow.AddDays(-_options.FlightRecorder.RetentionDays));
-
-        if (deleted > 0 || recorderDeleted > 0)
-        {
-            using var optimize = conn.CreateCommand();
-            optimize.CommandText = "PRAGMA optimize";
-            optimize.ExecuteNonQuery();
-        }
-
-        return deleted;
     }
 
     /// <summary>
@@ -198,36 +215,54 @@ public class TelemetryService : IAsyncDisposable, IDisposable
         if (finished) _cts.Dispose();
     }
 
+    internal const string RequestsTableSql = """
+        CREATE TABLE IF NOT EXISTS requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL,
+            method TEXT NOT NULL,
+            path TEXT NOT NULL,
+            route_pattern TEXT,
+            status_code INTEGER NOT NULL,
+            duration_ms REAL NOT NULL,
+            response_size INTEGER,
+            correlation_id TEXT,
+            error TEXT,
+            kind TEXT,
+            execution_id TEXT,
+            app_id TEXT,
+            actor_kind TEXT,
+            actor_id TEXT,
+            beneficiary_kind TEXT,
+            beneficiary_id TEXT
+        );
+        """;
+
+    private const string RequestsBaseIndexesSql = """
+        CREATE INDEX IF NOT EXISTS idx_requests_timestamp ON requests(timestamp);
+        CREATE INDEX IF NOT EXISTS idx_requests_route ON requests(route_pattern);
+        CREATE INDEX IF NOT EXISTS idx_requests_duration ON requests(duration_ms);
+        """;
+
     private void InitializeDatabase()
     {
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
+
+        // A new file is made with incremental auto-vacuum (it cannot be switched on later without rewriting the
+        // file), so the pages a cleanup frees can be handed back to the file system.
+        using (var pages = conn.CreateCommand())
+        {
+            pages.CommandText = "PRAGMA page_count";
+            if (Convert.ToInt64(pages.ExecuteScalar()) == 0)
+            {
+                using var vacuum = conn.CreateCommand();
+                vacuum.CommandText = "PRAGMA auto_vacuum=INCREMENTAL";
+                vacuum.ExecuteNonQuery();
+            }
+        }
+
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            PRAGMA journal_mode=WAL;
-            CREATE TABLE IF NOT EXISTS requests (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                method TEXT NOT NULL,
-                path TEXT NOT NULL,
-                route_pattern TEXT,
-                status_code INTEGER NOT NULL,
-                duration_ms REAL NOT NULL,
-                response_size INTEGER,
-                correlation_id TEXT,
-                error TEXT,
-                kind TEXT,
-                execution_id TEXT,
-                app_id TEXT,
-                actor_kind TEXT,
-                actor_id TEXT,
-                beneficiary_kind TEXT,
-                beneficiary_id TEXT
-            );
-            CREATE INDEX IF NOT EXISTS idx_requests_timestamp ON requests(timestamp);
-            CREATE INDEX IF NOT EXISTS idx_requests_route ON requests(route_pattern);
-            CREATE INDEX IF NOT EXISTS idx_requests_duration ON requests(duration_ms);
-            """;
+        cmd.CommandText = "PRAGMA journal_mode=WAL;" + RequestsTableSql + RequestsBaseIndexesSql;
         cmd.ExecuteNonQuery();
 
         MigrateSchema(conn);
@@ -235,6 +270,19 @@ public class TelemetryService : IAsyncDisposable, IDisposable
     }
 
     private static void MigrateSchema(SqliteConnection conn)
+    {
+        MigrateColumns(conn);
+        CreateExecutionIndex(conn);
+    }
+
+    private static void CreateExecutionIndex(SqliteConnection conn)
+    {
+        using var index = conn.CreateCommand();
+        index.CommandText = "CREATE INDEX IF NOT EXISTS idx_requests_execution ON requests(execution_id)";
+        index.ExecuteNonQuery();
+    }
+
+    private static void MigrateColumns(SqliteConnection conn)
     {
         using var pragma = conn.CreateCommand();
         pragma.CommandText = "PRAGMA table_info(requests)";
@@ -270,10 +318,6 @@ public class TelemetryService : IAsyncDisposable, IDisposable
             alter.CommandText = $"ALTER TABLE requests ADD COLUMN {column} {type}";
             alter.ExecuteNonQuery();
         }
-
-        using var index = conn.CreateCommand();
-        index.CommandText = "CREATE INDEX IF NOT EXISTS idx_requests_execution ON requests(execution_id)";
-        index.ExecuteNonQuery();
     }
 
     private async Task ConsumeAsync(CancellationToken ct)
@@ -331,6 +375,7 @@ public class TelemetryService : IAsyncDisposable, IDisposable
 
     private void WriteBatch(List<TelemetryEntry> entries)
     {
+        using var gate = TelemetryDbGate.Enter(_gate);
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
         using var tx = conn.BeginTransaction();
@@ -376,13 +421,38 @@ public class TelemetryService : IAsyncDisposable, IDisposable
 
     private async Task CleanupLoopAsync(CancellationToken ct)
     {
+        if (!_options.BackgroundMaintenance) return;
         try
         {
-            CleanupOrLog();
+            // An old file is converted first and cleaned after, instead of deleting a day of rows it is about to drop.
+            if (Conversion != ConversionState.Pending) CleanupOrLog();
+            var daily = (long)TimeSpan.FromHours(24).TotalMilliseconds;
+            var nextDaily = Environment.TickCount64 + daily;
+            var convertAt = Environment.TickCount64 + (long)_options.ConversionDelay.TotalMilliseconds;
             while (!ct.IsCancellationRequested)
             {
-                await Task.Delay(TimeSpan.FromHours(24), ct);
-                CleanupOrLog();
+                var now = Environment.TickCount64;
+                var next = Conversion == ConversionState.Pending ? Math.Min(nextDaily, convertAt) : nextDaily;
+                var wait = Math.Min(next - now, (long)_options.SizeCheckInterval.TotalMilliseconds);
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(1, wait)), ct);
+
+                now = Environment.TickCount64;
+                if (Conversion == ConversionState.Pending && now >= convertAt)
+                {
+                    ConvertOrLog();
+                    CleanupOrLog();
+                }
+                else if (now >= nextDaily)
+                {
+                    // A conversion that failed is tried again with the daily cleanup.
+                    if (Conversion == ConversionState.Failed) ConvertOrLog();
+                    CleanupOrLog();
+                    nextDaily = now + daily;
+                }
+                else
+                {
+                    SizeCheckOrLog();
+                }
             }
         }
         catch (OperationCanceledException) { }

@@ -28,11 +28,11 @@ public sealed class FlightRecorderService : IDisposable
     private int _disposed;
 
     internal FlightRecorderService(FlightRecorderOptions options, string connectionString,
-        TimeProvider? time = null, IRuntimeCounterSource? counters = null)
+        TimeProvider? time = null, IRuntimeCounterSource? counters = null, TelemetryDbGate? gate = null)
     {
         _options = options;
         _time = time ?? options.Time ?? TimeProvider.System;
-        _store = new FlightRecorderStore(connectionString);
+        _store = new FlightRecorderStore(connectionString, gate);
         if (options.ProcessSampler)
             _sampler = new ProcessSampler(_time, counters ?? options.Counters ?? ProcessRuntimeCounters.Instance, options);
         if (options.StallDetector)

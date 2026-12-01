@@ -17,7 +17,13 @@ internal sealed class FlightRecorderStore : IDisposable
     private SqliteCommand? _insertGroup;
     private SqliteCommand? _insertStall;
 
-    public FlightRecorderStore(string connectionString) => _connectionString = connectionString;
+    private readonly TelemetryDbGate? _gate;
+
+    public FlightRecorderStore(string connectionString, TelemetryDbGate? gate = null)
+    {
+        _connectionString = connectionString;
+        _gate = gate;
+    }
 
     /// <summary>Creates the tables when missing. Never alters or rewrites existing ones.</summary>
     public static void EnsureSchema(SqliteConnection connection)
@@ -88,6 +94,7 @@ internal sealed class FlightRecorderStore : IDisposable
 
     public void Insert(ProcessSample sample)
     {
+        using var gate = TelemetryDbGate.Enter(_gate);
         var connection = Writer();
         using var transaction = connection.BeginTransaction();
 
@@ -150,6 +157,7 @@ internal sealed class FlightRecorderStore : IDisposable
 
     public void Insert(StallEvent stall)
     {
+        using var gate = TelemetryDbGate.Enter(_gate);
         var connection = Writer();
         var insert = _insertStall ??= Prepare(connection, "stall_events",
             ["timestamp", "tick", "lateness_ms", "gc_pause_ms", "threadpool_pending", "threadpool_threads",
@@ -169,6 +177,7 @@ internal sealed class FlightRecorderStore : IDisposable
 
     public List<StallEvent> QueryStalls(DateTimeOffset? since, DateTimeOffset? until, string? tick, int limit, int offset)
     {
+        using var gate = TelemetryDbGate.Enter(_gate);
         using var connection = new SqliteConnection(_connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
@@ -210,6 +219,7 @@ internal sealed class FlightRecorderStore : IDisposable
 
     public List<ProcessSample> QuerySamples(DateTimeOffset? since, DateTimeOffset? until, int limit, int offset)
     {
+        using var gate = TelemetryDbGate.Enter(_gate);
         using var connection = new SqliteConnection(_connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
@@ -304,6 +314,7 @@ internal sealed class FlightRecorderStore : IDisposable
     /// <summary>Deletes flight recorder rows older than <paramref name="cutoff"/>; the number deleted.</summary>
     public int Cleanup(DateTimeOffset cutoff)
     {
+        using var gate = TelemetryDbGate.Enter(_gate);
         using var connection = new SqliteConnection(_connectionString);
         connection.Open();
         var deleted = 0;
@@ -312,6 +323,43 @@ internal sealed class FlightRecorderStore : IDisposable
             using var command = connection.CreateCommand();
             command.CommandText = $"DELETE FROM {table} WHERE timestamp < @cutoff";
             command.Parameters.AddWithValue("@cutoff", Utc(cutoff));
+            deleted += command.ExecuteNonQuery();
+        }
+        return deleted;
+    }
+
+    /// <summary>
+    /// Size trimming, the last resort once no request rows are left: removes about <paramref name="samples"/> of the
+    /// oldest samples with their group rows and every stall older than the newest removed sample (stalls alone once
+    /// no sample is left). One bounded delete per table; the number of rows deleted, 0 when the tables are empty.
+    /// </summary>
+    public int TrimOldest(int samples)
+    {
+        using var gate = TelemetryDbGate.Enter(_gate);
+        using var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+        string? cutoff;
+        using (var find = connection.CreateCommand())
+        {
+            find.CommandText = "SELECT MAX(timestamp) FROM (SELECT timestamp FROM process_samples ORDER BY timestamp LIMIT @n)";
+            find.Parameters.AddWithValue("@n", samples);
+            cutoff = find.ExecuteScalar() as string;
+        }
+
+        var deleted = 0;
+        if (cutoff is null)
+        {
+            using var stalls = connection.CreateCommand();
+            stalls.CommandText = "DELETE FROM stall_events WHERE id IN (SELECT id FROM stall_events ORDER BY timestamp LIMIT @n)";
+            stalls.Parameters.AddWithValue("@n", samples);
+            return stalls.ExecuteNonQuery();
+        }
+
+        foreach (var table in CleanupTables)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"DELETE FROM {table} WHERE timestamp <= @cutoff";
+            command.Parameters.AddWithValue("@cutoff", cutoff);
             deleted += command.ExecuteNonQuery();
         }
         return deleted;

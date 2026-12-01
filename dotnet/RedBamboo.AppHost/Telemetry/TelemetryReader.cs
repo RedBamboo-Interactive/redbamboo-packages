@@ -13,14 +13,30 @@ public class TelemetryReader
     private readonly string _connectionString;
     private readonly Func<string, string?>? _describe;
 
+    private readonly TelemetryDbGate? _gate;
+
+    /// <summary>
+    /// A reader of a file this process does not own (another app's): its connections are not pooled, so none
+    /// stays open on the file between calls, and the owner can replace the file (the size-cap conversion)
+    /// without a Windows sharing violation.
+    /// </summary>
     public TelemetryReader(string dbPath, Func<string, string?>? describe = null)
     {
-        _connectionString = $"Data Source={dbPath}";
+        _connectionString = $"Data Source={dbPath};Pooling=False";
         _describe = describe;
+    }
+
+    /// <summary>The service's reader of its own file: same pool as its writers, behind the service's gate.</summary>
+    internal TelemetryReader(string connectionString, Func<string, string?>? describe, TelemetryDbGate gate)
+    {
+        _connectionString = connectionString;
+        _describe = describe;
+        _gate = gate;
     }
 
     public List<TelemetryEntry> Query(TelemetryQueryParams q)
     {
+        using var gate = TelemetryDbGate.Enter(_gate);
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
 
@@ -139,6 +155,7 @@ public class TelemetryReader
 
     public List<RouteStats> GetStats(DateTimeOffset? since = null, string? routePattern = null)
     {
+        using var gate = TelemetryDbGate.Enter(_gate);
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
 
@@ -229,6 +246,7 @@ public class TelemetryReader
 
     public int GetTotalCount(DateTimeOffset? since = null)
     {
+        using var gate = TelemetryDbGate.Enter(_gate);
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
         using var cmd = conn.CreateCommand();
