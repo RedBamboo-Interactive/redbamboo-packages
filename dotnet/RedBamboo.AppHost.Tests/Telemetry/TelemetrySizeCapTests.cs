@@ -171,6 +171,38 @@ public sealed class TelemetrySizeCapTests
         }
     }
 
+    [Fact]
+    public async Task WithTheDefaultOptions_AnOldFileIsNotConverted_AndLosesNoRow()
+    {
+        Assert.Equal(0, new TelemetryOptions { AppName = "Test" }.MaxDatabaseBytes);
+
+        using var db = new TempTelemetryDb();
+        TestDb.CreateLegacy(db);
+        TestDb.AddRequests(db, 60_000, DateTimeOffset.UtcNow.AddDays(-10), TimeSpan.FromDays(10) / 60_000);
+        TestDb.AddRecorderRows(db, 20, DateTimeOffset.UtcNow.AddHours(-1), TimeSpan.FromSeconds(15), groups: 2);
+        var before = TestDb.FileLengthAfterCheckpoint(db);
+
+        // Everything at its default except where the file is: the start-up cleanup runs in the background too.
+        var telemetry = new TelemetryService(new TelemetryOptions
+        {
+            AppName = "Test",
+            DbPath = db.Path_,
+            FlightRecorder = new FlightRecorderOptions { ProcessSampler = false, StallDetector = false },
+        });
+        Assert.Equal("disabled", telemetry.DatabaseConversion);
+        Assert.False(telemetry.ConvertDatabase());
+        Assert.Equal(0, telemetry.EnforceSizeBudget());
+        Assert.Equal(0, telemetry.Cleanup());   // nothing is older than the 30 days
+        await telemetry.DisposeAsync();
+
+        Assert.Equal(60_000, db.Scalar("SELECT COUNT(*) FROM requests"));
+        Assert.Equal(20, db.Scalar("SELECT COUNT(*) FROM process_samples"));
+        Assert.Equal(0, db.Scalar("PRAGMA auto_vacuum"));
+        Assert.Equal(0, telemetry.RowsRemovedForSize);
+        Assert.Equal(before, new FileInfo(db.Path_).Length);
+        Assert.False(File.Exists(db.Path_ + TelemetryService.ConvertingSuffix));
+    }
+
     // ---- the status object -----------------------------------------------------------------------------------
 
     [Fact]

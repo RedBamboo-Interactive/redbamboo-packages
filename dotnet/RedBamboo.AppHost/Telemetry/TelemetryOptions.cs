@@ -18,11 +18,15 @@ public class TelemetryOptions
     public bool RecordDatabaseTime { get; set; }
 
     /// <summary>
-    /// Ceiling for the database file, in bytes, on top of the age rules. Over it, the oldest request rows are
-    /// removed (in chunks) until the file is back under 90 % of it, and the freed pages are returned to the file
-    /// system. 0 or negative: no ceiling, no conversion of an existing file (the file only ever grows).
+    /// Ceiling for the database file, in bytes, on top of the age rules. <b>Off (0) unless the host sets it</b>: 0 or
+    /// negative means no ceiling and no conversion, and the file only ever grows, as before. Setting it is one-way for
+    /// an existing file: the first time, a file made without auto-vacuum is replaced by a new one that keeps only the
+    /// newest request rows that fit the budget, and every older row is dropped for good (the flight recorder rows
+    /// inside their age limit are kept). From then on, over the budget the oldest request rows are removed (in chunks)
+    /// until the file is back under 90 % of it and the freed pages are returned to the file system. 512 MB
+    /// (<c>512L * 1024 * 1024</c>) is the recommended value for a server with a small disk.
     /// </summary>
-    public long MaxDatabaseBytes { get; set; } = 512L * 1024 * 1024;
+    public long MaxDatabaseBytes { get; set; }
 
     /// <summary>How often the file size is compared with <see cref="MaxDatabaseBytes"/> between the daily cleanups.</summary>
     internal TimeSpan SizeCheckInterval { get; set; } = TimeSpan.FromMinutes(1);
