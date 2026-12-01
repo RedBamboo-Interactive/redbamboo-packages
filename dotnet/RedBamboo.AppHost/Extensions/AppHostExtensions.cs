@@ -288,8 +288,11 @@ public static class AppHostExtensions
                     "Fired for every new log entry",
                     DataSchema: "LogEntry",
                     Fields: ["id", "timestamp", "level", "category", "source", "message"]));
-                logService.OnLogEntry += entry =>
+                Action<LogEntry> forward = entry =>
                     broadcaster.Broadcast(WebSocketBroadcaster.LogEntryEventType, entry.ToWireFormat());
+                logService.OnLogEntry += forward;
+                // The log service can outlive this host, and would keep its broadcaster with it.
+                app.Lifetime.ApplicationStopping.Register(() => logService.OnLogEntry -= forward);
             }
 
             // Tracked requests are recorded and read through the protected /api/telemetry routes. They are not
