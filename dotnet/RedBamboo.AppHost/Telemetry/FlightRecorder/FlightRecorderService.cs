@@ -25,15 +25,16 @@ public sealed class FlightRecorderService : IDisposable
     private Thread? _thread;
     private LogService? _log;
     private long _lastFailureLog = long.MinValue;
+    private int _disposed;
 
     internal FlightRecorderService(FlightRecorderOptions options, string connectionString,
         TimeProvider? time = null, IRuntimeCounterSource? counters = null)
     {
         _options = options;
-        _time = time ?? TimeProvider.System;
+        _time = time ?? options.Time ?? TimeProvider.System;
         _store = new FlightRecorderStore(connectionString);
         if (options.ProcessSampler)
-            _sampler = new ProcessSampler(_time, counters ?? ProcessRuntimeCounters.Instance, options);
+            _sampler = new ProcessSampler(_time, counters ?? options.Counters ?? ProcessRuntimeCounters.Instance, options);
         if (options.StallDetector)
             _ticker = new StallTicker(options, _time, _stalls, () => _stallSignal.Set());
         _wakeUps = [_stop, _stallSignal];
@@ -56,6 +57,9 @@ public sealed class FlightRecorderService : IDisposable
         => _store.QueryStalls(since, until, tick, limit, offset);
 
     internal StallTicker? Ticker => _ticker;
+
+    /// <summary>The recorder's dedicated thread; null until started.</summary>
+    internal Thread? Thread => _thread;
 
     internal void ObserveRequest(TelemetryEntry entry) => _sampler?.ObserveRequest(entry);
 
@@ -120,10 +124,14 @@ public sealed class FlightRecorderService : IDisposable
 
     public void Dispose()
     {
-        _ticker?.Dispose();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        var tickerStopped = _ticker?.Stop() ?? true;
         _stop.Set();
-        _thread?.Join(TimeSpan.FromSeconds(5));
+        // A thread or a tick that outlives its wait still uses these: disposing them under it would end
+        // the process with an unhandled exception, so they are left to their finalizers.
+        if (!(_thread?.Join(TimeSpan.FromSeconds(5)) ?? true)) return;
         _store.Dispose();
+        if (!tickerStopped) return;
         _stop.Dispose();
         _stallSignal.Dispose();
     }

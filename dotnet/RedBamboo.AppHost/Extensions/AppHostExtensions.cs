@@ -42,13 +42,19 @@ public static class AppHostExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers <see cref="TelemetryService"/>. The container creates it, so disposing the host stops
+    /// its flight recorder, writer and cleanup; a hosted service creates it when the host starts, so
+    /// they run on a host that has served no request.
+    /// </summary>
     public static IServiceCollection AddAppHostTelemetry(
         this IServiceCollection services, Action<TelemetryOptions> configure)
     {
         var options = new TelemetryOptions { AppName = "Unknown" };
         configure(options);
-        var service = new TelemetryService(options);
-        services.AddSingleton(service);
+        // A factory, never a ready-made instance: the container disposes only what it creates.
+        services.AddSingleton(_ => new TelemetryService(options));
+        services.AddHostedService<TelemetryStartup>();
         services.AddAppHostWebSocket();
         return services;
     }

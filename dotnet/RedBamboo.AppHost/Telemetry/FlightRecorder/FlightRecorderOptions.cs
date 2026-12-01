@@ -32,6 +32,12 @@ public sealed class FlightRecorderOptions
     /// <summary>Child process groups the host owns (RedLeaf: its managed PostgreSQL tree).</summary>
     public List<IProcessGroupProbe> ProcessGroups { get; set; } = [];
 
+    /// <summary>Tests' clock for a recorder built through the container; null means the system's.</summary>
+    internal TimeProvider? Time { get; set; }
+
+    /// <summary>Tests' readings for a recorder built through the container; null means this process's.</summary>
+    internal IRuntimeCounterSource? Counters { get; set; }
+
     internal bool AnyEnabled => ProcessSampler || StallDetector;
 }
 

@@ -5,14 +5,22 @@ using RedBamboo.AppHost.Telemetry.FlightRecorder;
 
 namespace RedBamboo.AppHost.Telemetry;
 
-public class TelemetryService : IAsyncDisposable
+public class TelemetryService : IAsyncDisposable, IDisposable
 {
+    /// <summary>
+    /// How long disposal waits for the writer and the cleanup. One held up by a locked database (SQLite's
+    /// busy timeout is 30 s) finishes by itself afterwards instead of holding up the host's shutdown.
+    /// </summary>
+    internal static readonly TimeSpan ShutdownWait = TimeSpan.FromSeconds(5);
+
     private readonly TelemetryOptions _options;
     private readonly string _connectionString;
     private readonly Channel<TelemetryEntry> _channel;
     private readonly Task _consumerTask;
     private readonly Task _cleanupTask;
     private readonly CancellationTokenSource _cts = new();
+    private readonly object _disposeGate = new();
+    private Task? _disposal;
 
     private readonly Dictionary<string, string> _descriptions = new(StringComparer.OrdinalIgnoreCase);
 
@@ -51,6 +59,9 @@ public class TelemetryService : IAsyncDisposable
 
     /// <summary>Process samples (and their read surface) in this service's database.</summary>
     public FlightRecorderService Recorder { get; }
+
+    /// <summary>The request writer; completed once disposal has drained it.</summary>
+    internal Task Writer => _consumerTask;
 
     public void DescribeRoute(string method, string routePattern, string description)
         => _descriptions[$"{method} {routePattern}"] = description;
@@ -134,6 +145,9 @@ public class TelemetryService : IAsyncDisposable
             if (chunk < CleanupChunkRows || _cts.IsCancellationRequested) break;
         }
 
+        // Stopping: what is left is for the next start's cleanup.
+        if (_cts.IsCancellationRequested) return deleted;
+
         // The flight recorder's tables keep their own retention, whatever RetentionDays says.
         var recorderDeleted = Recorder.Store.Cleanup(
             DateTimeOffset.UtcNow.AddDays(-_options.FlightRecorder.RetentionDays));
@@ -148,14 +162,40 @@ public class TelemetryService : IAsyncDisposable
         return deleted;
     }
 
-    public async ValueTask DisposeAsync()
+    /// <summary>
+    /// Stops the writer (after the rows already queued), the cleanup and the flight recorder. Safe to call
+    /// more than once; every call completes when that one stop has. A later <see cref="Record"/> does
+    /// not throw, and its row is not stored.
+    /// </summary>
+    public ValueTask DisposeAsync()
     {
-        await _cts.CancelAsync();
-        _channel.Writer.Complete();
-        try { await _consumerTask; } catch (OperationCanceledException) { }
-        try { await _cleanupTask; } catch (OperationCanceledException) { }
+        lock (_disposeGate) return new ValueTask(_disposal ??= StopAsync());
+    }
+
+    /// <summary>For a service provider disposed synchronously, which refuses an async-only disposable.</summary>
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    private async Task StopAsync()
+    {
+        // No captured context anywhere here: Dispose blocks its caller on this task.
+        await _cts.CancelAsync().ConfigureAwait(false);
+        _channel.Writer.TryComplete();
+
+        var finished = true;
+        try
+        {
+            await Task.WhenAll(_consumerTask, _cleanupTask).WaitAsync(ShutdownWait).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { }
+        catch (TimeoutException)
+        {
+            finished = false;
+            _log?.Warn("telemetry", $"Telemetry writer or cleanup still busy after {ShutdownWait.TotalSeconds:F0} s; " +
+                "shutdown continues without waiting for it.");
+        }
+
         Recorder.Dispose();
-        _cts.Dispose();
+        if (finished) _cts.Dispose();
     }
 
     private void InitializeDatabase()

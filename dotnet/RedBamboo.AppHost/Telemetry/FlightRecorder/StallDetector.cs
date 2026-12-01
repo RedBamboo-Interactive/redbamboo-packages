@@ -97,7 +97,7 @@ internal sealed class StallLimiter(FlightRecorderOptions options, TimeProvider t
 /// queued for the recorder thread to write and log, so the ticks themselves never touch SQLite
 /// or the log. A tick costs one clock read and one GC pause read.
 /// </summary>
-internal sealed class StallTicker : IDisposable
+internal sealed class StallTicker
 {
     private readonly FlightRecorderOptions _options;
     private readonly TimeProvider _time;
@@ -120,6 +120,9 @@ internal sealed class StallTicker : IDisposable
         _queue = queue;
         _signal = signal;
     }
+
+    /// <summary>The process tick's dedicated thread; null until started.</summary>
+    internal Thread? Thread => _thread;
 
     public void Start()
     {
@@ -176,12 +179,26 @@ internal sealed class StallTicker : IDisposable
         _signal();
     }
 
-    public void Dispose()
+    /// <summary>
+    /// Stops both ticks and waits, briefly, for one in progress. False when one is still running, so
+    /// what it signals must stay usable. Called once.
+    /// </summary>
+    public bool Stop()
     {
         _stopped = true;
         _stop.Set();
-        _timer?.Dispose();
-        _thread?.Join(TimeSpan.FromSeconds(2));
+
+        var timerDone = true;
+        if (_timer is not null)
+        {
+            // Signalled once no pool tick is queued or running; left undisposed if that takes too long.
+            var done = new ManualResetEvent(false);
+            timerDone = !_timer.Dispose(done) || done.WaitOne(TimeSpan.FromSeconds(1));
+            if (timerDone) done.Dispose();
+        }
+
+        if (!(_thread?.Join(TimeSpan.FromSeconds(2)) ?? true)) return false;
         _stop.Dispose();
+        return timerDone;
     }
 }
