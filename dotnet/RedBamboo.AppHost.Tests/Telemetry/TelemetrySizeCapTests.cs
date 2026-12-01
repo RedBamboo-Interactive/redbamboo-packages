@@ -552,6 +552,30 @@ public sealed class TelemetrySizeCapTests
         await again.DisposeAsync();
     }
 
+    [Theory]
+    [InlineData("/home/laurent/telemetry.db", 2L)]            // inside the mount
+    [InlineData("/home", 2L)]                                  // the mount itself
+    [InlineData("/homework/telemetry.db", 1L)]                 // a string prefix is not a mount
+    [InlineData("/home2", 1L)]
+    [InlineData("/data/telemetry.db", 1L)]
+    public void TheVolumeOfAPath_IsTheMountThatContainsIt_NotOneThatItsNameStartsWith(string path, long expected)
+    {
+        var drives = new[] { ("/", 1L), ("/home", 2L) };
+        Assert.Equal(expected, TelemetryService.FreeSpaceOf(path, drives, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(@"C:\data\telemetry.db", 2L)]
+    [InlineData(@"C:\data", 2L)]
+    [InlineData(@"C:\database\telemetry.db", 1L)]
+    [InlineData(@"c:\DATA\x.db", 2L)]
+    [InlineData(@"D:\x.db", 0L)]
+    public void TheVolumeOfAWindowsPath_IsTheDriveOrMountFolderThatContainsIt(string path, long expected)
+    {
+        var drives = new[] { (@"C:\", 1L), (@"C:\data", 2L) };
+        Assert.Equal(expected, TelemetryService.FreeSpaceOf(path, drives, StringComparison.OrdinalIgnoreCase));
+    }
+
     // ---- a legacy file whose conversion failed stops growing -------------------------------------------------
 
     [Fact]

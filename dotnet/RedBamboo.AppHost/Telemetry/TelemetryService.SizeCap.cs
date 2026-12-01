@@ -369,23 +369,40 @@ public partial class TelemetryService
                 $"(up to {target / 1_048_576} MB for the file + 25 % + 256 MB); the old file is untouched.");
     }
 
-    /// <summary>Free bytes on the volume that holds <paramref name="path"/>: the longest mount point or drive root that prefixes it.</summary>
+    /// <summary>Free bytes on the volume that holds <paramref name="path"/>: the longest mount point or drive root that contains it.</summary>
     internal static long FreeSpaceOf(string path)
     {
-        var full = Path.GetFullPath(path);
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        DriveInfo? best = null;
+        var drives = new List<(string Root, long Free)>();
         foreach (var drive in DriveInfo.GetDrives())
         {
-            try
-            {
-                var root = drive.RootDirectory.FullName;
-                if (full.StartsWith(root, comparison) && (best is null || root.Length > best.RootDirectory.FullName.Length)) best = drive;
-            }
+            try { drives.Add((drive.RootDirectory.FullName, drive.AvailableFreeSpace)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
-        return best?.AvailableFreeSpace ?? 0;   // unknown volume: no room is assumed
+        return FreeSpaceOf(Path.GetFullPath(path), drives,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
+
+    /// <summary>The longest root that is the path itself or a folder above it (a boundary, not a string prefix: /home is not /homework); 0 when none is.</summary>
+    internal static long FreeSpaceOf(string fullPath, IEnumerable<(string Root, long Free)> drives, StringComparison comparison)
+    {
+        (string Root, long Free)? best = null;
+        foreach (var drive in drives)
+        {
+            if (!Contains(drive.Root, fullPath, comparison)) continue;
+            if (best is null || drive.Root.Length > best.Value.Root.Length) best = drive;
+        }
+        return best?.Free ?? 0;   // unknown volume: no room is assumed
+    }
+
+    private static bool Contains(string root, string fullPath, StringComparison comparison)
+    {
+        if (!fullPath.StartsWith(root, comparison)) return false;
+        if (fullPath.Length == root.Length) return true;
+        // A root that ends with a separator ("/" or "C:\") contains what follows; "/home" needs one right after it.
+        return IsSeparator(root[^1]) || IsSeparator(fullPath[root.Length]);
+    }
+
+    private static bool IsSeparator(char c) => c == '/' || c == '\\';
 
     private (long RequestRows, long RecorderRows) BuildAndSwap(string converting)
     {

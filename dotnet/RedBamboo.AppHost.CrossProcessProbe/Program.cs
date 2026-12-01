@@ -83,20 +83,28 @@ static async Task<int> Run(string dir, long legacyMb, long budgetMb, string mode
     await Task.Delay(1000);
 
     var attempts = new List<string>();
+    var windows = new List<(int N, DateTime Start, DateTime End, string Outcome)>();
+    var logLines = new List<(DateTime At, string Text)>();
+    var log = new RedBamboo.AppHost.Logging.LogService(new RedBamboo.AppHost.Logging.LogServiceOptions { Source = "probe" });
+    log.OnLogEntry += e => { lock (logLines) logLines.Add((DateTime.UtcNow, $"{e.Level}: {e.Message}")); };
+    telemetry.AttachLog(log);
     DateTime? swapAt = null;
     for (var attempt = 1; attempt <= 4; attempt++)
     {
         if (attempt == 4 && mode == "pooled") File.WriteAllText(Path.Combine(dir, "release"), "x");
         var sw = Stopwatch.StartNew();
+        var startedAt = DateTime.UtcNow;
         try
         {
             var done = telemetry.ConvertDatabase();
+            windows.Add((attempt, startedAt, DateTime.UtcNow, "converted"));
             attempts.Add($"attempt {attempt}: converted={done} in {sw.Elapsed.TotalSeconds:F1}s, gate held {telemetry.LastConversionGateHold.TotalMilliseconds:F0} ms, swap waits so far {telemetry.SwapRetries} x 100 ms, state {telemetry.DatabaseConversion}");
             if (done) { swapAt = DateTime.UtcNow; break; }
             break;
         }
         catch (Exception ex)
         {
+            windows.Add((attempt, startedAt, DateTime.UtcNow, "failed"));
             attempts.Add($"attempt {attempt}: FAILED after {sw.Elapsed.TotalSeconds:F1}s ({ex.GetType().Name}: {ex.Message.ReplaceLineEndings(" ")}), state {telemetry.DatabaseConversion}, swap waits so far {telemetry.SwapRetries} x 100 ms");
             await Task.Delay(1000);
         }
@@ -122,11 +130,12 @@ static async Task<int> Run(string dir, long legacyMb, long budgetMb, string mode
         Console.WriteLine($"integrity_check of the final file: {cmd.ExecuteScalar()}");
     }
     Console.WriteLine($"file after: {new FileInfo(db).Length / 1048576} MB; stray files: {string.Join(", ", Directory.GetFiles(dir).Select(Path.GetFileName).Where(n => n!.StartsWith("telemetry.db") && n != "telemetry.db"))}");
-    Analyze(logFile, swapAt);
+    foreach (var (at, text) in logLines) Console.WriteLine($"service log {at:HH:mm:ss.fff}: {text}");
+    Analyze(logFile, swapAt, windows);
     return 0;
 }
 
-static void Analyze(string logFile, DateTime? swapAt)
+static void Analyze(string logFile, DateTime? swapAt, List<(int N, DateTime Start, DateTime End, string Outcome)> windows)
 {
     var rows = File.ReadAllLines(logFile).Select(l => l.Split('\t')).Where(p => p.Length >= 2).ToList();
     var samples = rows.Where(r => r[1] != "NOTE").Select(r => (At: new DateTime(long.Parse(r[0]), DateTimeKind.Utc), Count: r[1] == "ERR" ? -1 : long.Parse(r[1]), Err: r.Length > 2 ? r[2] : "")).ToList();
@@ -141,6 +150,13 @@ static void Analyze(string logFile, DateTime? swapAt)
     var biggest = ok.Zip(ok.Skip(1), (a, b) => a.Count - b.Count).DefaultIfEmpty(0).Max();
     var backwards = ok.Zip(ok.Skip(1), (a, b) => a.Count - b.Count).Count(d => d > 0);
     Console.WriteLine($"  first count {first}, last count {ok[^1].Count}, counts going backwards {backwards} time(s), largest drop {biggest}");
+    for (var i = 1; i < ok.Count; i++)
+    {
+        var drop = ok[i - 1].Count - ok[i].Count;
+        if (drop <= 0) continue;
+        var rel = string.Join("; ", windows.Select(w => $"attempt {w.N} ({w.Outcome}): {(ok[i].At - w.Start).TotalMilliseconds:F0} ms after its start, {(ok[i].At - w.End).TotalMilliseconds:F0} ms after its end"));
+        Console.WriteLine($"  BACKWARDS STEP at {ok[i].At:HH:mm:ss.fff}: {ok[i - 1].Count} -> {ok[i].Count} (drop {drop}; previous sample {(ok[i].At - ok[i - 1].At).TotalMilliseconds:F0} ms earlier); {rel}");
+    }
     if (swapAt is { } t)
     {
         var threshold = first / 2;   // the new file keeps about a quarter of the old one
