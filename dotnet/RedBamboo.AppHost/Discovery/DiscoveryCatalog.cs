@@ -1,6 +1,6 @@
-using System.Collections.Concurrent;
 using System.IO.Pipelines;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
@@ -58,7 +58,9 @@ public sealed record CatalogRoute(
 /// </summary>
 public sealed class DiscoveryCatalog
 {
-    private static readonly ConcurrentDictionary<Type, JsonNode?> SchemaCache = new();
+    // Shared, because a running service rebuilds its catalog. Weak, because a plugin's type must not keep
+    // its load context alive once the host that loaded it is gone.
+    private static readonly ConditionalWeakTable<Type, StrongBox<JsonNode?>> SchemaCache = new();
     private static readonly HashSet<string> Stopwords = new(StringComparer.Ordinal)
     {
         "a", "an", "and", "the", "to", "of", "for", "in", "on", "how", "do", "i", "my", "with", "or", "is", "can",
@@ -479,20 +481,22 @@ public sealed class DiscoveryCatalog
     internal static JsonNode? SchemaFor(Type? type, JsonSerializerOptions options)
     {
         if (type is null || !IsDescribableBody(type)) return null;
-        return SchemaCache.GetOrAdd(type, candidate =>
+        return SchemaCache.GetValue(type, candidate => new StrongBox<JsonNode?>(ExportSchema(candidate, options))).Value;
+    }
+
+    private static JsonNode? ExportSchema(Type type, JsonSerializerOptions options)
+    {
+        try
         {
-            try
-            {
-                var schema = JsonSchemaExporter.GetJsonSchemaAsNode(ForSchema(options), candidate,
-                    new JsonSchemaExporterOptions { TreatNullObliviousAsNonNullable = true });
-                DropNullableFromRequired(schema);
-                return schema;
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentException)
-            {
-                return null;
-            }
-        });
+            var schema = JsonSchemaExporter.GetJsonSchemaAsNode(ForSchema(options), type,
+                new JsonSchemaExporterOptions { TreatNullObliviousAsNonNullable = true });
+            DropNullableFromRequired(schema);
+            return schema;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     private static JsonSerializerOptions ForSchema(JsonSerializerOptions options)
