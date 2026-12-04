@@ -124,6 +124,13 @@ export {
 export type { ProviderUsageThresholdAlert } from "./lib/provider-usage"
 export { ChatStatusLine, StreamingStatusLine } from "./components/streaming-status-line"
 export { CONTEXT_COMPACTION_TOOL_NAME, isContextCompactionActive } from "./lib/chat-status"
+export { ProviderAuthenticationRecovery } from "./components/provider-authentication-recovery"
+export { projectProviderAuthenticationRecovery } from "./lib/provider-authentication-recovery"
+export type {
+  ProviderAuthenticationAction,
+  ProviderAuthenticationRecoveryPresentation,
+  ProviderAuthenticationRecoveryProps,
+} from "./lib/provider-authentication-recovery"
 export { PendingQuestionLine } from "./components/pending-question-line"
 export { PermissionApprovalCard } from "./components/permission-approval-card"
 export {

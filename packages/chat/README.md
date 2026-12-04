@@ -54,6 +54,31 @@ function App() {
 }
 ```
 
+## Provider authentication recovery
+
+Mount `ProviderAuthenticationRecovery` near the current chat header or turn failure.
+Pass the latest terminal `lastTurn` from the authorized session snapshot with the
+provider slug and node scope attributed to that session. Pass `null` while resolving
+the session or when a newer turn is active. Keep the row mounted so the status
+region can announce updates.
+
+```tsx
+import { ProviderAuthenticationRecovery } from '@redbamboo/chat'
+
+<ProviderAuthenticationRecovery
+  lastTurn={currentTerminalTurn}
+  providerSlug={sessionProviderSlug}
+  nodeScope={sessionNodeScope}
+  setupActions={availableSetupActions}
+/>
+```
+
+Supply only Setup intents available to the current user for the attributed provider
+and node. The link requires explicit local scope and the `codex-default` slug.
+Omitted availability produces manual guidance. Omitted or unknown authentication
+actions produce no visible row. `projectProviderAuthenticationRecovery` exposes
+the same presentation as typed data.
+
 ## Architecture
 
 ```
