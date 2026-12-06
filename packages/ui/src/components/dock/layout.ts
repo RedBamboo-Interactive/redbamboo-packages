@@ -48,12 +48,26 @@ export interface DockLane {
   legacy?: true
 }
 
+export interface DockFloatRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface DockFloatPlacement {
+  active: boolean
+  rect?: DockFloatRect
+}
+
 export interface DockLayout {
   version: typeof DOCK_LAYOUT_VERSION
   zones: Record<DockZone, DockLane[]>
   collapsed: string[]
   /** Last declared affinity of each placed panel, so a closed panel's lane still has a kind. */
   affinity: Record<string, DockAffinity>
+  /** Presentation is independent of the panel's last docked lane and tab. */
+  floating?: Record<string, DockFloatPlacement>
 }
 
 export type DockTarget =
@@ -129,6 +143,7 @@ function cloneLayout(layout: DockLayout): DockLayout {
     },
     collapsed: [...layout.collapsed],
     affinity: { ...layout.affinity },
+    ...(layout.floating && { floating: { ...layout.floating } }),
   }
 }
 
@@ -338,6 +353,7 @@ export function removePanel(layout: DockLayout, panelId: string): DockLayout {
   detach(draft, panelId)
   uncollapse(draft, panelId)
   delete draft.affinity[panelId]
+  if (draft.floating) delete draft.floating[panelId]
   return draft
 }
 
@@ -580,6 +596,11 @@ export function setCollapsed(layout: DockLayout, panelId: string, collapsed: boo
   return draft
 }
 
+export function setFloatPlacement(layout: DockLayout, id: string, placement: DockFloatPlacement): DockLayout {
+  if (!findPanel(layout, id)) return layout
+  return { ...layout, floating: { ...layout.floating, [id]: placement } }
+}
+
 export function visibleLayout(layout: DockLayout, isRegistered: (panelId: string) => boolean): VisibleDockLayout {
   const collapsedSet = new Set(layout.collapsed)
   const zones = { left: [], right: [], bottom: [] } as Record<DockZone, VisibleDockLane[]>
@@ -739,6 +760,17 @@ function migrateV1(source: Record<string, unknown>): DockLayout {
   return layout
 }
 
+function parseFloatPlacement(value: unknown): DockFloatPlacement | undefined {
+  if (!value || typeof value !== "object") return
+  const { active, rect } = value as Partial<DockFloatPlacement>
+  if (typeof active !== "boolean") return
+  if (!rect || typeof rect !== "object") return { active }
+  const { x, y, width, height } = rect
+  if (![x, y, width, height].every((number) => Number.isFinite(number) && Math.abs(number) <= 10000)) return { active }
+  if (width <= 0 || height <= 0) return { active }
+  return { active, rect: { x, y, width, height } }
+}
+
 function sanitizeV2(source: Record<string, unknown>): DockLayout {
   const layout = emptyLayout()
   const seenPanels = new Set<string>()
@@ -766,6 +798,11 @@ function sanitizeV2(source: Record<string, unknown>): DockLayout {
   sanitizeTail(layout, source, seenPanels)
   for (const [id, affinity] of Object.entries(asRecord(source.affinity))) {
     if (seenPanels.has(id) && isDockAffinity(affinity)) layout.affinity[id] = affinity
+  }
+  for (const [id, candidate] of Object.entries(asRecord(source.floating))) {
+    if (!seenPanels.has(id)) continue
+    const placement = parseFloatPlacement(candidate)
+    if (placement) (layout.floating ??= Object.create(null))[id] = placement
   }
   return layout
 }

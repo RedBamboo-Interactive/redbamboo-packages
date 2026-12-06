@@ -11,12 +11,14 @@ import {
   parseLayout,
   serializeLayout,
   setCollapsed,
+  setFloatPlacement,
   setGroupSizes,
   setLaneSizes,
   visibleLayout,
   DOCK_ZONES,
   LEGACY_DOCK_LAYOUT_VERSION,
   type DockAffinity,
+  type DockFloatRect,
   type DockFold,
   type DockLayout,
   type DockTarget,
@@ -24,6 +26,7 @@ import {
   type VisibleDockLane,
   type VisibleDockLayout,
 } from "./layout"
+import { isPanelFloating, type DockFloatOptions, floatingGroupId } from "./float-layout"
 import { captureScroll, resyncScrollListeners, restoreScroll, type ScrollRecord } from "./scroll-memory"
 
 /** A zone thickness: pixels, or a share of the dock frame such as "26.3%". */
@@ -44,6 +47,7 @@ export interface DockPanelMeta {
   affinity: DockAffinity
   collapsible: boolean
   closable: boolean
+  floating?: DockFloatOptions
 }
 
 export interface DockSnapshot {
@@ -53,6 +57,7 @@ export interface DockSnapshot {
   visible: VisibleDockLayout
   /** Registered panels, in registration order. */
   panels: ReadonlyMap<string, DockPanelMeta>
+  floating: readonly string[]
   /** Panels whose content renders its own primary `PanelHeader`. */
   headers: ReadonlySet<string>
   /** The primary header's own classes, which the group header row takes on. */
@@ -189,12 +194,15 @@ export class DockStore {
       const primary = list.find((entry) => entry.token === token)
       if (primary) headerClasses.set(id, primary.className)
     }
+    const floating = [...panels.keys()].filter((id) => this.isFloating(id) && !this.layout.collapsed.includes(id))
+    const floated = new Set(floating)
     return {
       enabled: this.config.enabled,
       layoutId: this.config.layoutId,
       layout: this.layout,
-      visible: visibleLayout(this.layout, (id) => this.registrations.has(id)),
+      visible: visibleLayout(this.layout, (id) => this.registrations.has(id) && !floated.has(id)),
       panels,
+      floating,
       headers,
       headerClasses,
       generation: this.generation,
@@ -420,6 +428,7 @@ export class DockStore {
 
   /** How the group header row shows this panel: its whole header alone, or only its actions beside tabs. */
   headerMode(panelId: string): "single" | "tab" | null {
+    if (this.snapshot.floating.includes(panelId)) return "single"
     for (const zone of DOCK_ZONES) {
       for (const lane of this.snapshot.visible.zones[zone]) {
         const group = lane.groups.find((candidate) => candidate.panels.includes(panelId))
@@ -439,19 +448,41 @@ export class DockStore {
     this.emit()
   }
 
+  isFloating(panelId: string): boolean {
+    const options = this.registrations.get(panelId)?.meta.floating
+    return isPanelFloating(options, this.layout.floating?.[panelId])
+  }
+
+  setFloating(panelId: string, active: boolean) {
+    if (!this.registrations.get(panelId)?.meta.floating || this.isFloating(panelId) === active) return
+    const layout = active ? setCollapsed(this.layout, panelId, false) : activatePanel(this.layout, panelId)
+    this.apply(setFloatPlacement(layout, panelId, { ...layout.floating?.[panelId], active }), true)
+  }
+
+  setFloatRect(panelId: string, rect: DockFloatRect) {
+    if (!this.isFloating(panelId)) return
+    this.apply(setFloatPlacement(this.layout, panelId, { active: true, rect }), false)
+  }
+
+  private dockPlacement(panelId: string, layout: DockLayout): DockLayout {
+    return this.isFloating(panelId)
+      ? setFloatPlacement(layout, panelId, { ...layout.floating?.[panelId], active: false })
+      : layout
+  }
+
   move(panelId: string, target: DockTarget) {
-    this.apply(movePanel(this.layout, panelId, target), true)
+    this.apply(this.dockPlacement(panelId, movePanel(this.layout, panelId, target)), true)
   }
 
   moveToZone(panelId: string, zone: DockZone) {
-    this.apply(moveToZone(this.layout, panelId, zone), true)
+    this.apply(this.dockPlacement(panelId, moveToZone(this.layout, panelId, zone)), true)
   }
 
   /** Shown panels: registered and not collapsed. Closed panels keep a placement but take no room. */
-  private isShown = (panelId: string) => this.registrations.has(panelId) && !this.layout.collapsed.includes(panelId)
+  private isShown = (panelId: string) => this.registrations.has(panelId) && !this.isFloating(panelId) && !this.layout.collapsed.includes(panelId)
 
   canMoveToOwnLane(panelId: string): boolean {
-    return canMoveToOwnLane(this.layout, panelId, this.isShown)
+    return !this.isFloating(panelId) && canMoveToOwnLane(this.layout, panelId, this.isShown)
   }
 
   moveToOwnLane(panelId: string) {
@@ -521,6 +552,7 @@ export class DockStore {
         for (const group of lane.groups) for (const id of group.panels) shownIn.set(id, group.id)
       }
     }
+    for (const id of this.snapshot.floating) shownIn.set(id, floatingGroupId(id))
     for (const [id, host] of this.hosts) {
       const body = host.parentElement?.hasAttribute("data-dock-group-body") ? host.parentElement : null
       if (body) {
@@ -797,7 +829,14 @@ function hitTest(candidates: DockDropCandidate[], x: number, y: number): DockDro
 function sameMeta(a: DockPanelMeta, b: DockPanelMeta): boolean {
   return a.title === b.title && a.icon === b.icon && a.defaultZone === b.defaultZone && a.order === b.order
     && a.minSize === b.minSize && a.maxSize === b.maxSize && a.defaultSize === b.defaultSize && a.surface === b.surface
-    && a.collapsible === b.collapsible && a.closable === b.closable && a.affinity === b.affinity
+    && a.collapsible === b.collapsible && a.closable === b.closable
+    && !!a.floating === !!b.floating
+    && a.floating?.defaultPlacement === b.floating?.defaultPlacement
+    && a.floating?.anchor === b.floating?.anchor
+    && a.floating?.width === b.floating?.width
+    && a.floating?.height === b.floating?.height
+    && a.floating?.offset?.x === b.floating?.offset?.x
+    && a.floating?.offset?.y === b.floating?.offset?.y && a.affinity === b.affinity
 }
 
 export const DOCK_DEFAULT_ZONE_SIZE = FALLBACK_ZONE_SIZE

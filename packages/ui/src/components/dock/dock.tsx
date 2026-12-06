@@ -31,6 +31,7 @@ import {
   DOCK_ZONES,
   findPanel,
   type DockAffinity,
+  type DockFloatRect,
   type DockFold,
   type DockZone,
   type VisibleDockGroup,
@@ -41,6 +42,7 @@ import { HostSlot, useStableHost } from "./host-slot"
 import { ResizablePanel, ResizablePanelGroup } from "../resizable"
 import { ActionMenuItems, useContextMenuEnabled, useContextTarget } from "../action-menu"
 import { dockPanelEntries, type DockPanelEntry } from "./panel-actions"
+import { clampFloatRect, floatingGroupId, initialFloatRect, type DockFloatOptions } from "./float-layout"
 
 const DockStoreContext = createContext<DockStore | null>(null)
 
@@ -136,6 +138,8 @@ export interface DockPanelOptions {
    */
   affinity?: DockAffinity
   collapsible?: boolean
+  /** Opt in to moving this panel between its dock and an in-page window. */
+  floating?: DockFloatOptions
   content: ReactNode
   onClose?: () => void
   /** Register only while true (default true). Closing unregisters and unmounts the content. */
@@ -166,12 +170,12 @@ export function useDockPanel(id: string, options: DockPanelOptions): DockPanelHa
   const active = wanted && enabled && !rejected
 
   const {
-    title, icon, defaultZone = "right", order, minSize, maxSize, defaultSize, surface = "elevated", affinity = "tools", collapsible = false,
+    title, icon, defaultZone = "right", order, minSize, maxSize, defaultSize, surface = "elevated", affinity = "tools", collapsible = false, floating,
   } = options
   const closable = typeof options.onClose === "function"
   const meta = useMemo<DockPanelMeta>(
-    () => ({ title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable }),
-    [title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable],
+    () => ({ title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating }),
+    [title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating],
   )
   const metaRef = useRef(meta)
   metaRef.current = meta
@@ -287,6 +291,7 @@ export interface DockPanelInfo {
   zone: DockZone | null
   collapsible: boolean
   collapsed: boolean
+  floating?: boolean
   /** Shares its column with another shown panel in a side zone, so it can get its own. */
   canMoveToOwnColumn: boolean
 }
@@ -317,9 +322,10 @@ export function useDockController(): DockController | null {
         id,
         title: meta.title,
         icon: meta.icon,
-        zone: findPanel(snapshot.layout, id)?.zone ?? null,
+        zone: snapshot.floating.includes(id) ? null : findPanel(snapshot.layout, id)?.zone ?? null,
         collapsible: meta.collapsible,
         collapsed: snapshot.layout.collapsed.includes(id),
+        floating: snapshot.floating.includes(id),
         canMoveToOwnColumn: store.canMoveToOwnLane(id),
       })
     }
@@ -915,6 +921,7 @@ export function DockFrame({ children, className }: DockFrameProps) {
         {sideColumns("right")}
       </Group>
       <div ref={parkingRef} data-dock-parking="" hidden />
+      {snapshot.floating.length > 0 && <DockFloatLayer store={store} snapshot={snapshot} />}
       <DockDragOverlay store={store} />
     </div>
     {centerPortal}
@@ -1033,7 +1040,149 @@ function DockLaneView({
   )
 }
 
-function DockGroupView({ store, group, snapshot }: { store: DockStore; group: VisibleDockGroup; snapshot: DockSnapshot }) {
+interface DockGroupProps {
+  store: DockStore
+  group: VisibleDockGroup
+  snapshot: DockSnapshot
+  floatHeader?: { onPointerDown(event: PointerEvent): void; onKeyDown(event: ReactKeyboardEvent<HTMLElement>): void }
+}
+
+/** In-page windows use the same panel and header hosts as a docked group. */
+function DockFloatLayer({ store, snapshot }: { store: DockStore; snapshot: DockSnapshot }) {
+  const layer = useRef<HTMLDivElement>(null)
+  const [frame, setFrame] = useState({ width: 0, height: 0 })
+  const [order, setOrder] = useState<string[]>([])
+  useLayoutEffect(() => {
+    const node = layer.current
+    if (!node) return
+    const measure = () => setFrame({ width: node.clientWidth, height: node.clientHeight })
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <div ref={layer} data-slot="dock-float-layer" className="pointer-events-none absolute inset-0 z-20">
+      {frame.width > 0 && frame.height > 0 && snapshot.floating.map((id) => (
+        <DockFloatWindow key={id} id={id} store={store} snapshot={snapshot} frame={frame}
+          order={order.indexOf(id) + 1}
+          onRaise={() => setOrder((current) => current.at(-1) === id ? current : [...current.filter((item) => item !== id), id])}
+        />
+      ))}
+    </div>
+  )
+}
+
+function DockFloatWindow({ id, store, snapshot, frame, order, onRaise }: {
+  id: string
+  store: DockStore
+  snapshot: DockSnapshot
+  frame: { width: number; height: number }
+  order: number
+  onRaise: () => void
+}) {
+  const [draft, setDraft] = useState<DockFloatRect | null>(null)
+  const cancelGesture = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => () => cancelGesture.current?.(), [])
+
+  const options = snapshot.panels.get(id)?.floating
+  if (!options) return null
+  const saved = snapshot.layout.floating?.[id]?.rect
+  const rect = clampFloatRect(draft ?? saved ?? initialFloatRect(options, frame), frame)
+  const group: VisibleDockGroup = { id: floatingGroupId(id), zone: store.zoneOf(id) ?? "left", laneId: "", panels: [id], active: id }
+
+  function changed(dx: number, dy: number, resize: boolean): DockFloatRect {
+    return resize
+      ? clampFloatRect({
+        ...rect,
+        width: Math.min(rect.width + dx, frame.width - rect.x),
+        height: Math.min(rect.height + dy, frame.height - rect.y),
+      }, frame)
+      : clampFloatRect({ ...rect, x: rect.x + dx, y: rect.y + dy }, frame)
+  }
+
+  function nudge(event: ReactKeyboardEvent<HTMLElement>, resize: boolean) {
+    if (!resize && !event.altKey) return
+    const step = event.shiftKey ? 32 : 8
+    const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0
+    const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0
+    if (dx === 0 && dy === 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    store.setFloatRect(id, changed(dx, dy, resize))
+  }
+
+  function begin(event: PointerEvent, resize: boolean) {
+    if (event.button !== 0 || !event.isPrimary) return
+    const interactive = (event.target as Element | null)?.closest(INTERACTIVE)
+    if (!resize && interactive && !interactive.hasAttribute("data-dock-grip")) return
+    const view = (event.target as HTMLElement).ownerDocument.defaultView
+    if (!view) return
+    cancelGesture.current?.()
+    const { clientX, clientY, pointerId } = event
+    let next: DockFloatRect | null = null
+
+    const move = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return
+      const dx = event.clientX - clientX
+      const dy = event.clientY - clientY
+      if (!next && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
+      event.preventDefault()
+      next = changed(dx, dy, resize)
+      setDraft(next)
+    }
+    const cleanup = () => {
+      view.removeEventListener("pointermove", move)
+      view.removeEventListener("pointerup", up, true)
+      view.removeEventListener("pointercancel", cancel)
+      view.removeEventListener("blur", stop)
+      view.removeEventListener("keydown", key, true)
+      cancelGesture.current = null
+    }
+    const stop = () => { cleanup(); setDraft(null) }
+    const up = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return
+      stop()
+      if (!next) return
+      store.setFloatRect(id, next)
+      const swallow = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation() }
+      view.addEventListener("click", swallow, { capture: true, once: true })
+      view.setTimeout(() => view.removeEventListener("click", swallow, true), 0)
+    }
+    const cancel = (event: PointerEvent) => { if (event.pointerId === pointerId) stop() }
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !next) return
+      event.preventDefault()
+      event.stopPropagation()
+      stop()
+    }
+    cancelGesture.current = cleanup
+    view.addEventListener("pointermove", move, { passive: false })
+    view.addEventListener("pointerup", up, true)
+    view.addEventListener("pointercancel", cancel)
+    view.addEventListener("blur", stop)
+    view.addEventListener("keydown", key, true)
+  }
+
+  return (
+    <div data-slot="dock-float-window" data-dock-float={id}
+      className="pointer-events-auto absolute overflow-hidden rounded-[var(--cozy-radius,0.75rem)] border border-overlay-10 shadow-xl"
+      style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: order }}
+      onPointerDownCapture={onRaise} onFocusCapture={onRaise}
+    >
+      <DockGroupView store={store} group={group} snapshot={snapshot}
+        floatHeader={{ onPointerDown: (event) => begin(event, false), onKeyDown: (event) => nudge(event, false) }} />
+      <Button variant="ghost" size="icon-xs" className="absolute bottom-0 right-0 cursor-nwse-resize touch-none"
+        aria-label={`Resize ${snapshot.panels.get(id)?.title ?? id}`} title="Drag or use arrow keys to resize"
+        onPointerDown={(event) => begin(event.nativeEvent, true)} onKeyDown={(event) => nudge(event, true)}>
+        <i aria-hidden className="ph-bold ph-corners-out" />
+      </Button>
+    </div>
+  )
+}
+
+function DockGroupView({ store, group, snapshot, floatHeader }: DockGroupProps) {
   const bodyRef = useRef<HTMLDivElement>(null)
   const multiple = group.panels.length > 1
 
@@ -1069,13 +1218,13 @@ function DockGroupView({ store, group, snapshot }: { store: DockStore; group: Vi
   return (
     <div
       data-dock-group={group.id}
-      data-dock-group-zone={group.zone}
+      data-dock-group-zone={floatHeader ? undefined : group.zone}
       data-dock-group-lane={group.laneId}
       data-slot="dock-panel-surface"
       data-dock-surface={surface}
       className={cn("flex h-full w-full min-h-0 min-w-0 flex-col", surface === "elevated" && "bg-surface-elevated")}
     >
-      <DockGroupHeader store={store} group={group} snapshot={snapshot} />
+      <DockGroupHeader store={store} group={group} snapshot={snapshot} floatHeader={floatHeader} />
       <div ref={bodyRef} data-dock-group-body="" className="relative min-h-0 min-w-0 flex-1" />
     </div>
   )
@@ -1086,7 +1235,7 @@ function DockGroupView({ store, group, snapshot }: { store: DockStore; group: Vi
  * the panel's own header (single panel) or tabs plus the active panel's header
  * actions. The panel's own close button, when it has one, is the close.
  */
-function DockGroupHeader({ store, group, snapshot }: { store: DockStore; group: VisibleDockGroup; snapshot: DockSnapshot }) {
+function DockGroupHeader({ store, group, snapshot, floatHeader }: DockGroupProps) {
   const slotRef = useRef<HTMLDivElement>(null)
   const multiple = group.panels.length > 1
   const active = group.active
@@ -1101,11 +1250,12 @@ function DockGroupHeader({ store, group, snapshot }: { store: DockStore; group: 
     if (!row) return
     const onPointerDown = (event: PointerEvent) => {
       if ((event.target as Element | null)?.closest?.("[data-dock-tab]")) return
-      startDragFrom(store, active, event)
+      if (floatHeader) floatHeader.onPointerDown(event)
+      else startDragFrom(store, active, event)
     }
     row.addEventListener("pointerdown", onPointerDown)
     return () => row.removeEventListener("pointerdown", onPointerDown)
-  }, [store, active])
+  }, [store, active, floatHeader])
 
   // Show only the active panel's taken-over header; others wait detached.
   useLayoutEffect(() => {
@@ -1143,7 +1293,8 @@ function DockGroupHeader({ store, group, snapshot }: { store: DockStore; group: 
       data-dock-group-header=""
       ref={rowRef}
       data-dock-handle={active}
-      className={cn(rowClass, "select-none pl-2")}
+      onKeyDown={floatHeader?.onKeyDown}
+      className={cn(rowClass, "select-none pl-2", floatHeader && "cursor-move touch-none")}
     >
       <DockPanelMenu store={store} panelId={active} />
       {multiple ? (
@@ -1303,11 +1454,13 @@ function dockPanelMenuEntries(store: DockStore, snapshot: DockSnapshot, panelId:
     canMoveToOwnLane: store.canMoveToOwnLane(panelId),
     collapsible: !!meta.collapsible,
     closable: !!meta.closable,
+    floating: meta.floating ? store.isFloating(panelId) : undefined,
   }, {
     moveToZone: (zone) => store.moveToZone(panelId, zone),
     moveToOwnLane: () => store.moveToOwnLane(panelId),
     collapse: () => store.setCollapsed(panelId, true),
     close: () => store.close(panelId),
+    toggleFloating: () => store.setFloating(panelId, !store.isFloating(panelId)),
   })
 }
 
@@ -1320,6 +1473,7 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
   if (!meta) return null
   const zone = findPanel(snapshot.layout, panelId)?.zone ?? null
   const ownColumn = store.canMoveToOwnLane(panelId)
+  const floating = store.isFloating(panelId)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -1330,7 +1484,8 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
             data-dock-menu={panelId}
             data-dock-grip=""
             aria-label={label ?? `${meta.title} panel options`}
-            title="Drag to move, click for options"
+            title={floating ? "Drag to move, click for options. Alt + arrow keys move the panel." : "Drag to move, click for options"}
+            aria-keyshortcuts={floating ? "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown" : undefined}
             className="h-6 w-4 shrink-0 cursor-grab rounded-sm text-[12px] text-text-muted active:cursor-grabbing"
           />
         )}
@@ -1338,7 +1493,7 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
         <i className="ph-bold ph-dots-six-vertical" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
-        {leafMenu ? <ActionMenuItems entries={dockPanelMenuEntries(store, snapshot, panelId) ?? []} /> : <>
+        {leafMenu || meta.floating ? <ActionMenuItems entries={dockPanelMenuEntries(store, snapshot, panelId) ?? []} /> : <>
         {DOCK_ZONES.map((target) => (
           <DropdownMenuItem
             key={target}

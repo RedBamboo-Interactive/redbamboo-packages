@@ -181,7 +181,9 @@ function Story() {
         <DockPanel id="history" title="History" icon="ph-bold ph-clock" order={20} defaultSize={340} minSize={180} open={!!open.history} onClose={() => close("history")}>
           <ToolPanel name="history" title="History" onClose={() => close("history")} />
         </DockPanel>
-        <DockPanel id="console" title="Console" icon="ph-bold ph-terminal" order={30} defaultSize={340} minSize={180} open={!!open.console} onClose={() => close("console")}>
+        <DockPanel id="console" title="Console" icon="ph-bold ph-terminal" order={30} defaultSize={340} minSize={180}
+          floating={params.has("float") ? { anchor: "top-right", width: 300, height: 320 } : undefined}
+          open={!!open.console} onClose={() => close("console")}>
           <ToolPanel name="console" title="Console" onClose={() => close("console")} />
         </DockPanel>
         <DockPanel id="settings" title="Settings" icon="ph-bold ph-gear" order={40} defaultSize={340} minSize={180} open={!!open.settings} onClose={() => close("settings")}>

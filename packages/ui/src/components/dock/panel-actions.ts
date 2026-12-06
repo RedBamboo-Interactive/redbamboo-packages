@@ -12,6 +12,7 @@ export interface DockPanelActionState {
   canMoveToOwnLane: boolean
   collapsible: boolean
   closable: boolean
+  floating?: boolean
 }
 
 export interface DockPanelActionHandlers {
@@ -19,6 +20,7 @@ export interface DockPanelActionHandlers {
   moveToOwnLane: () => void
   collapse: () => void
   close: () => void
+  toggleFloating?: () => void
 }
 
 export type DockPanelEntry =
@@ -37,13 +39,21 @@ export function dockPanelEntries(state: DockPanelActionState, handlers: DockPane
     id: `dock-move-${target}`,
     label: `Move to ${target}`,
     icon: `ph-bold ${ZONE_ICON[target]}`,
-    disabled: target === state.zone,
+    disabled: !state.floating && target === state.zone,
     run: () => handlers.moveToZone(target),
   }))
-  if (state.zone !== "bottom") {
+  if (state.floating !== undefined && handlers.toggleFloating) {
+    entries.unshift({
+      id: "dock-toggle-floating",
+      label: state.floating ? "Return to dock" : "Float panel",
+      icon: state.floating ? "ph-bold ph-sidebar-simple" : "ph-bold ph-browsers",
+      run: handlers.toggleFloating,
+    })
+  }
+  if (!state.floating && state.zone !== "bottom") {
     entries.push({ id: "dock-own-column", label: "Move to own column", icon: "ph-bold ph-columns", disabled: !state.canMoveToOwnLane, run: () => handlers.moveToOwnLane() })
   }
-  if (state.collapsible) {
+  if (state.collapsible && !state.floating) {
     entries.push(
       { id: "dock-collapse-separator", separator: true },
       { id: "dock-collapse", label: "Collapse", icon: "ph-bold ph-arrows-in-line-horizontal", run: () => handlers.collapse() },

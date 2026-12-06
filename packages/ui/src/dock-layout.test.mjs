@@ -17,6 +17,7 @@ import {
   sanitizeLayout,
   serializeLayout,
   setCollapsed,
+  setFloatPlacement,
   setGroupSizes,
   setLaneSizes,
   visibleLayout,
@@ -649,4 +650,21 @@ test("fold: the other side's width counts; the side with more lanes folds first,
   assert.deepEqual(fold(1500, { left: [200, 200], right: [300, 300] }), { left: false, right: true })
   assert.deepEqual(fold(1500, { left: [300, 300], right: [200, 200] }), { left: true, right: false })
   assert.deepEqual(fold(1600, { left: [300, 300], right: [300, 300] }), { left: false, right: true })
+})
+
+test("floating presentation preserves the panel's dock home and round-trips with v2 layouts", () => {
+  const base = shellLayout()
+  const rect = { x: 80, y: 120, width: 320, height: 360 }
+  const floating = setFloatPlacement(base, "console", { active: true, rect })
+  assert.deepEqual(floating.zones, base.zones)
+  const restored = parseLayout(serializeLayout(floating))
+  assert.deepEqual(restored.floating.console, { active: true, rect })
+  assert.equal(findPanel(restored, "console").group.id, findPanel(base, "console").group.id)
+  assert.equal(parseLayout(serializeLayout(base)).floating, undefined)
+  const bad = sanitizeLayout({ ...base, floating: {
+    console: { active: true, rect: { ...rect, width: -1 } },
+    unknown: { active: true, rect },
+  } })
+  assert.deepEqual(bad.floating.console, { active: true })
+  assert.equal(bad.floating.unknown, undefined)
 })

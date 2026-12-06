@@ -355,6 +355,7 @@ export {
   sanitizeLayout as sanitizeDockLayout,
 } from "./components/dock/layout"
 export type { DockAffinity, DockGroup, DockLane, DockLayout, DockTarget, DockZone } from "./components/dock/layout"
+export type { DockFloatOptions } from "./components/dock/float-layout"
 export type { DockSize, DockSurface } from "./components/dock/store"
 
 export { FilterBar, FilterPillGroup } from "./components/filter-bar"
