@@ -522,11 +522,16 @@ function DragLayer({ drag }: { drag: DockDragState }) {
           key={index}
           data-dock-drop-candidate={describeTarget(candidate.target)}
           className={cn(
-            "absolute rounded-sm border border-dashed",
-            candidate === active ? "border-accent-teal-a50" : "border-overlay-20",
+            "absolute rounded-sm border",
+            drag.floating
+              ? cn("z-10 grid place-items-center rounded-lg bg-popover text-xs font-medium text-popover-foreground shadow-lg",
+                candidate === active ? "border-accent-teal ring-2 ring-accent-teal-a50" : "border-overlay-20")
+              : cn("border-dashed", candidate === active ? "border-accent-teal-a50" : "border-overlay-20"),
           )}
           style={rectStyle(candidate.hit)}
-        />
+        >
+          {drag.floating && candidate.label}
+        </div>
       ))}
       {active && (
         <div
@@ -535,7 +540,7 @@ function DragLayer({ drag }: { drag: DockDragState }) {
           style={rectStyle(active.preview)}
         />
       )}
-      <div
+      {!drag.floating && <div
         className="absolute flex max-w-60 items-center gap-1.5 rounded-md border border-overlay-20 bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md"
         // Near the right edge the label flips to the cursor's left, so it stays readable.
         style={drag.x > window.innerWidth - 300
@@ -545,7 +550,7 @@ function DragLayer({ drag }: { drag: DockDragState }) {
         {drag.icon && <i className={cn(drag.icon, "text-text-muted")} aria-hidden="true" />}
         <span className="truncate font-medium">{drag.title}</span>
         {active && <span className="truncate text-text-muted">· {active.label}</span>}
-      </div>
+      </div>}
     </div>
   )
 }
@@ -1129,6 +1134,10 @@ function DockFloatWindow({ id, store, snapshot, frame, order, onRaise }: {
       const dy = event.clientY - clientY
       if (!next && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
       event.preventDefault()
+      if (!resize) {
+        if (!next) store.startDrag(id, event.clientX, event.clientY)
+        else store.updateDrag(event.clientX, event.clientY)
+      }
       next = changed(dx, dy, resize)
       setDraft(next)
     }
@@ -1140,12 +1149,18 @@ function DockFloatWindow({ id, store, snapshot, frame, order, onRaise }: {
       view.removeEventListener("keydown", key, true)
       cancelGesture.current = null
     }
-    const stop = () => { cleanup(); setDraft(null) }
+    const cancelDocking = () => {
+      cleanup()
+      if (!resize && next) store.cancelDrag()
+    }
+    const stop = () => { cancelDocking(); setDraft(null) }
     const up = (event: PointerEvent) => {
       if (event.pointerId !== pointerId) return
-      stop()
+      cleanup()
+      setDraft(null)
       if (!next) return
-      store.setFloatRect(id, next)
+      if (!resize) store.updateDrag(event.clientX, event.clientY)
+      if (resize || !store.drop()) store.setFloatRect(id, next)
       const swallow = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation() }
       view.addEventListener("click", swallow, { capture: true, once: true })
       view.setTimeout(() => view.removeEventListener("click", swallow, true), 0)
@@ -1157,7 +1172,7 @@ function DockFloatWindow({ id, store, snapshot, frame, order, onRaise }: {
       event.stopPropagation()
       stop()
     }
-    cancelGesture.current = cleanup
+    cancelGesture.current = cancelDocking
     view.addEventListener("pointermove", move, { passive: false })
     view.addEventListener("pointerup", up, true)
     view.addEventListener("pointercancel", cancel)

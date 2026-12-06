@@ -84,6 +84,7 @@ export interface DockDragState {
   panelId: string
   title: string
   icon?: string
+  floating: boolean
   x: number
   y: number
   candidates: DockDropCandidate[]
@@ -628,8 +629,9 @@ export class DockStore {
   startDrag(panelId: string, x: number, y: number) {
     const meta = this.registrations.get(panelId)?.meta
     if (!meta || !this.config.enabled) return false
-    const candidates = this.dropCandidates(panelId)
-    this.drag = { panelId, title: meta.title, icon: meta.icon, x, y, candidates, active: hitTest(candidates, x, y) }
+    const floating = this.isFloating(panelId)
+    const candidates = floating ? this.floatingDropTargets(meta.defaultSize) : this.dropCandidates(panelId)
+    this.drag = { panelId, title: meta.title, icon: meta.icon, floating, x, y, candidates, active: hitTest(candidates, x, y) }
     this.emitDrag()
     return true
   }
@@ -644,13 +646,57 @@ export class DockStore {
     const drag = this.drag
     this.drag = null
     this.emitDrag()
-    if (drag?.active) this.move(drag.panelId, drag.active.target)
+    if (!drag?.active) return false
+    const { panelId, active: { target } } = drag
+    if (drag.floating && target.kind === "zone" && target.zone === this.zoneOf(panelId)) {
+      this.setFloating(panelId, false)
+    } else {
+      this.move(panelId, target)
+    }
+    return true
   }
 
   cancelDrag() {
     if (!this.drag) return
     this.drag = null
     this.emitDrag()
+  }
+
+  /** Floating windows dock only when dropped on an explicit target, leaving the rest of the frame free. */
+  private floatingDropTargets(defaultSize: DockSize | undefined): DockDropCandidate[] {
+    if (!this.frame) return []
+    const frame = toRect(this.frame.getBoundingClientRect())
+    const width = 112
+    const height = 44
+    const inset = 16
+    const centerX = frame.left + (frame.width - width) / 2
+    const centerY = frame.top + (frame.height - height) / 2
+    const right = frame.left + frame.width
+    const bottom = frame.top + frame.height
+    const targetSize = (zone: DockZone, span: number) => Math.min(
+      (typeof defaultSize === "string" ? parseFloat(defaultSize) * span / 100 : defaultSize) ?? FALLBACK_ZONE_SIZE[zone],
+      span * 0.45,
+    )
+    const leftSize = targetSize("left", frame.width)
+    const rightSize = targetSize("right", frame.width)
+    const bottomSize = targetSize("bottom", frame.height)
+    return [
+      {
+        target: { kind: "zone", zone: "left" }, label: "Dock left",
+        hit: { left: frame.left + inset, top: centerY, width, height },
+        preview: { ...frame, width: leftSize },
+      },
+      {
+        target: { kind: "zone", zone: "right" }, label: "Dock right",
+        hit: { left: right - inset - width, top: centerY, width, height },
+        preview: { ...frame, left: right - rightSize, width: rightSize },
+      },
+      {
+        target: { kind: "zone", zone: "bottom" }, label: "Dock bottom",
+        hit: { left: centerX, top: bottom - inset - height, width, height },
+        preview: { ...frame, top: bottom - bottomSize, height: bottomSize },
+      },
+    ]
   }
 
   private dropCandidates(panelId: string): DockDropCandidate[] {

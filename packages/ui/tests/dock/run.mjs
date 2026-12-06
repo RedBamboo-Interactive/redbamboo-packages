@@ -734,6 +734,40 @@ try {
   await float.waitFor()
   assert.deepEqual(await box(float), resized)
 
+  // --- the three attachment targets leave the rest of the frame free -----
+  const overlay = page.locator('[data-slot="dock-drag-overlay"]')
+  const target = (zone) => overlay.locator(`[data-dock-drop-candidate="zone:${zone}"]`)
+  const dragFloat = async (zone, cancel = false) => {
+    const from = await pointIn(float.locator("[data-dock-group-header]"), 0.55, 0.5)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x - 12, from.y + 1)
+    await overlay.waitFor()
+    assert.equal(await overlay.locator("[data-dock-drop-candidate]").count(), 3)
+    const to = await pointIn(target(zone), 0.5, 0.5)
+    await page.mouse.move(to.x, to.y, { steps: 6 })
+    assert.equal(await overlay.getAttribute("data-dock-drop-target"), `zone:${zone}`)
+    await overlay.locator('[data-slot="dock-drop-preview"]').waitFor()
+    if (cancel) await page.keyboard.press("Escape")
+    await page.mouse.up()
+    await overlay.waitFor({ state: "detached" })
+  }
+  const mountsBeforeSnap = (await mounts(page)).console
+  await dragFloat("bottom", true)
+  assert.deepEqual(await box(float), resized)
+  await dragFloat("right")
+  await float.waitFor({ state: "detached" })
+  assert.equal(await zoneOf(page, "console"), "right")
+  assert.equal((await mounts(page)).console, mountsBeforeSnap)
+  await options.click()
+  await page.getByRole("menuitem", { name: "Float panel" }).click()
+  await float.waitFor()
+  assert.deepEqual(await box(float), resized, "snapping to dock keeps the last floating geometry")
+  await dragFloat("bottom")
+  await float.waitFor({ state: "detached" })
+  assert.equal(await zoneOf(page, "console"), "bottom")
+  assert.equal((await mounts(page)).console, mountsBeforeSnap)
+
   assert.deepEqual(errors, [])
   console.log(`dock story passed; screenshots in ${outputDir}`)
 } finally {
