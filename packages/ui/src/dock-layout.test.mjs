@@ -668,3 +668,12 @@ test("floating presentation preserves the panel's dock home and round-trips with
   assert.deepEqual(bad.floating.console, { active: true })
   assert.equal(bad.floating.unknown, undefined)
 })
+
+test("layout locks round-trip without changing dock placement", () => {
+  const base = shellLayout()
+  const locked = { ...base, locked: true }
+  const restored = parseLayout(serializeLayout(locked))
+  assert.equal(restored.locked, true)
+  assert.deepEqual(restored.zones, base.zones)
+  assert.equal(sanitizeLayout({ ...base, locked: "true" }).locked, undefined)
+})

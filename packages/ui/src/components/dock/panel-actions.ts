@@ -13,6 +13,7 @@ export interface DockPanelActionState {
   collapsible: boolean
   closable: boolean
   floating?: boolean
+  locked?: boolean
 }
 
 export interface DockPanelActionHandlers {
@@ -39,7 +40,7 @@ export function dockPanelEntries(state: DockPanelActionState, handlers: DockPane
     id: `dock-move-${target}`,
     label: `Move to ${target}`,
     icon: `ph-bold ${ZONE_ICON[target]}`,
-    disabled: !state.floating && target === state.zone,
+    disabled: !!state.locked || (!state.floating && target === state.zone),
     run: () => handlers.moveToZone(target),
   }))
   if (state.floating !== undefined && handlers.toggleFloating) {
@@ -47,16 +48,17 @@ export function dockPanelEntries(state: DockPanelActionState, handlers: DockPane
       id: "dock-toggle-floating",
       label: state.floating ? "Return to dock" : "Float panel",
       icon: state.floating ? "ph-bold ph-sidebar-simple" : "ph-bold ph-browsers",
+      disabled: state.locked || undefined,
       run: handlers.toggleFloating,
     })
   }
   if (!state.floating && state.zone !== "bottom") {
-    entries.push({ id: "dock-own-column", label: "Move to own column", icon: "ph-bold ph-columns", disabled: !state.canMoveToOwnLane, run: () => handlers.moveToOwnLane() })
+    entries.push({ id: "dock-own-column", label: "Move to own column", icon: "ph-bold ph-columns", disabled: !!state.locked || !state.canMoveToOwnLane, run: () => handlers.moveToOwnLane() })
   }
   if (state.collapsible && !state.floating) {
     entries.push(
       { id: "dock-collapse-separator", separator: true },
-      { id: "dock-collapse", label: "Collapse", icon: "ph-bold ph-arrows-in-line-horizontal", run: () => handlers.collapse() },
+      { id: "dock-collapse", label: "Collapse", icon: "ph-bold ph-arrows-in-line-horizontal", disabled: state.locked || undefined, run: () => handlers.collapse() },
     )
   }
   if (state.closable) {

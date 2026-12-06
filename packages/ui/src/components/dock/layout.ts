@@ -68,6 +68,7 @@ export interface DockLayout {
   affinity: Record<string, DockAffinity>
   /** Presentation is independent of the panel's last docked lane and tab. */
   floating?: Record<string, DockFloatPlacement>
+  locked?: true
 }
 
 export type DockTarget =
@@ -144,6 +145,7 @@ function cloneLayout(layout: DockLayout): DockLayout {
     collapsed: [...layout.collapsed],
     affinity: { ...layout.affinity },
     ...(layout.floating && { floating: { ...layout.floating } }),
+    ...(layout.locked && { locked: true }),
   }
 }
 
@@ -799,6 +801,7 @@ function sanitizeV2(source: Record<string, unknown>): DockLayout {
   for (const [id, affinity] of Object.entries(asRecord(source.affinity))) {
     if (seenPanels.has(id) && isDockAffinity(affinity)) layout.affinity[id] = affinity
   }
+  if (source.locked === true) layout.locked = true
   for (const [id, candidate] of Object.entries(asRecord(source.floating))) {
     if (!seenPanels.has(id)) continue
     const placement = parseFloatPlacement(candidate)

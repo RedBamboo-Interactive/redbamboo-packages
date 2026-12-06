@@ -10,12 +10,14 @@ import {
   movePanel,
   parseLayout,
   serializeLayout,
+  sanitizeLayout,
   setCollapsed,
   setFloatPlacement,
   setGroupSizes,
   setLaneSizes,
   visibleLayout,
   DOCK_ZONES,
+  DOCK_LAYOUT_VERSION,
   LEGACY_DOCK_LAYOUT_VERSION,
   type DockAffinity,
   type DockFloatRect,
@@ -449,18 +451,46 @@ export class DockStore {
     this.emit()
   }
 
+  isLocked(): boolean {
+    return this.layout.locked === true
+  }
+
+  setLocked(locked: boolean) {
+    if (!this.config.enabled || this.isLocked() === locked) return
+    this.cancelDrag()
+    this.apply({ ...this.layout, locked: locked ? true : undefined }, false)
+  }
+
+  exportLayout(): string {
+    return serializeLayout({ ...this.layout, locked: undefined })
+  }
+
+  restoreLayout(snapshot: string): boolean {
+    if (!this.config.enabled || this.isLocked()) return false
+    let raw: unknown
+    try { raw = JSON.parse(snapshot) } catch { return false }
+    if (!raw || typeof raw !== "object" || !("version" in raw) ||
+      (raw.version !== DOCK_LAYOUT_VERSION && raw.version !== LEGACY_DOCK_LAYOUT_VERSION)) return false
+    this.cancelDrag()
+    this.generation += 1
+    this.apply(this.withRegisteredPanels({ ...sanitizeLayout(raw), locked: undefined }), true)
+    return true
+  }
+
   isFloating(panelId: string): boolean {
     const options = this.registrations.get(panelId)?.meta.floating
     return isPanelFloating(options, this.layout.floating?.[panelId])
   }
 
   setFloating(panelId: string, active: boolean) {
+    if (this.isLocked()) return
     if (!this.registrations.get(panelId)?.meta.floating || this.isFloating(panelId) === active) return
     const layout = active ? setCollapsed(this.layout, panelId, false) : activatePanel(this.layout, panelId)
     this.apply(setFloatPlacement(layout, panelId, { ...layout.floating?.[panelId], active }), true)
   }
 
   setFloatRect(panelId: string, rect: DockFloatRect) {
+    if (this.isLocked()) return
     if (!this.isFloating(panelId)) return
     this.apply(setFloatPlacement(this.layout, panelId, { active: true, rect }), false)
   }
@@ -472,10 +502,12 @@ export class DockStore {
   }
 
   move(panelId: string, target: DockTarget) {
+    if (this.isLocked()) return
     this.apply(this.dockPlacement(panelId, movePanel(this.layout, panelId, target)), true)
   }
 
   moveToZone(panelId: string, zone: DockZone) {
+    if (this.isLocked()) return
     this.apply(this.dockPlacement(panelId, moveToZone(this.layout, panelId, zone)), true)
   }
 
@@ -483,10 +515,11 @@ export class DockStore {
   private isShown = (panelId: string) => this.registrations.has(panelId) && !this.isFloating(panelId) && !this.layout.collapsed.includes(panelId)
 
   canMoveToOwnLane(panelId: string): boolean {
-    return !this.isFloating(panelId) && canMoveToOwnLane(this.layout, panelId, this.isShown)
+    return !this.isLocked() && !this.isFloating(panelId) && canMoveToOwnLane(this.layout, panelId, this.isShown)
   }
 
   moveToOwnLane(panelId: string) {
+    if (this.isLocked()) return
     this.apply(moveToOwnLane(this.layout, panelId, this.isShown), true)
   }
 
@@ -495,18 +528,22 @@ export class DockStore {
   }
 
   setCollapsed(panelId: string, collapsed: boolean) {
+    if (this.isLocked()) return
     this.apply(setCollapsed(this.layout, panelId, collapsed), true)
   }
 
   setLaneSizes(sizes: Record<string, number>) {
+    if (this.isLocked()) return
     this.apply(setLaneSizes(this.layout, sizes), false)
   }
 
   setGroupSizes(laneId: string, sizes: Record<string, number>) {
+    if (this.isLocked()) return
     this.apply(setGroupSizes(this.layout, laneId, sizes), false)
   }
 
   reset() {
+    if (this.isLocked()) return
     if (!this.config.enabled) return
     this.captureMoveState()
     for (const key of [this.storageKey(), this.legacyStorageKey()]) {
@@ -628,7 +665,7 @@ export class DockStore {
 
   startDrag(panelId: string, x: number, y: number) {
     const meta = this.registrations.get(panelId)?.meta
-    if (!meta || !this.config.enabled) return false
+    if (!meta || !this.config.enabled || this.isLocked()) return false
     const floating = this.isFloating(panelId)
     const candidates = floating ? this.floatingDropTargets(meta.defaultSize) : this.dropCandidates(panelId)
     this.drag = { panelId, title: meta.title, icon: meta.icon, floating, x, y, candidates, active: hitTest(candidates, x, y) }

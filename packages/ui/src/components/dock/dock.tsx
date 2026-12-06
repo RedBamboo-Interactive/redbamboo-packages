@@ -299,6 +299,11 @@ export interface DockPanelInfo {
 export interface DockController {
   enabled: boolean
   layoutId: string
+  locked: boolean
+  setLocked(locked: boolean): void
+  /** Captures placement and sizes; the lock is a separate workspace preference. */
+  exportLayout(): string
+  restoreLayout(snapshot: string): boolean
   panels: DockPanelInfo[]
   movePanel(panelId: string, zone: DockZone): void
   /** A new column beside the panel's current one: toward the centre for tools, the edge for a list. */
@@ -332,6 +337,10 @@ export function useDockController(): DockController | null {
     return {
       enabled: snapshot.enabled,
       layoutId: snapshot.layoutId,
+      locked: snapshot.layout.locked === true,
+      setLocked: (locked) => store.setLocked(locked),
+      exportLayout: () => store.exportLayout(),
+      restoreLayout: (layout) => store.restoreLayout(layout),
       panels,
       movePanel: (panelId, zone) => store.moveToZone(panelId, zone),
       moveToOwnColumn: (panelId) => store.moveToOwnLane(panelId),
@@ -414,7 +423,7 @@ type PointerDownLike = Pick<PointerEvent, "button" | "isPrimary" | "pointerId" |
 }
 
 function startDragFrom(store: DockStore | null, panelId: string | null, event: PointerDownLike) {
-  if (!store || !panelId) return
+  if (!store || !panelId || store.isLocked()) return
   if (event.button !== 0 || !event.isPrimary) return
   const handle = event.currentTarget as HTMLElement | null
   if (!handle) return
@@ -752,7 +761,7 @@ export function DockFrame({ children, className }: DockFrameProps) {
   const trackPixels = (id: string) => (size: { inPixels: number }) => { pixelsRef.current[id] = size.inPixels }
 
   const separator = (zone: DockZone, key: string, label: string, disabled: boolean) => (
-    <DockSeparator key={key} orientation={zone === "bottom" ? "vertical" : "horizontal"} disabled={disabled} label={label} />
+    <DockSeparator key={key} orientation={zone === "bottom" ? "vertical" : "horizontal"} disabled={disabled || snapshot.layout.locked} label={label} />
   )
 
   /** One side lane: a column with its own pixel width, and the separator on its inner side. */
@@ -899,11 +908,12 @@ export function DockFrame({ children, className }: DockFrameProps) {
       ref={frameRef}
       data-slot="dock-frame"
       data-dock-enabled=""
+      data-dock-locked={snapshot.layout.locked || undefined}
       data-dock-fold={[fold.left && "left", fold.right && "right"].filter(Boolean).join(" ") || undefined}
       className={cn("relative flex min-h-0 min-w-0 flex-1", className)}
       onKeyDownCapture={markIntent}
     >
-      <Group id="dock-columns" orientation="horizontal" className="flex h-full w-full min-h-0" onLayoutChanged={saveColumnSizes}>
+      <Group id="dock-columns" disabled={snapshot.layout.locked} orientation="horizontal" className="flex h-full w-full min-h-0" onLayoutChanged={saveColumnSizes}>
         {sideColumns("left")}
         <Panel
           key="center"
@@ -915,7 +925,7 @@ export function DockFrame({ children, className }: DockFrameProps) {
         >
           {/* The column only becomes a resizable group while the bottom zone is in use. */}
           {bottom ? (
-            <Group id="dock-center-column" orientation="vertical" className="flex h-full w-full min-h-0 flex-col" onLayoutChanged={saveColumnSizes}>
+            <Group id="dock-center-column" disabled={snapshot.layout.locked} orientation="vertical" className="flex h-full w-full min-h-0 flex-col" onLayoutChanged={saveColumnSizes}>
               <Panel key="main" id="dock-main" minSize="20%" groupResizeBehavior="preserve-relative-size" className="min-h-0 min-w-0">
                 {centerSlot}
               </Panel>
@@ -1023,6 +1033,7 @@ function DockLaneView({
       {collapsed.length > 0 && <CollapsedBar store={store} zone={zone} panels={collapsed} snapshot={snapshot} />}
       <Group
         id={`dock-${lane.id}-groups-${snapshot.generation}`}
+        disabled={snapshot.layout.locked}
         orientation={horizontal ? "horizontal" : "vertical"}
         className={cn("flex min-h-0 min-w-0 flex-1", horizontal ? "flex-row" : "flex-col")}
         onLayoutChanged={saveGroupSizes}
@@ -1090,6 +1101,11 @@ function DockFloatWindow({ id, store, snapshot, frame, order, onRaise }: {
   const [draft, setDraft] = useState<DockFloatRect | null>(null)
   const cancelGesture = useRef<(() => void) | null>(null)
   useLayoutEffect(() => () => cancelGesture.current?.(), [])
+  useLayoutEffect(() => {
+    if (!snapshot.layout.locked) return
+    cancelGesture.current?.()
+    setDraft(null)
+  }, [snapshot.layout.locked])
 
   const options = snapshot.panels.get(id)?.floating
   if (!options) return null
@@ -1108,7 +1124,7 @@ function DockFloatWindow({ id, store, snapshot, frame, order, onRaise }: {
   }
 
   function nudge(event: ReactKeyboardEvent<HTMLElement>, resize: boolean) {
-    if (!resize && !event.altKey) return
+    if (store.isLocked() || (!resize && !event.altKey)) return
     const step = event.shiftKey ? 32 : 8
     const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0
     const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0
@@ -1119,7 +1135,7 @@ function DockFloatWindow({ id, store, snapshot, frame, order, onRaise }: {
   }
 
   function begin(event: PointerEvent, resize: boolean) {
-    if (event.button !== 0 || !event.isPrimary) return
+    if (store.isLocked() || event.button !== 0 || !event.isPrimary) return
     const interactive = (event.target as Element | null)?.closest(INTERACTIVE)
     if (!resize && interactive && !interactive.hasAttribute("data-dock-grip")) return
     const view = (event.target as HTMLElement).ownerDocument.defaultView
@@ -1188,11 +1204,11 @@ function DockFloatWindow({ id, store, snapshot, frame, order, onRaise }: {
     >
       <DockGroupView store={store} group={group} snapshot={snapshot}
         floatHeader={{ onPointerDown: (event) => begin(event, false), onKeyDown: (event) => nudge(event, false) }} />
-      <Button variant="ghost" size="icon-xs" className="absolute bottom-0 right-0 cursor-nwse-resize touch-none"
+      {!snapshot.layout.locked && <Button variant="ghost" size="icon-xs" className="absolute bottom-0 right-0 cursor-nwse-resize touch-none"
         aria-label={`Resize ${snapshot.panels.get(id)?.title ?? id}`} title="Drag or use arrow keys to resize"
         onPointerDown={(event) => begin(event.nativeEvent, true)} onKeyDown={(event) => nudge(event, true)}>
         <i aria-hidden className="ph-bold ph-corners-out" />
-      </Button>
+      </Button>}
     </div>
   )
 }
@@ -1448,6 +1464,7 @@ function ExpandButton({ store, panelId, meta }: { store: DockStore; panelId: str
       size="icon-xs"
       aria-label={`Expand ${title}`}
       title={`Expand ${title}`}
+      disabled={store.isLocked()}
       onClick={() => store.setCollapsed(panelId, false)}
     >
       <i className={meta?.icon ?? "ph-bold ph-sidebar"} aria-hidden="true" />
@@ -1470,6 +1487,7 @@ function dockPanelMenuEntries(store: DockStore, snapshot: DockSnapshot, panelId:
     collapsible: !!meta.collapsible,
     closable: !!meta.closable,
     floating: meta.floating ? store.isFloating(panelId) : undefined,
+    locked: store.isLocked(),
   }, {
     moveToZone: (zone) => store.moveToZone(panelId, zone),
     moveToOwnLane: () => store.moveToOwnLane(panelId),
@@ -1508,7 +1526,7 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
         <i className="ph-bold ph-dots-six-vertical" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
-        {leafMenu || meta.floating ? <ActionMenuItems entries={dockPanelMenuEntries(store, snapshot, panelId) ?? []} /> : <>
+        {leafMenu || meta.floating || snapshot.layout.locked ? <ActionMenuItems entries={dockPanelMenuEntries(store, snapshot, panelId) ?? []} /> : <>
         {DOCK_ZONES.map((target) => (
           <DropdownMenuItem
             key={target}
