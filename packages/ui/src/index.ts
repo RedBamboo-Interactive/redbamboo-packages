@@ -355,6 +355,9 @@ export {
   sanitizeLayout as sanitizeDockLayout,
 } from "./components/dock/layout"
 export type { DockAffinity, DockGroup, DockLane, DockLayout, DockTarget, DockZone } from "./components/dock/layout"
+export { DockDropIndicator } from "./components/dock/drop-indicator"
+export { findDockDropCandidate } from "./components/dock/drop-target"
+export type { DockDropCandidate } from "./components/dock/drop-target"
 export type { DockFloatOptions } from "./components/dock/float-layout"
 export type { DockSize, DockSurface } from "./components/dock/store"
 

@@ -1,3 +1,4 @@
+import { findDockDropCandidate, type DockDropCandidate as DropCandidate, type DockRect } from "./drop-target"
 import {
   activatePanel,
   canMoveToOwnLane,
@@ -68,19 +69,7 @@ export interface DockSnapshot {
   generation: number
 }
 
-export interface DockRect {
-  left: number
-  top: number
-  width: number
-  height: number
-}
-
-export interface DockDropCandidate {
-  target: DockTarget
-  hit: DockRect
-  preview: DockRect
-  label: string
-}
+type DockDropCandidate = DropCandidate<DockTarget>
 
 export interface DockDragState {
   panelId: string
@@ -668,14 +657,14 @@ export class DockStore {
     if (!meta || !this.config.enabled || this.isLocked()) return false
     const floating = this.isFloating(panelId)
     const candidates = floating ? this.floatingDropTargets(meta.defaultSize) : this.dropCandidates(panelId)
-    this.drag = { panelId, title: meta.title, icon: meta.icon, floating, x, y, candidates, active: hitTest(candidates, x, y) }
+    this.drag = { panelId, title: meta.title, icon: meta.icon, floating, x, y, candidates, active: findDockDropCandidate(candidates, x, y) }
     this.emitDrag()
     return true
   }
 
   updateDrag(x: number, y: number) {
     if (!this.drag) return
-    this.drag = { ...this.drag, x, y, active: hitTest(this.drag.candidates, x, y) }
+    this.drag = { ...this.drag, x, y, active: findDockDropCandidate(this.drag.candidates, x, y) }
     this.emitDrag()
   }
 
@@ -703,11 +692,8 @@ export class DockStore {
   private floatingDropTargets(defaultSize: DockSize | undefined): DockDropCandidate[] {
     if (!this.frame) return []
     const frame = toRect(this.frame.getBoundingClientRect())
-    const width = 112
-    const height = 44
-    const inset = 16
-    const centerX = frame.left + (frame.width - width) / 2
-    const centerY = frame.top + (frame.height - height) / 2
+    const edgeWidth = Math.min(ZONE_EDGE, frame.width / 3)
+    const edgeHeight = Math.min(ZONE_EDGE, frame.height / 3)
     const right = frame.left + frame.width
     const bottom = frame.top + frame.height
     const targetSize = (zone: DockZone, span: number) => Math.min(
@@ -719,18 +705,18 @@ export class DockStore {
     const bottomSize = targetSize("bottom", frame.height)
     return [
       {
-        target: { kind: "zone", zone: "left" }, label: "Dock left",
-        hit: { left: frame.left + inset, top: centerY, width, height },
+        target: { kind: "zone", zone: "left" }, label: "Dock on the left",
+        hit: { ...frame, width: edgeWidth },
         preview: { ...frame, width: leftSize },
       },
       {
-        target: { kind: "zone", zone: "right" }, label: "Dock right",
-        hit: { left: right - inset - width, top: centerY, width, height },
+        target: { kind: "zone", zone: "right" }, label: "Dock on the right",
+        hit: { ...frame, left: right - edgeWidth, width: edgeWidth },
         preview: { ...frame, left: right - rightSize, width: rightSize },
       },
       {
-        target: { kind: "zone", zone: "bottom" }, label: "Dock bottom",
-        hit: { left: centerX, top: bottom - inset - height, width, height },
+        target: { kind: "zone", zone: "bottom" }, label: "Dock at the bottom",
+        hit: { left: frame.left + edgeWidth, top: bottom - edgeHeight, width: frame.width - 2 * edgeWidth, height: edgeHeight },
         preview: { ...frame, top: bottom - bottomSize, height: bottomSize },
       },
     ]
@@ -899,14 +885,6 @@ function ownLaneIndex(lanes: readonly VisibleDockLane[], panelId: string): numbe
 
 function toRect(rect: DOMRect): DockRect {
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
-}
-
-function contains(rect: DockRect, x: number, y: number): boolean {
-  return x >= rect.left && x <= rect.left + rect.width && y >= rect.top && y <= rect.top + rect.height
-}
-
-function hitTest(candidates: DockDropCandidate[], x: number, y: number): DockDropCandidate | null {
-  return candidates.find((candidate) => contains(candidate.hit, x, y)) ?? null
 }
 
 function sameMeta(a: DockPanelMeta, b: DockPanelMeta): boolean {

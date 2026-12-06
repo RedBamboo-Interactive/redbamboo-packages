@@ -38,6 +38,7 @@ import {
   type VisibleDockLane,
 } from "./layout"
 import { DockStore, DOCK_DEFAULT_ZONE_SIZE, type DockDragState, type DockPanelMeta, type DockSize, type DockSnapshot, type DockSurface } from "./store"
+import { DockDropIndicator } from "./drop-indicator"
 import { HostSlot, useStableHost } from "./host-slot"
 import { ResizablePanel, ResizablePanelGroup } from "../resizable"
 import { ActionMenuItems, useContextMenuEnabled, useContextTarget } from "../action-menu"
@@ -513,55 +514,9 @@ function trackPointerDrag(store: DockStore, panelId: string, handle: HTMLElement
 
 function DockDragOverlay({ store }: { store: DockStore }) {
   const drag = useSyncExternalStore(store.subscribeDrag, store.getDrag, store.getDrag)
-  const environment = useUiEnvironment()
   if (!drag) return null
-  return createPortal(<DragLayer drag={drag} />, environment.document.body)
-}
-
-function DragLayer({ drag }: { drag: DockDragState }) {
-  const active = drag.active
-  return (
-    <div
-      data-slot="dock-drag-overlay"
-      data-dock-drop-target={active ? describeTarget(active.target) : "none"}
-      className="pointer-events-none fixed inset-0 z-[90]"
-    >
-      {drag.candidates.map((candidate, index) => (
-        <div
-          key={index}
-          data-dock-drop-candidate={describeTarget(candidate.target)}
-          className={cn(
-            "absolute rounded-sm border",
-            drag.floating
-              ? cn("z-10 grid place-items-center rounded-lg bg-popover text-xs font-medium text-popover-foreground shadow-lg",
-                candidate === active ? "border-accent-teal ring-2 ring-accent-teal-a50" : "border-overlay-20")
-              : cn("border-dashed", candidate === active ? "border-accent-teal-a50" : "border-overlay-20"),
-          )}
-          style={rectStyle(candidate.hit)}
-        >
-          {drag.floating && candidate.label}
-        </div>
-      ))}
-      {active && (
-        <div
-          data-slot="dock-drop-preview"
-          className="absolute rounded-md border-2 border-accent-teal-a50 bg-accent-teal-a15 transition-all duration-75"
-          style={rectStyle(active.preview)}
-        />
-      )}
-      {!drag.floating && <div
-        className="absolute flex max-w-60 items-center gap-1.5 rounded-md border border-overlay-20 bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md"
-        // Near the right edge the label flips to the cursor's left, so it stays readable.
-        style={drag.x > window.innerWidth - 300
-          ? { right: window.innerWidth - drag.x + 12, top: drag.y + 12 }
-          : { left: drag.x + 12, top: drag.y + 12 }}
-      >
-        {drag.icon && <i className={cn(drag.icon, "text-text-muted")} aria-hidden="true" />}
-        <span className="truncate font-medium">{drag.title}</span>
-        {active && <span className="truncate text-text-muted">· {active.label}</span>}
-      </div>}
-    </div>
-  )
+  const icon = drag.icon && <i className={cn(drag.icon, "text-text-muted")} aria-hidden="true" />
+  return <DockDropIndicator {...drag} icon={icon} describeTarget={describeTarget} />
 }
 
 function describeTarget(target: DockDragState["candidates"][number]["target"]): string {
@@ -570,10 +525,6 @@ function describeTarget(target: DockDragState["candidates"][number]["target"]): 
   if (target.kind === "lane") return `lane:${target.laneId}:${target.side}`
   if (target.kind === "edge") return `edge:${target.zone}`
   return `split:${target.groupId}:${target.side}`
-}
-
-function rectStyle(rect: { left: number; top: number; width: number; height: number }) {
-  return { left: rect.left, top: rect.top, width: Math.max(0, rect.width), height: Math.max(0, rect.height) }
 }
 
 // ---------------------------------------------------------------------------
