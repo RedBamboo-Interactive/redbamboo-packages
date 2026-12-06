@@ -19,7 +19,7 @@ test("toaster portals out of the subtree that mounts it", () => {
 })
 
 test("ToastProvider no longer creates a queue or a stack", () => {
-  const provider = toastSource.match(/export function ToastProvider[\s\S]*?\n}\n/)?.[0] ?? ""
+  const provider = toastSource.match(/export function ToastProvider[\s\S]*?\r?\n}\r?\n/)?.[0] ?? ""
   assert.match(provider, /return <>\{children\}<\/>/)
   assert.doesNotMatch(toastSource, /createContext/)
 })
