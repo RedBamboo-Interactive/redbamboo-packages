@@ -148,6 +148,7 @@ export {
 export { Separator } from "./components/separator"
 export { Switch } from "./components/switch"
 export { Slider } from "./components/slider"
+export { PropertyRow, PropertyNumberInput, PropertyVector, PropertyRange, PropertyColor } from "./components/property-editor"
 
 export {
   Popover,

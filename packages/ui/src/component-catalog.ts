@@ -12,6 +12,24 @@ export interface UiComponentDescriptor {
 
 export const UI_COMPONENT_CATALOG: readonly UiComponentDescriptor[] = [
   {
+    id: "property-editor",
+    packageName: "@redbamboo/ui",
+    exports: ["PropertyRow", "PropertyNumberInput", "PropertyVector", "PropertyRange", "PropertyColor"],
+    description: "Compact property rows and composable editors for inspection, live values and schema-driven fields.",
+    tags: ["property", "inspector", "field", "form", "vector", "colour", "slider", "number"],
+    useWhen: [
+      "Aligning labels and values across a panel with mixed editable and read-only properties.",
+      "Editing multiple numeric channels or pairing a slider with an exact value.",
+      "Showing a swatch with a picker and optional application-specific colour channels.",
+    ],
+    avoidWhen: [
+      "Building a full document form with long labels and descriptions; use the standard form controls.",
+      "Resolving schema metadata or encoding values for a host API; keep that logic in the caller.",
+    ],
+    variants: ["row", "number", "vector", "range", "colour", "read-only"],
+    selectors: ['[data-slot="property-row"]', '[data-slot="property-number"]', '[data-slot="property-vector"]', '[data-slot="property-range"]'],
+  },
+  {
     id: "media-viewer",
     packageName: "@redbamboo/ui",
     exports: ["MediaViewer", "MediaViewerItem", "MediaViewerContext", "MediaViewerZoom"],
