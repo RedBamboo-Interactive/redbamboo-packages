@@ -815,6 +815,7 @@ export function ChatPanel(props: ChatPanelProps) {
         <ActivityNoteProvider value={alsoRunning ? { label: alsoRunning, onOpen: openRunningWork } : null}>
           {sessionLine ?? (backgroundSummary && (
             <ChatStatusLine color={backgroundColor} paused={backgroundPaused} spinner={!hostItemLeads} icon={backgroundSummary.icon} label={backgroundSummary.label} title={backgroundSummary.title}
+              trailing={backgroundSummary.source === "host" ? hostActivity?.action : undefined}
               onOpen={backgroundSummary.source === "host" ? openHostText : openRunningWork} />
           ))}
         </ActivityNoteProvider>

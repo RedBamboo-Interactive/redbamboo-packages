@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { useMemo, type ReactNode } from "react"
 import type { MessageBlock } from "../types"
 import { getChatStatusPresentation, isContextCompactionActive } from "../lib/chat-status"
 import { getSpinnerColor } from "./chat-message"
@@ -9,7 +9,7 @@ import { ActivityNote, ActivityText, useActivityShapes } from "./activity-status
  * Spinner and one status text. In the chat panel's status slot it also shows
  * the activity row's shapes between the two.
  */
-export function ChatStatusLine({ color, paused = false, spinner = true, icon, label, title, onOpen }: {
+export function ChatStatusLine({ color, paused = false, spinner = true, icon, label, title, onOpen, trailing }: {
   color: string
   /** Still spinner, for work that is only waiting. */
   paused?: boolean
@@ -20,6 +20,8 @@ export function ChatStatusLine({ color, paused = false, spinner = true, icon, la
   title?: string
   /** Makes the text open the work it names. */
   onOpen?: () => void
+  /** One control at the end of the row, right-aligned and never shrunk; the words keep truncating. */
+  trailing?: ReactNode
 }) {
   const shapes = useActivityShapes()
   return (
@@ -29,6 +31,7 @@ export function ChatStatusLine({ color, paused = false, spinner = true, icon, la
       {icon && <i className={`${icon} text-[10px] opacity-60`} />}
       <ActivityText label={label} onOpen={onOpen} />
       <ActivityNote />
+      {trailing != null && <div data-slot="activity-status-action" className="ml-auto shrink-0 flex items-center">{trailing}</div>}
     </div>
   )
 }

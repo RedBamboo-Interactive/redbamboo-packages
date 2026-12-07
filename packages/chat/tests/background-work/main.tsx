@@ -121,7 +121,9 @@ function App() {
     <ChatPanel messages={messages} isStreaming={streaming} sessionId="background-work" persistQueue={false}
       backgroundTasks={hostOnly || params.has("stateLead") ? [] : backgroundTasks}
       hostActivity={params.has("stateLead") ? stateActivity
-        : params.has("host") || hostOnly ? (params.has("hostOpen") ? { ...hostActivity, openKey: "d1" } : hostActivity) : null}
+        : params.has("host") || hostOnly ? (params.has("hostOpen") ? { ...hostActivity, openKey: "d1" }
+          : params.has("action") ? { ...hostActivity, action: <button type="button" data-slot="fixture-action" className="rounded border px-2 py-1 text-xs whitespace-nowrap">Run the Gladstone-to-forest traversal</button> }
+          : hostActivity) : null}
       onStopBackgroundTask={taskId => { window.__stops.push(taskId) }} />
   </div>
 }

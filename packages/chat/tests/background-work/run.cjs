@@ -281,6 +281,33 @@ async function main() {
     await openPage.close()
     results.push({ hostTextOpens: true })
 
+    // One host control ends the row while the host's words are its text: right-aligned, centred, not wrapped.
+    // Narrow, the words truncate and the control keeps its full width. Never shown while the session's own line leads.
+    const actionPage = await browser.newPage({ viewport: { width: 400, height: 700 } })
+    await actionPage.goto(`${origin}?hostOnly&action`)
+    const actionRow = actionPage.locator('[data-slot="activity-status-row"]')
+    const action = actionRow.locator('[data-slot="streaming-status-line"] > [data-slot="activity-status-action"] [data-slot="fixture-action"]')
+    await action.waitFor()
+    const geo = await actionRow.evaluate(row => {
+      const line = row.querySelector('[data-slot="streaming-status-line"]').getBoundingClientRect()
+      const button = row.querySelector('[data-slot="fixture-action"]')
+      const b = button.getBoundingClientRect()
+      return { right: Math.round(line.right - b.right), mid: Math.abs((b.top + b.bottom) / 2 - (line.top + line.bottom) / 2),
+        lineHeight: line.height, buttonHeight: b.height, buttonWidth: b.width, natural: button.scrollWidth }
+    })
+    assert.ok(geo.right <= 1, "the control sits at the end of the row")
+    assert.ok(geo.mid <= 1, "the control is vertically centred")
+    assert.ok(geo.buttonWidth >= geo.natural, "the control never shrinks below its content")
+    assert.ok(geo.lineHeight < geo.buttonHeight * 2, "one line, nothing wrapped below")
+    await actionPage.goto(`${origin}?hostOnly&action&streaming`)
+    await actionPage.locator('[data-slot="streaming-status-line"]').waitFor()
+    assert.equal(await actionPage.locator('[data-slot="fixture-action"]').count(), 0, "no control while the session's own line leads")
+    await actionPage.goto(`${origin}?hostOnly`)
+    await actionPage.locator('[data-slot="streaming-status-line"]').waitFor()
+    assert.equal(await actionPage.locator('[data-slot="activity-status-action"]').count(), 0, "no wrapper without an action")
+    await actionPage.close()
+    results.push({ hostAction: true })
+
     // A task whose launching square is not loaded still opens the same dialog from its live state.
     const detachedPage = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     await detachedPage.goto(`${origin}?detached`)

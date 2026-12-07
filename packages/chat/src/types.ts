@@ -1253,4 +1253,6 @@ export interface ActivityStatusGroup {
    * in the same dialog its shape opens. Without it, the text is not a control.
    */
   openKey?: string
+  /** One host control shown at the end of the row while this group's words are the row's text (never while the session's own line leads). */
+  action?: React.ReactNode
 }
