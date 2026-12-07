@@ -805,7 +805,7 @@ export function ChatPanel(props: ChatPanelProps) {
   // colour would only repeat it, so its own marker leads the row (its button and painted layer keep the hover).
   // Items that don't ask for a square (circles, or no shape at all) keep the spinner as they always have.
   const hostItemLeads = !sessionLine && backgroundSummary?.source === "host"
-    && hostItems[0]?.shape === "square" && hostItems[0].color === backgroundColor
+    && (hostItems[0]?.shape === "square" || hostItems[0]?.shape === "check") && hostItems[0].color === backgroundColor
   // Host words open the host item they name, when the host says which; the same dialog as its shape.
   const hostOpenKey = hostActivity?.openKey && hostItems.some(item => item.key === hostActivity.openKey) ? hostActivity.openKey : null
   const openHostText = hostOpenKey ? () => setOpenHostKey(hostOpenKey) : undefined

@@ -1230,8 +1230,9 @@ export interface ActivityStatusItem {
   /**
    * Circles read as events (a delegation is one); squares as tool work; a twin is a job. A first item that asks for
    * "square" in the row spinner's colour leads the row in its place while the session is not working.
+   * "check" is the Phosphor `ph-bold ph-check` glyph in the item's colour, in a square's box, and leads the same way.
    */
-  shape?: "square" | "circle" | "twin"
+  shape?: "square" | "circle" | "twin" | "check"
   /** Moves while true; waiting, blocked or unknown work stays still. */
   running: boolean
   /** Phosphor classes of the glyph its details dialog shows beside its shape, as the row shows its group's icon. */

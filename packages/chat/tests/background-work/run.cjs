@@ -266,6 +266,37 @@ async function main() {
     await statePage.close()
     results.push({ squareHostItemLeads: true })
 
+    // A check item leads like a square: no spinner, no gap, the glyph in the square's box and colour.
+    const checkPage = await browser.newPage({ viewport: { width: 400, height: 700 }, deviceScaleFactor: 2 })
+    await checkPage.goto(`${origin}?checkLead`)
+    const checkRow = checkPage.locator('[data-slot="activity-status-row"]')
+    const checkMarker = checkRow.locator('button.activity-marker[data-activity-key="host:done"]')
+    await checkMarker.waitFor()
+    assert.equal(await checkRow.locator('.morph-spinner-wrap').count(), 0, "no spinner repeating the check")
+    assert.equal(await checkMarker.getAttribute("aria-label"), "Done", "same button, same accessible label")
+    assert.equal(await checkMarker.locator("i.ph-check").count(), 1)
+    const checkGeo = await checkRow.evaluate(row => {
+      const line = row.querySelector('[data-slot="streaming-status-line"]')
+      const lead = line.firstElementChild
+      const b = row.querySelector('button.activity-marker').getBoundingClientRect()
+      const glyph = row.querySelector('button.activity-marker i').getBoundingClientRect()
+      const text = row.querySelector('[data-slot="streaming-status-line"] .truncate').getBoundingClientRect()
+      const l = line.getBoundingClientRect()
+      return { leadRole: lead.getAttribute("role"), width: b.width, height: b.height, left: b.left - l.left,
+        midOff: Math.abs((b.top + b.bottom) / 2 - (l.top + l.bottom) / 2), glyphMid: Math.abs((glyph.top + glyph.bottom) / 2 - (b.top + b.bottom) / 2),
+        color: getComputedStyle(row.querySelector('button.activity-marker > span')).color }
+    })
+    assert.equal(checkGeo.leadRole, "group", "the check leads the line")
+    assert.equal([checkGeo.width, checkGeo.height].join("x"), "10x10", "a square's box")
+    assert.ok(checkGeo.left <= 1, "no gap before the check")
+    assert.ok(checkGeo.midOff <= 1.5 && checkGeo.glyphMid <= 1.5, "centred like a square")
+    assert.equal(checkGeo.color, "rgb(45, 212, 191)", "the item's colour")
+    await checkMarker.click()
+    await checkPage.locator('[data-slot="dialog-content"] [data-slot="activity-item-check"]').waitFor()
+    await checkPage.screenshot({ path: path.join(shots, "09-check-leads-row-400.png") })
+    await checkPage.close()
+    results.push({ checkHostItemLeads: true })
+
     // Named, the words open that item's details, in the same dialog its shape opens.
     const openPage = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     await openPage.goto(`${origin}?hostOnly&hostOpen`)

@@ -104,6 +104,14 @@ const stateActivity: ActivityStatusGroup = {
   ],
 }
 
+// The same, but a check mark: Nova's Done state.
+const checkActivity: ActivityStatusGroup = {
+  label: "Done",
+  icon: "ph-bold ph-check-circle",
+  items: [{ key: "done", title: "Status", label: "Done", color: "rgb(45 212 191)", shape: "check", running: false,
+    renderDetails: () => <div data-slot="fixture-state">The discussion is done.</div> }],
+}
+
 declare global { interface Window { __stops: string[] } }
 window.__stops = []
 
@@ -119,8 +127,8 @@ function App() {
   const hostOnly = params.has("hostOnly")
   return <div style={{ width: "100%", height: "100vh" }}>
     <ChatPanel messages={messages} isStreaming={streaming} sessionId="background-work" persistQueue={false}
-      backgroundTasks={hostOnly || params.has("stateLead") ? [] : backgroundTasks}
-      hostActivity={params.has("stateLead") ? stateActivity
+      backgroundTasks={hostOnly || params.has("stateLead") || params.has("checkLead") ? [] : backgroundTasks}
+      hostActivity={params.has("checkLead") ? checkActivity : params.has("stateLead") ? stateActivity
         : params.has("host") || hostOnly ? (params.has("hostOpen") ? { ...hostActivity, openKey: "d1" }
           : params.has("action") ? { ...hostActivity, action: <button type="button" data-slot="fixture-action" className="rounded border px-2 py-1 text-xs whitespace-nowrap">Run the Gladstone-to-forest traversal</button> }
           : hostActivity) : null}
