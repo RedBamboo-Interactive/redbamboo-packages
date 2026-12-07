@@ -1155,11 +1155,14 @@ function DockFloatWindow({ id, store, snapshot, frame, order, onRaise }: {
     >
       <DockGroupView store={store} group={group} snapshot={snapshot}
         floatHeader={{ onPointerDown: (event) => begin(event, false), onKeyDown: (event) => nudge(event, false) }} />
-      {!snapshot.layout.locked && <Button variant="ghost" size="icon-xs" className="absolute bottom-0 right-0 cursor-nwse-resize touch-none"
+      {!snapshot.layout.locked && <button type="button" data-slot="dock-float-resize"
+        className="absolute bottom-0 right-0 size-6 touch-none appearance-none rounded-sm border-0 bg-transparent p-0 text-text-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        style={{ cursor: "nwse-resize" }}
         aria-label={`Resize ${snapshot.panels.get(id)?.title ?? id}`} title="Drag or use arrow keys to resize"
         onPointerDown={(event) => begin(event.nativeEvent, true)} onKeyDown={(event) => nudge(event, true)}>
-        <i aria-hidden className="ph-bold ph-corners-out" />
-      </Button>}
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-1 right-1 size-3"
+          style={{ backgroundImage: "linear-gradient(135deg, transparent 48%, currentColor 48% 56%, transparent 56% 69%, currentColor 69% 77%, transparent 77%)" }} />
+      </button>}
     </div>
   )
 }
