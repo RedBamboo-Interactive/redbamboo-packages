@@ -15,6 +15,9 @@
     "./dialog": {
       "default": "./src/components/dialog.tsx"
     },
+    "./property-editor": {
+      "default": "./src/components/property-editor.tsx"
+    },
     "./tokens.css": "./src/tokens.css"
   },
   "files": [
