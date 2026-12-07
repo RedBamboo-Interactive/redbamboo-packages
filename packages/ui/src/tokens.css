@@ -465,6 +465,21 @@
   box-shadow: inset 0 0 0 1px var(--cozy-glass-line);
 }
 
+/* A secondary button is glass on a glass card: a faint tint and a hairline edge instead
+   of an opaque slab, brighter on hover. Text and icons keep their own colours. */
+:root[data-cozy] [data-slot="button"][data-variant="secondary"] {
+  background-color: rgb(from var(--contrast) r g b / 0.04);
+  border-color: rgb(from var(--contrast) r g b / 0.10);
+}
+:root[data-cozy] [data-slot="button"][data-variant="secondary"]:is(:hover, [aria-expanded="true"]) {
+  background-color: rgb(from var(--contrast) r g b / 0.08);
+  border-color: rgb(from var(--contrast) r g b / 0.20);
+}
+:root[data-cozy][data-contrast="high"] [data-slot="button"][data-variant="secondary"] {
+  background-color: var(--secondary);
+  border-color: var(--cozy-glass-line);
+}
+
 /* Separators between docked cards become the gap; the bar shows only while used. */
 :root[data-cozy] [data-dock-separator] {
   background: transparent;
