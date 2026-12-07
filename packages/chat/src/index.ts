@@ -98,6 +98,8 @@ export { ChatMessage, getPartColor, getSpinnerColor, extractPlanFileContent } fr
 export { ContextSquare, PendingContextAttachment, PendingContextBanner, parseContextFromMessage, extractRawContextXml } from "./components/context-card"
 export type { ContextCardData, ContextSquareProps, PendingContextAttachmentProps, PendingContextBannerProps } from "./components/context-card"
 export { Composer } from "./components/composer"
+export { OfflineSessionNodeIcon } from "./components/offline-session-node"
+export { useOfflineSessionNodes, type OfflineSessionNode } from "./hooks/use-offline-session-nodes"
 export { StreamingText, MarkdownRenderer, MediaLightbox } from "./components/streaming-text"
 export { ChatBlockRenderersProvider } from "./components/host-blocks"
 export type { ChatBlockProps, ChatBlockRenderers } from "./components/host-blocks"

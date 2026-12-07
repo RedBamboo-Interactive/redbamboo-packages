@@ -977,6 +977,8 @@ export interface ConversationRollback {
 }
 
 export interface ChatPanelProps {
+  /** The active execution node, only while Compute reports it offline. */
+  offlineSessionNode?: import("./hooks/use-offline-session-nodes").OfflineSessionNode | null
   // Uncontrolled mode: ChatPanel manages state via useChatStream
   backend?: ChatBackend
 

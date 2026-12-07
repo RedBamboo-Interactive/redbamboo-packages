@@ -20,6 +20,7 @@ import { backgroundStopWarning, describeAlsoRunning, findLaunchingSquare, indexB
 import { PART_COLOR, getPartColor } from "../lib/part-colors"
 import { parseEventPart } from "./event-view"
 import { MaintenanceNotice } from "./maintenance-notice"
+import { OfflineSessionNotice } from "./offline-session-node"
 import { PendingQuestionLine } from "./pending-question-line"
 import { QuestionCard } from "./question-card"
 import { questionCardRowKey } from "../lib/question-card"
@@ -831,6 +832,12 @@ export function ChatPanel(props: ChatPanelProps) {
   const maintenanceEl = hideComposer ? null : <MaintenanceNotice status={maintenanceStatus}
     hasServerSession={hasServerSession} unavailable={maintenanceStatusUnavailable} />
 
+  const offlineSessionEl = !hideComposer && props.offlineSessionNode && (
+    <OfflineSessionNotice node={props.offlineSessionNode} queued={visibleOutgoing.filter(item =>
+      item.remoteState === "pending" && !item.optimistic && (!item.kind || item.kind === "message"),
+    ).length} />
+  )
+
   const composerEl = hideComposer ? null : (
     <Composer
       ref={composerRef}
@@ -873,6 +880,7 @@ export function ChatPanel(props: ChatPanelProps) {
         </div>
         {footer}
         {maintenanceEl}
+        {offlineSessionEl}
         {composerEl}
       </div>
     )
@@ -1085,6 +1093,7 @@ export function ChatPanel(props: ChatPanelProps) {
 
       {footer}
       {maintenanceEl}
+      {offlineSessionEl}
       {composerEl}
       <RollbackDialog
         messageUid={rollbackTarget}
