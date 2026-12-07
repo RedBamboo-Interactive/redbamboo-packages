@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import type { AccessLevel, MessageBlock, SessionStats, PromptCacheUsage, SessionConfigChange, SessionConfigOption, SessionInferenceSettingsClient, SessionInferenceOptions, SessionInferenceChange, ProviderUsageSnapshot, SessionInfoButtonProps, SessionNodeSettings, SessionNodeDestination, SessionNodeMoveReceipt, SessionNodeSettingsClient } from "../types"
+import type { AccessLevel, MessageBlock, SessionStats, PromptCacheUsage, SessionConfigChange, SessionConfigOption, SessionInferenceSettingsClient, SessionInferenceOptions, SessionInferenceChange, ProviderUsageSnapshot, SessionInfoButtonProps, SessionNodeSettings, SessionNodeDestination, SessionNodeMoveReceipt, SessionNodeSettingsClient, SessionInfoNode } from "../types"
 import {
   Button,
   Dialog,
@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
   Icon,
   NodeIcon,
+  fetchRunOnNodes,
   Tabs,
   TabsContent,
   TabsList,
@@ -24,6 +25,7 @@ import {
   Bar, CapabilitiesPanel, Chip, GlanceTile, InstructionsPanel, MemoryPanel, NodeSection, SectionLabel,
   StatTile, Tile, WorkspaceSection, memorySummary, resolveCapabilities,
 } from "./session-info-panels"
+import { sessionInfoNodeFrom } from "../lib/session-info-sources"
 import { getSessionResourceHref, type SessionResourceKind } from "../lib/session-resource-links"
 import { formatProviderUsageWindow, remainingProviderUsage, usageToneColor } from "../lib/provider-usage"
 import { formatModelName } from "../lib/model-name"
@@ -278,10 +280,15 @@ function findOption(options: SessionConfigOption[] | undefined, value: string | 
     || option.aliases?.some(alias => alias.toLowerCase() === normalized))
 }
 
-function SettingValue({ option }: { option: SessionConfigOption }) {
+type SettingOption = SessionConfigOption & { node?: SessionInfoNode | null }
+
+function SettingValue({ option }: { option: SettingOption }) {
+  const node = option.node
   return (
     <>
-      {(option.icon || option.iconSvgPath) && (
+      {node !== undefined ? (
+        <NodeIcon icon={node?.icon} color={node?.color} os={node?.os} muted={node?.online === false} />
+      ) : (option.icon || option.iconSvgPath) && (
         <Icon name={option.icon} svgPath={option.iconSvgPath} aria-hidden="true"
           className="size-4 shrink-0" style={option.color ? { color: option.color } : undefined} />
       )}
@@ -293,8 +300,8 @@ function SettingValue({ option }: { option: SessionConfigOption }) {
 function SettingChoice({ label, value, current, options = [], onChange, disabled, optionDisabled, optionTitle, slot }: {
   label: string
   value: string
-  current?: SessionConfigOption
-  options?: SessionConfigOption[]
+  current?: SettingOption
+  options?: SettingOption[]
   onChange?: (value: string) => void
   disabled?: boolean
   optionDisabled?: (value: string) => boolean
@@ -445,6 +452,7 @@ function NodeSettingsRow({ client, subscribe, sessionId, fallback }: {
   sessionId: string
 }) {
   const [settings, setSettings] = useState<SessionNodeSettings | null>(null)
+  const [nodes, setNodes] = useState<unknown>(null)
   const [operation, setOperation] = useState<SessionNodeMoveReceipt | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -483,12 +491,21 @@ function NodeSettingsRow({ client, subscribe, sessionId, fallback }: {
     return () => { current = false; window.clearInterval(interval) }
   }, [client, operation, sessionId])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchRunOnNodes(controller.signal).then(body => {
+      if (!controller.signal.aborted) setNodes(body)
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [])
+
   if (!settings) return fallback
   const selected = nodeChoiceKey(settings.active)
   const isPending = operation?.state === "pending" || operation?.state === "delivering"
   const choices = [settings.active, ...settings.destinations]
   const options = choices.map(choice => ({
     value: nodeChoiceKey(choice),
+    node: sessionInfoNodeFrom(nodes, choice.nodeId),
     label: choices.some(other => other !== choice && other.name === choice.name)
       ? choice.name + (choice.sessionRuntime ? " · " + choice.sessionRuntime.workspace : " · Local")
       : choice.name,

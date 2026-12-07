@@ -56,7 +56,8 @@ async function main() {
       const control = settingTrigger(page, name)
       if (keyboard) await control.press("Enter")
       else await control.click()
-      const menu = page.getByRole("menu", { name: new RegExp("^" + name + "$", "i") })
+      // Base UI also labels the menu by its trigger, whose text carries the selected value.
+      const menu = page.getByRole("menu").and(page.locator('[aria-label="' + name + '" i]'))
       await menu.waitFor()
       return menu
     }
@@ -235,6 +236,10 @@ async function main() {
 
     {
       const { page, errors, close } = await open("view=modal&host=level-only&inference=1&nodeMove=1&loseNodeReply=1")
+      await page.route("**/compute/nodes", route => route.fulfill({ json: { nodes: [
+        { id: "ubuntu", name: "LeafUbuntu", icon: "hard-drives", color: "teal", status: "offline" },
+        { id: "local", name: "This computer", icon: "desktop-tower", color: "blue", status: "online" },
+      ] } }))
       await openModal(page)
       const node = settingTrigger(page, "node")
       await node.waitFor()
@@ -242,6 +247,17 @@ async function main() {
       await page.getByText("This node is unavailable. Choose another node to continue.", { exact: true }).waitFor()
       await selected(page, "model", "first-model").waitFor()
       await selected(page, "thinking", "high").waitFor()
+      const menu = await openPicker(page, "node")
+      const sourceIcon = menu.getByRole("menuitemradio", { name: "LeafUbuntu" })
+        .locator('[data-slot="node-icon"][data-icon="hard-drives"][data-color="teal"]')
+      const destinationIcon = menu.getByRole("menuitemradio", { name: "This computer" })
+        .locator('[data-slot="node-icon"][data-icon="desktop-tower"][data-color="blue"]')
+      await sourceIcon.waitFor({ state: "attached" })
+      await destinationIcon.waitFor({ state: "attached" })
+      assert.match(await sourceIcon.getAttribute("class"), /text-muted-foreground/)
+      assert.equal(await destinationIcon.evaluate(element => getComputedStyle(element).color), "rgb(59, 130, 246)")
+      await page.keyboard.press("Escape")
+      await menu.waitFor({ state: "hidden" })
       await page.getByRole("dialog").screenshot({ path: path.join(shots, "change-node-held-session-info.png") })
 
       await choose(page, "node", "This computer")
