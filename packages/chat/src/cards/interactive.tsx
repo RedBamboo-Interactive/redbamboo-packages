@@ -44,8 +44,9 @@ export const ImageCompare = defineComponent({
     if (!before || !after) return <span data-slot="leaf-card-compare" className="block h-48 rounded-lg bg-muted" />
     return (
       <figure data-slot="leaf-card-compare"
-        className="relative isolate w-full select-none overflow-hidden rounded-lg ring-1 ring-foreground-a10 has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring-a50">
-        <img src={before} alt={beforeLabel} draggable={false} className="block max-h-[28rem] w-full object-contain" />
+        // The frame hugs the image so the labels and the divider sit on it, whatever its shape.
+        className="relative isolate mx-auto w-fit max-w-full select-none overflow-hidden rounded-lg ring-1 ring-foreground-a10 has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring-a50">
+        <img src={before} alt={beforeLabel} draggable={false} className="block h-auto max-h-[28rem] w-auto max-w-full" />
         <img src={after} alt={afterLabel} draggable={false} className="absolute inset-0 size-full object-contain"
           style={{ clipPath: `inset(0 0 0 ${position}%)` }} />
         <div aria-hidden className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white/90 shadow-[0_0_0_1px_rgba(0,0,0,0.25)]" style={{ left: `${position}%` }}>

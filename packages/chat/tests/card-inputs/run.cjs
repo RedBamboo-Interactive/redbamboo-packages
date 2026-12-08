@@ -9,7 +9,7 @@ const { chromium } = require(require.resolve("playwright", { paths: [path.resolv
 // by buttons, keys and drag, dates, the calendar's grid, keyboard and months, and picking from charts. Every choice
 // is saved like any card state and restored on reload; cozy and narrow layouts hold; streaming never breaks.
 
-const svg = (hue, word) => `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240"><rect width="400" height="240" fill="hsl(${hue} 55% 45%)"/><text x="200" y="130" font-size="40" text-anchor="middle" fill="white">${word}</text></svg>`
+const svg = (hue, word) => `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="hsl(${hue} 55% 45%)"/><text x="150" y="160" font-size="40" text-anchor="middle" fill="white">${word}</text></svg>`
 
 async function main() {
   const packageRoot = path.resolve(__dirname, "../..")
@@ -64,6 +64,8 @@ async function main() {
     const after = Number((await clipOf(page)).match(/([\d.]+)%/)[1])
     assert.ok(Math.abs(after - 20) <= 2, `clip after click ${after}`)
     assert.deepEqual(await page.locator('[data-slot="leaf-card-compare"] img').evaluateAll(e => e.map(i => i.alt)), ["Draft", "Final"])
+    const hug = await page.locator('[data-slot="leaf-card-compare"]').evaluate(f => [f.getBoundingClientRect().width, f.querySelector("img").getBoundingClientRect().width, f.querySelector("img").getBoundingClientRect().height])
+    assert.ok(Math.abs(hug[0] - hug[1]) <= 1 && hug[2] > 100, `the frame hugs the image: ${hug}`)
 
     step("ranking: arrow buttons move a row and the new order is saved")
     const order = () => page.locator('[data-slot="leaf-card-rank"] li span.flex-1').allInnerTexts()
@@ -131,6 +133,7 @@ async function main() {
     step("picking a column saves its label, dims the rest and shows it in the pick row")
     const cols = page.locator('[data-slot="leaf-card-chart-slot"][data-kind="column"]')
     const q3 = cols.locator('[data-slot="leaf-card-column"]').nth(2)
+    await q3.scrollIntoViewIfNeeded()
     const q3box = await q3.boundingBox()
     await page.mouse.click(q3box.x + q3box.width / 2, q3box.y + q3box.height / 2)
     await savedWith(page, "$q", "Q3")
