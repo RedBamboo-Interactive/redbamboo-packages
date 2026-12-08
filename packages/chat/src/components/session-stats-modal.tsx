@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import type { AccessLevel, MessageBlock, SessionStats, PromptCacheUsage, SessionConfigChange, SessionConfigOption, SessionInferenceSettingsClient, SessionInferenceOptions, SessionInferenceChange, ProviderUsageSnapshot, SessionInfoButtonProps, SessionNodeSettings, SessionNodeDestination, SessionNodeMoveReceipt, SessionNodeSettingsClient, SessionInfoNode } from "../types"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import type { AccessLevel, MessageBlock, SessionStats, PromptCacheUsage, SessionConfigChange, SessionConfigOption, SessionInferenceSettingsClient, SessionInferenceOptions, SessionInferenceChange, ProviderUsageSnapshot, SessionInfoButtonProps, SessionInfoTab, SessionNodeSettings, SessionNodeDestination, SessionNodeMoveReceipt, SessionNodeSettingsClient, SessionInfoNode } from "../types"
 import {
   Button,
   Dialog,
@@ -676,8 +676,6 @@ const PERMISSION_ICONS: Record<AccessLevel, string> = {
   full: "ph-bold ph-shield-warning",
 }
 
-type InfoTab = "overview" | "skills" | "memory" | "workspace" | "settings" | "usage"
-
 /** The status dot on the hero's avatar: the host's status word, drawn from design-system tones. */
 function statusDotClass(status?: string): string {
   switch (status?.toLowerCase()) {
@@ -698,14 +696,14 @@ export function SessionStatsModal({
   open, onOpenChange, stats, messages, agent, modelOptions, effortOptions, qualityTierOptions, providerOptions,
   providerUsage, providerUsageLoading, onConfigChange, onAccessLevelChange, onAccessCapRaise, inferenceSettingsClient, nodeSettingsClient, subscribeInferenceSettings, fullAccessEnabled, fullAccessSettingsHref,
   children, behaviourSummary, subtitle, skills, node, workspace, memory, instructions, workingOn, nodeExtra, workspaceExtra, primaryLink,
-  historyPartial, titleLeading, group, usageCost, overviewUsageCost,
+  initialTab = "overview", historyPartial, titleLeading, group, usageCost, overviewUsageCost,
 }: Props) {
   const s = stats ?? {} as SessionStats
   const maxContext = getMaxContext(s)
   const pct = getContextPercent(s)
   const userMessages = messages.filter(m => m.role === "user").length
   const [updating, setUpdating] = useState(false)
-  const [tab, setTab] = useState<InfoTab>("overview")
+  const [tab, setTab] = useState(initialTab)
   const popupRef = useRef<HTMLDivElement>(null)
   const providerValue = s.providerEntity ?? s.provider
   const providerOption = findOption(providerOptions, providerValue)
@@ -723,8 +721,7 @@ export function SessionStatsModal({
   const openedMemory = useMemo(() => open && memory ? deriveOpenedMemory(messages, memory.root) : EMPTY, [open, memory, messages])
   const toolCalls = useMemo(() => open ? countToolCalls(messages) : 0, [open, messages])
 
-  // Each time the modal opens it starts on Overview.
-  useEffect(() => { if (open) setTab("overview") }, [open])
+  useLayoutEffect(() => { if (open) setTab(initialTab) }, [open, initialTab])
 
   const accessChoices = accessLevelChoices({ supported: s.supportedAccessLevels, max: s.maxAccessLevel, fullAccessEnabled })
   const accessLevel = isAccessLevel(s.accessLevel) ? s.accessLevel : null
@@ -757,7 +754,7 @@ export function SessionStatsModal({
   const capabilityCount = (skills?.items.length ?? 0) + attachedCount
   const showInstructions = !memory && !!instructions
   const showWorkspace = !!(node || workspace || nodeExtra || workspaceExtra)
-  const tabs: { value: InfoTab; label: string; icon: string; count?: number }[] = [
+  const tabs: { value: SessionInfoTab; label: string; icon: string; count?: number }[] = [
     { value: "overview", label: "Overview", icon: "ph-bold ph-sparkle" },
     ...(skills ? [{ value: "skills" as const, label: "Capabilities", icon: "ph-bold ph-puzzle-piece", count: capabilityCount }] : []),
     ...(memory ? [{ value: "memory" as const, label: "Memory", icon: "ph-bold ph-brain" }] : []),
@@ -962,7 +959,7 @@ export function SessionStatsModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Opening lands focus on the dialog itself: Overview is selected but no tab shows a focus ring
+      {/* Opening lands focus on the dialog itself so the selected tab does not show a focus ring
           (Alt+I is a keyboard open, so focusing the first tab would always draw one). Tab moves in as usual. */}
       <DialogContent ref={popupRef} initialFocus={popupRef} tabIndex={-1}
         className="gap-0 p-0" style={{ maxWidth: "min(760px, calc(100% - 2rem))" }}>
@@ -1032,7 +1029,7 @@ export function SessionStatsModal({
           </div>
         </div>
 
-        <Tabs value={activeTab} onValueChange={value => setTab(String(value) as InfoTab)} className="min-h-0 flex-1 gap-0">
+        <Tabs value={activeTab} onValueChange={value => setTab(String(value) as SessionInfoTab)} className="min-h-0 flex-1 gap-0">
           <div className="px-5">
             <TabsList variant="settings" aria-label="Session info">
               {tabs.map(t => (

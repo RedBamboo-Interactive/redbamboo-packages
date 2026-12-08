@@ -732,6 +732,8 @@ export interface SessionNodeSettingsClient {
   receipt: (sessionId: string, operationId: string) => Promise<SessionNodeMoveReceipt>
 }
 
+export type SessionInfoTab = "overview" | "skills" | "memory" | "workspace" | "settings" | "usage"
+
 export interface SessionInfoButtonProps {
   stats: SessionStats | null
   messages: MessageBlock[]
@@ -771,6 +773,8 @@ export interface SessionInfoButtonProps {
   fullAccessSettingsHref?: string
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /** Tab selected on open. Defaults to Overview if omitted or unavailable. */
+  initialTab?: SessionInfoTab
   /** Settings tab, below the session choices: the host's discussion toggles. */
   children?: React.ReactNode
   /** States shown in the Overview card that opens the Behaviour settings. */
