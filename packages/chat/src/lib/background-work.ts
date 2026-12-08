@@ -107,6 +107,9 @@ export function backgroundPart(source: {
   toolInput?: string | null
   toolResult?: string | null
   payloadRef?: MessagePart["payloadRef"] | null
+  toolInputRef?: MessagePart["toolInputRef"] | null
+  toolResultRef?: MessagePart["toolResultRef"] | null
+  toolActivity?: MessagePart["toolActivity"] | null
   phase?: MessagePart["phase"] | null
   messageId?: string | null
   toolUseId?: string | null
@@ -120,6 +123,9 @@ export function backgroundPart(source: {
     ...(source.toolName ? { toolName: source.toolName } : {}),
     ...(source.toolInput ? { toolInput: source.toolInput } : {}),
     ...(source.payloadRef ? { payloadRef: source.payloadRef } : {}),
+    ...(source.toolInputRef ? { toolInputRef: source.toolInputRef } : {}),
+    ...(source.toolResultRef ? { toolResultRef: source.toolResultRef } : {}),
+    ...(source.toolActivity ? { toolActivity: source.toolActivity } : {}),
     ...(source.phase ? { phase: source.phase } : {}),
     ...(source.messageId ? { messageId: source.messageId } : {}),
     ...(toolUseId ? { toolUseId } : {}),

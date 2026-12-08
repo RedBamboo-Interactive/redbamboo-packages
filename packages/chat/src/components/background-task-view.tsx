@@ -2,8 +2,10 @@ import { createContext, useContext, useEffect, useState } from "react"
 import { Button } from "@redbamboo/ui"
 import type { BackgroundTaskInfo, BackgroundTaskState, MessagePart, TurnOrigin } from "../types"
 import { PART_COLOR, getPartColor, isBackgroundRunning } from "../lib/part-colors"
-import { getEffectiveToolName } from "../lib/tool-semantics"
-import { taskKindWord } from "../lib/background-work"
+import { getPartToolName } from "../lib/tool-semantics"
+import { findPairedResult, taskKindWord } from "../lib/background-work"
+import { standaloneToolResults } from "../lib/part-navigation"
+import { toolActivityDescription } from "../lib/frieze-presentation"
 
 /**
  * Panel-wide background work state shared with every message row without
@@ -186,7 +188,8 @@ export function childLabel(part: MessagePart): string {
   switch (part.type) {
     case "thinking": return "Thinking"
     case "text": return "Commentary"
-    case "tool_use": return getEffectiveToolName(part.toolName, part.toolInput) || "Tool"
+    case "tool_use": return getPartToolName(part) || "Tool"
+    case "tool_result": return getPartToolName(part) || "Result"
     default: return part.type
   }
 }
@@ -197,25 +200,34 @@ export function ChildFrieze({ parts, selected, onSelect }: {
   selected?: MessagePart
   onSelect: (part: MessagePart) => void
 }) {
-  const squares = parts.filter(part => part.type !== "tool_result")
+  const standalone = standaloneToolResults(parts)
+  const squares = parts.filter(part => part.type !== "tool_result" || standalone.has(part))
+  const hasTypedResult = parts.some(part => part.type === "tool_result" && part.toolActivity)
   if (squares.length === 0) return null
   return (
     <div className="mb-3">
       <div className="text-[10px] uppercase text-text-muted mb-1.5 font-semibold">Activity</div>
       <div role="group" aria-label="Background activity" className="flex flex-wrap items-center gap-[3px] py-1 px-0.5">
-        {squares.map((part, index) => (
-          <button
-            key={part.toolUseId ?? `${part.type}:${index}`}
-            type="button"
-            onClick={() => onSelect(part)}
-            className={`w-2.5 h-2.5 rounded-[2px] transition-colors duration-100 hover:brightness-125 hover:scale-[1.5] cursor-pointer${isBackgroundRunning(part) ? " square-jiggle" : ""}${part === selected ? " ring-1 ring-contrast" : ""}`}
-            style={{ backgroundColor: getPartColor(part) }}
-            title={childLabel(part)}
-            aria-label={childLabel(part)}
-            data-tool-use-id={part.toolUseId}
-            data-task-status={part.task?.status}
-          />
-        ))}
+        {squares.map((part, index) => {
+          const result = part.type === "tool_use" && hasTypedResult ? findPairedResult(parts, part) : undefined
+          const failed = part.toolActivity?.outcome === "failed" || result?.toolActivity?.outcome === "failed"
+          const label = childLabel(part)
+          const description = toolActivityDescription(part, result)
+          return (
+            <button
+              key={part.toolUseId ?? `${part.type}:${index}`}
+              type="button"
+              onClick={() => onSelect(part)}
+              className={`w-2.5 h-2.5 rounded-[2px] transition-colors duration-100 hover:brightness-125 hover:scale-[1.5] cursor-pointer${isBackgroundRunning(part) ? " square-jiggle" : ""}${part === selected ? " ring-1 ring-contrast" : ""}`}
+              style={{ backgroundColor: failed ? PART_COLOR.error : getPartColor(part) }}
+              title={description ? `${label} · ${description}` : label}
+              aria-label={label}
+              aria-description={description || undefined}
+              data-tool-use-id={part.toolUseId}
+              data-task-status={part.task?.status}
+            />
+          )
+        })}
       </div>
     </div>
   )

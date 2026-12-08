@@ -102,6 +102,9 @@ export interface MessagePart {
   mediaType?: string
   base64?: string
   payloadRef?: TranscriptPayloadRef
+  toolInputRef?: ToolFieldRef
+  toolResultRef?: ToolFieldRef
+  toolActivity?: ToolActivity
   /** Codex distinguishes transient working commentary from the settled reply. */
   phase?: MessagePhase
 }
@@ -114,6 +117,23 @@ export interface TranscriptPayloadRef {
   encoding: string
   sha256: string
   available: boolean
+}
+
+/** A durable record field, resolved within the host's current transcript scope. */
+export interface ToolFieldRef {
+  recordId: number
+  field: "arguments" | "result"
+  length?: number
+  state: "available" | "expired" | "pending" | "unknown"
+}
+
+export interface ToolActivity {
+  category?: import("./lib/tool-semantics").ToolActivityCategory
+  effectiveName?: string
+  target?: { path: string; line?: number }
+  outcome?: "success" | "failed" | "unknown" | "pending"
+  jobId?: string
+  skillName?: string
 }
 
 export interface TranscriptPayloadRange {
@@ -135,6 +155,21 @@ export type TranscriptPayloadLoader = (
   range: TranscriptPayloadRange,
   signal: AbortSignal,
 ) => Promise<TranscriptPayloadChunk>
+
+export type ToolFieldLoader = (
+  ref: ToolFieldRef,
+  range: TranscriptPayloadRange,
+  signal: AbortSignal,
+) => Promise<TranscriptPayloadChunk>
+
+export interface ToolDetailProps {
+  /** Fetch only the requested byte range, with an exclusive end and an abort signal. */
+  loadToolField?: ToolFieldLoader
+  /** An authorized browser URL that serves the entire field as a streamed attachment. */
+  getToolFieldDownloadUrl?: (ref: ToolFieldRef) => string | undefined
+  /** Change this when the active discussion, session, or transcript epoch changes. */
+  toolDetailScopeKey?: string
+}
 
 export interface ImageAttachment {
   mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
@@ -252,6 +287,9 @@ export interface ChatEvent {
   toolInput?: string | null
   toolResult?: string | null
   payloadRef?: TranscriptPayloadRef | null
+  toolInputRef?: ToolFieldRef | null
+  toolResultRef?: ToolFieldRef | null
+  toolActivity?: ToolActivity | null
   messageId?: string | null
   /**
    * Server observation time for this stream event. Hosts that merge the model
@@ -981,7 +1019,7 @@ export interface ConversationRollback {
   request: (messageUid: string) => Promise<{ restoredText?: string | null }>
 }
 
-export interface ChatPanelProps {
+export interface ChatPanelProps extends ToolDetailProps {
   /** The active execution node, only while Compute reports it offline. */
   offlineSessionNode?: import("./hooks/use-offline-session-nodes").OfflineSessionNode | null
   // Uncontrolled mode: ChatPanel manages state via useChatStream

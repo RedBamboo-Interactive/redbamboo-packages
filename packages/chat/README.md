@@ -79,6 +79,32 @@ Omitted availability produces manual guidance. Omitted or unknown authentication
 actions produce no visible row. `projectProviderAuthenticationRecovery` exposes
 the same presentation as typed data.
 
+## On-demand tool activity
+
+`ChatPanel` and `PartModal` accept `loadToolField`, `getToolFieldDownloadUrl`,
+and `toolDetailScopeKey`. Set the scope key from the active discussion, session,
+and transcript epoch. Change it when any of those values changes.
+
+```tsx
+<ChatPanel
+  toolDetailScopeKey={JSON.stringify([discussionId, sessionId, epoch])}
+  loadToolField={(ref, range, signal) => fetchToolField(fieldUrl(ref), ref, range, signal)}
+  getToolFieldDownloadUrl={ref => fieldDownloadUrl(ref)}
+/>
+```
+
+Use the authorized field URL for the current view. `fetchToolField` requires a
+single matching HTTP 206 response of at most 32 KiB. The range's `end` is
+exclusive. The loader returns `{ bytes, start, end, total }`. The download URL
+serves the full field as a browser attachment.
+
+Use `toolInputRef` and `toolResultRef` for recorded arguments and results,
+respectively. Both carry `recordId`, `field`, `state`, and an optional byte
+`length`. `toolActivity` can carry an effective name, category, target path and
+line, outcome, job ID, and skill name. Keep the original tool name and call IDs.
+Preserve existing media `payloadRef` fields and AskUserQuestion control data,
+including the settled answer's inline result or legacy payload reference.
+
 ## Architecture
 
 ```

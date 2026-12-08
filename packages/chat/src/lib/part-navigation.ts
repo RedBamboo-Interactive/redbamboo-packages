@@ -1,4 +1,17 @@
 import type { MessagePart } from "../types"
+import { findPairedResult } from "./background-work.ts"
+
+/** Compact results with no invocation still have their own addressable fields. */
+export function standaloneToolResults(parts: readonly MessagePart[]): ReadonlySet<MessagePart> {
+  const results = new Set(parts.filter(part => part.type === "tool_result" && (part.toolInputRef || part.toolResultRef)))
+  for (const part of parts) {
+    if (!results.size) break
+    if (part.type !== "tool_use") continue
+    const result = findPairedResult(parts, part)
+    if (result) results.delete(result)
+  }
+  return results
+}
 
 /** One rendered run of activity squares, identified by its block id. */
 export interface SquareRow {
@@ -41,8 +54,9 @@ export function isVisibleErrorPart(part: MessagePart): boolean {
  * Parts that render as activity squares. Text, audio, images and visible errors
  * render inline; a tool_result is reached through its tool_use square rather than its own.
  */
-export function isInspectablePart(part: MessagePart): boolean {
-  return part.type !== "text" && part.type !== "audio" && part.type !== "image" && part.type !== "tool_result"
+export function isInspectablePart(part: MessagePart, showStandaloneResult = false): boolean {
+  return part.type !== "text" && part.type !== "audio" && part.type !== "image"
+    && (part.type !== "tool_result" || showStandaloneResult)
     && !isVisibleErrorPart(part)
 }
 
@@ -53,6 +67,7 @@ export function isInspectablePart(part: MessagePart): boolean {
 export function squareSequence(rows: readonly SquareRow[]): SquareRef[] {
   const sequence: SquareRef[] = []
   for (const row of rows) {
+    const standalone = standaloneToolResults(row.parts)
     const jobs = row.jobs ?? []
     const placed = new Set<string>()
     const twinsAfter = (index: number) => jobs.forEach((job, order) => {
@@ -61,7 +76,7 @@ export function squareSequence(rows: readonly SquareRow[]): SquareRef[] {
       sequence.push({ rowId: row.id, index: row.parts.length + order, jobId: job.id })
     })
     row.parts.forEach((part, index) => {
-      if (!isInspectablePart(part)) return
+      if (!isInspectablePart(part, standalone.has(part))) return
       sequence.push({ rowId: row.id, index })
       twinsAfter(index)
     })

@@ -88,6 +88,12 @@ export function ChatPanel(props: ChatPanelProps) {
     renderStatusLine, renderComposerInlineAction, renderComposerAttachments, renderAttachmentActions, renderMessageExtra, renderSideActions, getMessageActions,
     backgroundTasks, onStopBackgroundTask, hostActivity: hostWork, jobs, onStopJob,
   } = props
+  const toolDetails = {
+    loadToolField: props.loadToolField,
+    getToolFieldDownloadUrl: props.getToolFieldDownloadUrl,
+    toolDetailScopeKey: props.toolDetailScopeKey !== undefined || props.loadToolField || props.getToolFieldDownloadUrl
+      ? JSON.stringify([sessionId, props.toolDetailScopeKey]) : undefined,
+  }
   const runningBackgroundTasks = useMemo(() => filterRunningTasks(backgroundTasks), [backgroundTasks])
 
   const prepareMessage = useCallback((message: OutgoingMessageDraft): OutgoingMessageDraft => (
@@ -821,6 +827,7 @@ export function ChatPanel(props: ChatPanelProps) {
         </ActivityNoteProvider>
       </ActivityShapesProvider>
       <PartModal part={detachedPart} open={!!detachedPart} onClose={() => setDetachedTaskId(null)}
+        {...toolDetails}
         resolveFileLink={resolveFileLink} resolveImageSrc={resolveImageSrc} resolveEventLink={resolveEventLink} resolveAgentNote={resolveAgentNote} renderEventDetails={renderEventDetails}
         resolveAgentInfo={props.resolveAgentInfo}
         loadTranscriptPayload={loadTranscriptPayload} getTranscriptPayloadDownloadUrl={getTranscriptPayloadDownloadUrl} />
@@ -1032,6 +1039,7 @@ export function ChatPanel(props: ChatPanelProps) {
                 return (
                   <ChatMessage
                     key={visual.key}
+                    {...toolDetails}
                     block={block}
                     // Only the canonical replacement for an outgoing bridge has
                     // already animated. Historical user rows should enter beside

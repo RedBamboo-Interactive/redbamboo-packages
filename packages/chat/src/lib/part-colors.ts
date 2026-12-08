@@ -1,6 +1,6 @@
 import type { MessageBlock, MessagePart } from "../types"
 import { isEventBlock, isEventPart } from "./event-parts.ts"
-import { getToolActivityCategory } from "./tool-semantics.ts"
+import { getPartToolCategory } from "./tool-semantics.ts"
 
 export const PART_COLOR = {
   thinking: "var(--color-domain-imagination, #7C4DFF)",
@@ -41,6 +41,7 @@ export function getPartColor(part: MessagePart): string {
   if (part.type === "thinking") return PART_COLOR.thinking
   if (part.type === "question_activity") return PART_COLOR.readOnly
   if (part.type === "error") return PART_COLOR.error
+  if (part.toolActivity?.outcome === "failed") return PART_COLOR.error
   if (part.type === "tool_result") return PART_COLOR.result
   if (isEventPart(part)) {
     const meta = getEventMeta(part)
@@ -49,7 +50,7 @@ export function getPartColor(part: MessagePart): string {
     return meta.color ?? PART_COLOR.event
   }
   if (part.type === "tool_use" && part.toolName) {
-    const category = getToolActivityCategory(part.toolName, part.toolInput)
+    const category = getPartToolCategory(part)
     if (category === "agent") return PART_COLOR.delegation
     if (category === "read-only") return PART_COLOR.readOnly
     if (category === "mutating") return PART_COLOR.mutating
@@ -74,7 +75,7 @@ export function getSpinnerColor(messages: MessageBlock[]): string {
       if (part.parentToolUseId) continue
       if (part.type === "thinking") return PART_COLOR.thinking
       if (part.type === "tool_use" && part.toolName) {
-        const category = getToolActivityCategory(part.toolName, part.toolInput)
+        const category = getPartToolCategory(part)
         if (category === "agent") return PART_COLOR.delegation
         if (category === "read-only") return PART_COLOR.readOnly
         if (category === "mutating") return PART_COLOR.mutating

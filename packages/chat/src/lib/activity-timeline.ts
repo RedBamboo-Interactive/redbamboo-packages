@@ -128,7 +128,7 @@ export function projectActivityTimeline(
       // Sources follow what is drawn; an origin's own block stays a source.
       sources = [...activityOriginSources, ...visible.kept.flatMap(index => activityPartSources[index] === undefined ? [] : [activityPartSources[index]])]
         .sort((a, b) => a - b)
-      if (!parts.some(part => part.type !== "tool_result") && !origins.length) {
+      if (!parts.some(part => part.type !== "tool_result" || part.toolInputRef || part.toolResultRef) && !origins.length) {
         resetActivity()
         return
       }

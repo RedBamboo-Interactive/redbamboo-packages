@@ -5,7 +5,16 @@ import { PART_COLOR } from "./part-colors.ts"
 const QUIET_MARKER = "color-mix(in srgb, var(--color-text-disabled) 70%, transparent)"
 
 export function isErrorResult(result: MessagePart | undefined): boolean {
-  return result?.type === "tool_result" && !!result.content?.toLowerCase().startsWith("error")
+  if (result?.type !== "tool_result") return false
+  if (result.toolActivity?.outcome === "failed") return true
+  return result.toolActivity?.outcome !== "success" && !!result.content?.toLowerCase().startsWith("error")
+}
+
+export function toolActivityDescription(part: MessagePart, result?: MessagePart): string {
+  const outcome = result?.toolActivity?.outcome ?? part.toolActivity?.outcome
+  const status = outcome === "failed" || part.toolActivity?.outcome === "failed" ? "Failed"
+    : outcome === "success" ? "Succeeded" : outcome === "pending" ? "Pending" : undefined
+  return [part.toolActivity?.target?.path ?? result?.toolActivity?.target?.path, status].filter(Boolean).join(" · ")
 }
 
 export function friezeMarkerColor(
@@ -33,7 +42,7 @@ export function friezeMarkerPaint(
 }
 
 export function friezeMarkerFailed(part: MessagePart, result: MessagePart | undefined, color: string, deliveryFailed?: boolean): boolean {
-  return !!deliveryFailed || part.type === "error" || part.task?.status === "failed"
+  return !!deliveryFailed || part.type === "error" || part.task?.status === "failed" || part.toolActivity?.outcome === "failed"
     || (part.toolName === "event:agent-note-sent" && color === PART_COLOR.error) || isErrorResult(result)
 }
 

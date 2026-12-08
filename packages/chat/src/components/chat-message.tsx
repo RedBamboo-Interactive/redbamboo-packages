@@ -22,7 +22,7 @@ import {
   useUiEnvironment,
   type ContextMenuEntry,
 } from "@redbamboo/ui"
-import type { FriezeDensity, MessageBlock, MessagePart, ImageAttachment, PendingQuestion, PermissionApproval, PermissionDecisionPayload, QuestionAnswerPayload, QuestionOutcome, TranscriptPayloadLoader, TranscriptPayloadRef, AgentDisplayInfo, ResolveAgentInfo } from "../types"
+import type { FriezeDensity, MessageBlock, MessagePart, ImageAttachment, PendingQuestion, PermissionApproval, PermissionDecisionPayload, QuestionAnswerPayload, QuestionOutcome, TranscriptPayloadLoader, TranscriptPayloadRef, AgentDisplayInfo, ResolveAgentInfo, ToolDetailProps } from "../types"
 import { ImageThumbnail, StreamingText, MarkdownRenderer } from "./streaming-text"
 import { HostBlockScope } from "./host-blocks"
 import { stableMessageKey } from "../lib/host-blocks"
@@ -32,9 +32,10 @@ import { stripHiddenMessageEnvelopes } from "../lib/message-content"
 import { ToolInputView } from "./tool-input-view"
 import { ToolOutputView } from "./tool-output"
 import { LazyToolOutput } from "./lazy-tool-output"
+import { ToolFieldDetails, type ToolFieldSection } from "./tool-field-details"
 import { agentNoteTime, parseEventPart, EventView, type ParsedEvent, type RenderEventDetails, type ResolveAgentNote } from "./event-view"
 import { isEventBlock, isEventPart, usesSquareEventMarker } from "../lib/event-parts"
-import { getEffectiveToolName, getToolActivityCategory } from "../lib/tool-semantics"
+import { getPartToolName, getPartToolCategory } from "../lib/tool-semantics"
 import { PART_COLOR, getPartColor, getSpinnerColor, isBackgroundRunning } from "../lib/part-colors"
 import { findPairedResult, turnOriginOf } from "../lib/background-work"
 import { BackgroundTaskPanel, ChildFrieze, TurnOriginDot, TurnOriginMarker, childLabel, useBackgroundWork } from "./background-task-view"
@@ -52,7 +53,7 @@ import { AttachmentCard } from "./attachment-card"
 import { parseNovaEvent } from "../lib/nova-event"
 import { NovaEventSquare } from "./nova-event-square"
 import { getAgentJobHref } from "../lib/session-resource-links"
-import { isVisibleErrorPart, squarePosition, squareSequence, stepSquare, type SquareRef, type SquareRow } from "../lib/part-navigation"
+import { isVisibleErrorPart, squarePosition, squareSequence, standaloneToolResults, stepSquare, type SquareRef, type SquareRow } from "../lib/part-navigation"
 import { ActivityRowsContext } from "./activity-rows-context"
 import { rehypeOrderedListMarkers } from "../lib/ordered-list-markers"
 import { messageActionEntries, messageMarkdown, partActionEntries } from "../lib/chat-actions"
@@ -60,7 +61,7 @@ import { REWIND_ICON, REWIND_LABEL } from "../lib/conversation-rollback"
 import { jobLaunchIndex, type ChatJob } from "../lib/chat-jobs"
 import { JobTwin, jobTwinColor, useChatJobsStore, useLiveJob } from "./job-twin"
 import { FriezeDisclosure } from "./frieze-disclosure"
-import { friezeMarkerFailed, friezeMarkerPaint, isErrorResult } from "../lib/frieze-presentation"
+import { friezeMarkerFailed, friezeMarkerPaint, isErrorResult, toolActivityDescription } from "../lib/frieze-presentation"
 import { JobSummaryBody, jobSummaryContentProps } from "./job-summary"
 
 interface TaskNotification {
@@ -122,7 +123,7 @@ export function extractPlanFileContent(messages: MessageBlock[]): string | null 
   return planContent
 }
 
-interface ChatMessageProps {
+interface ChatMessageProps extends ToolDetailProps {
   block: MessageBlock
   animateEntrance?: boolean
   isStreaming?: boolean
@@ -232,6 +233,7 @@ export const ChatMessage = memo(function ChatMessage({
   loadTranscriptPayload,
   getTranscriptPayloadMediaUrl,
   getTranscriptPayloadDownloadUrl,
+  loadToolField, getToolFieldDownloadUrl, toolDetailScopeKey,
   assistantAvatar,
   senderName,
   senderAvatarUrl,
@@ -570,7 +572,8 @@ export const ChatMessage = memo(function ChatMessage({
             <div key={i} className="msg-enter-ai">
               <PartFrieze blockId={block.id} parts={group.parts} allParts={block.parts} turnOrigins={turnOrigins} isLive={group.isLive} awaitingApproval={approvals}
                 density={friezeDensity} eventOnly={friezeDensity === "minimal" && isEventBlock(block)}
-                {...(twins ? { rowJobs: twins, drawsJobs: i === lastFrieze, onStopJob } : {})} resolveFileLink={resolveFileLink} resolveImageSrc={resolveImageSrc} resolveEventLink={resolveEventLink} resolveAgentNote={resolveAgentNote} renderEventDetails={renderEventDetails} resolveEventQueueStatus={resolveEventQueueStatus} resolveAgentInfo={resolveAgentInfo} loadTranscriptPayload={loadTranscriptPayload} getTranscriptPayloadDownloadUrl={getTranscriptPayloadDownloadUrl} />
+                {...(twins ? { rowJobs: twins, drawsJobs: i === lastFrieze, onStopJob } : {})} resolveFileLink={resolveFileLink} resolveImageSrc={resolveImageSrc} resolveEventLink={resolveEventLink} resolveAgentNote={resolveAgentNote} renderEventDetails={renderEventDetails} resolveEventQueueStatus={resolveEventQueueStatus} resolveAgentInfo={resolveAgentInfo} loadTranscriptPayload={loadTranscriptPayload} getTranscriptPayloadDownloadUrl={getTranscriptPayloadDownloadUrl}
+                loadToolField={loadToolField} getToolFieldDownloadUrl={getToolFieldDownloadUrl} toolDetailScopeKey={toolDetailScopeKey} />
               {friezeApprovals(group.parts).map(approvalCard)}
             </div>
           )
@@ -669,8 +672,8 @@ function partLabel(part: MessagePart): string {
     case "question_activity": return "Answered question"
     case "tool_use": return part.toolName === CONTEXT_COMPACTION_TOOL_NAME
       ? "Context compaction"
-      : part.toolName?.startsWith("event:") ? parseEventPart(part)?.label ?? part.toolName.slice(6) : getEffectiveToolName(part.toolName, part.toolInput) || "Tool"
-    case "tool_result": return "Result"
+      : part.toolName?.startsWith("event:") ? parseEventPart(part)?.label ?? part.toolName.slice(6) : getPartToolName(part) || "Tool"
+    case "tool_result": return (part.toolInputRef || part.toolResultRef ? getPartToolName(part) : undefined) || "Result"
     case "error": return "Error"
     default: return part.type
   }
@@ -679,7 +682,7 @@ function partLabel(part: MessagePart): string {
 
 type FriezeSelection = { part?: MessagePart; result?: MessagePart; rowId: string; index: number; jobId?: string }
 
-function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "detailed", eventOnly = false, awaitingApproval, rowJobs, drawsJobs = false, onStopJob, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl }: {
+function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "detailed", eventOnly = false, awaitingApproval, rowJobs, drawsJobs = false, onStopJob, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl, ...toolDetails }: ToolDetailProps & {
   blockId: string
   parts: MessagePart[]
   allParts: MessagePart[]
@@ -712,9 +715,9 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
   const [selected, setSelected] = useState<FriezeSelection | null>(null)
   const retainedSelection = useRef<typeof selected>(null)
   if (selected) retainedSelection.current = selected
-  const modalSelection = selected ?? retainedSelection.current
+  const savedSelection = selected ?? retainedSelection.current
   // A twin's job is read live, wherever its row is, so its summary follows it.
-  const selectedJob = useLiveJob(modalSelection?.jobId, rowJobs)
+  const selectedJob = useLiveJob(savedSelection?.jobId, rowJobs)
   const jobsStore = useChatJobsStore()
   const stopJob = jobsStore ? jobsStore.stop : onStopJob
   // A job that leaves (setting off, a clear) closes its summary rather than reopening it on return.
@@ -741,10 +744,33 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
   const rowParts = (rowId: string): readonly MessagePart[] =>
     rowId === blockId ? allParts : squareRows().find(row => row.id === rowId)?.parts ?? []
 
-  // An opened thinking detail must follow immutable live item updates.
-  const currentThinking = modalSelection?.part?.type === "thinking" ? rowParts(modalSelection.rowId)[modalSelection.index] : undefined
-  const selectedPart = currentThinking?.type === "thinking" && currentThinking.messageId === modalSelection?.part?.messageId
-    ? currentThinking : modalSelection?.part
+  // Follow new durable references on the same square, including settlement
+  // of a pending preview. Legacy tools keep their existing click snapshot.
+  let modalSelection = savedSelection
+  const savedPart = savedSelection?.part
+  const isCompact = (part: MessagePart | undefined) => !!(part?.toolInputRef || part?.toolResultRef || part?.toolActivity)
+  let detailGone = false
+  if (savedSelection && savedPart) {
+    const row = rowParts(savedSelection.rowId)
+    const toolId = savedPart.toolUseId
+    const recordId = savedPart.toolInputRef?.recordId ?? savedPart.toolResultRef?.recordId
+    const atIndex = row[savedSelection.index]
+    const matches = (candidate: MessagePart | undefined) => candidate?.type === savedPart.type &&
+      (toolId ? candidate.toolUseId === toolId
+        : recordId !== undefined && (candidate.toolInputRef?.recordId ?? candidate.toolResultRef?.recordId) === recordId)
+    const current = (!toolId && recordId === undefined) || matches(atIndex) ? atIndex : row.find(matches)
+    if (current?.type === "thinking" && savedPart.type === "thinking" && current.messageId === savedPart.messageId) {
+      modalSelection = { ...savedSelection, part: current }
+    } else if (current && (toolId || recordId !== undefined || current === savedPart) && (current.type === "tool_use" || current.type === "tool_result")) {
+      const result = current.type === "tool_use" ? findPairedResult(row, current) : undefined
+      if (isCompact(savedPart) || isCompact(savedSelection.result) || isCompact(current) || isCompact(result)) {
+        modalSelection = { ...savedSelection, part: current, result, index: row.indexOf(current) }
+      }
+    } else {
+      detailGone = isCompact(savedPart) || isCompact(savedSelection.result)
+    }
+  }
+  useEffect(() => { if (detailGone) setSelected(null) }, [detailGone])
 
   const select = ({ rowId, index, jobId }: SquareRef) => {
     if (jobId !== undefined) { setSelected({ rowId, index, jobId }); return }
@@ -793,7 +819,8 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
 
   // Origins interleave by canonical position: each is drawn before the first
   // square at or after it, and any left over trail the row.
-  const squares = parts.filter(p => p.type !== "tool_result")
+  const standalone = standaloneToolResults(allParts)
+  const squares = parts.filter(p => p.type !== "tool_result" || standalone.has(p))
   const positions = squares.map(part => allParts.indexOf(part))
   const quiet = density === "quiet"
   const minimal = density === "minimal"
@@ -801,20 +828,23 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
   const twinOf = (job: ChatJob) => collapsed && job.state !== "needs-you" ? null
     : <JobTwin key={`job:${job.id}`} job={job} quiet={quiet} onOpen={() => openJob(job)} />
   const trailingJobs = drawsJobs ? rowJobs?.filter(job => (launchAt.get(job.id) ?? -1) === -1) ?? [] : []
+  const hasTypedResult = allParts.some(part => part.type === "tool_result" && part.toolActivity)
   const markers = squares.map(part => {
     // Persisted history omits transient partial flags. An unresolved
     // compaction in an active turn still animates after reconnect.
     const compaction = part.type === "tool_use" && part.toolName === CONTEXT_COMPACTION_TOOL_NAME
-    const result = part.type === "tool_use" && (compaction || density !== "detailed")
+    const result = part.type === "tool_use" && (compaction || density !== "detailed" || hasTypedResult)
       ? findPairedResult(allParts, part) : undefined
     const turnActive = !!isLive && (!!part.isPartial || (compaction && !result))
     const backgroundActive = isBackgroundRunning(part)
     const queueStatus = resolveEventQueueStatus?.(part)
     const approvalId = part.type === "tool_use" ? part.toolUseId ?? part.messageId : undefined
     const waitingApproval = !!approvalId && awaitingApproval?.get(approvalId)?.outcome === null
-    const color = queueStatus?.failed ? "var(--color-red-400)" : getPartColor(part)
+    const typedFailure = part.toolActivity?.outcome === "failed" || result?.toolActivity?.outcome === "failed"
+    const color = queueStatus?.failed ? "var(--color-red-400)" : typedFailure ? PART_COLOR.error : getPartColor(part)
     const failed = density !== "detailed" && friezeMarkerFailed(part, result, color, queueStatus?.failed)
-    return { part, turnActive, backgroundActive, queueStatus, waitingApproval, color, failed }
+    const description = toolActivityDescription(part, result)
+    return { part, turnActive, backgroundActive, queueStatus, waitingApproval, color, failed, description }
   })
   const visibleJobs = minimal
     ? [...(rowJobs ?? []).filter(job => positions.includes(launchAt.get(job.id) ?? -1)), ...trailingJobs] : []
@@ -840,11 +870,12 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
     const index = Number(square.getAttribute("data-part-index"))
     const part = allParts[index]
     if (!part) return null
-    const file = resolveFileLink ? extractToolFile(part) : null
+    const result = part.type === "tool_use" ? findPairedResult(allParts, part) : undefined
+    const file = resolveFileLink ? extractToolFile(part) ?? result?.toolActivity?.target : null
     return partActionEntries({
       openDetails: () => { setMinHeight(0); select({ rowId: blockId, index }) },
       openFile: file ? resolveFileLink?.(file.path, { line: file.line }) : undefined,
-      jobHref: part.type === "tool_use" ? getAgentJobHref(part.toolName, part.toolInput) : undefined,
+      jobHref: part.type === "tool_use" ? getAgentJobHref(part.toolName, part.toolInput, part.toolActivity?.jobId ?? result?.toolActivity?.jobId) : undefined,
     })
   })
 
@@ -859,7 +890,7 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
                 expanded={expanded} onToggle={() => setExpanded(value => !value)} />
             </div>
           )}
-          {markers.flatMap(({ part, turnActive, backgroundActive, queueStatus, waitingApproval, color, failed }, i) => {
+          {markers.flatMap(({ part, turnActive, backgroundActive, queueStatus, waitingApproval, color, failed, description }, i) => {
             const origins = originsBefore(i).map(entry => <TurnOriginDot key={`origin:${entry.turnKey}`} origin={entry.origin} />)
             const jobs = (rowJobs ?? []).filter(job => launchAt.get(job.id) === positions[i]).map(twinOf)
             const providerSwitch = part.type === "provider_switch"
@@ -881,8 +912,9 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
                 onClick={() => handleClick(part)}
                 className={`activity-marker w-2.5 h-2.5 ${event && (!squareEvent || queueStatus?.pending) ? "rounded-full" : "rounded-[2px]"} cursor-pointer${inFlight ? " square-jiggle" : " square-spawn"}${paint.highlight ? " quiet-frieze-marker" : ""}`}
                 style={{ ...paint.highlight, ...(quiet ? { width: 8, height: 8 } : {}) }}
-                title={note ? undefined : part.task ? `${label}: ${part.task.status}` : label}
+                title={note ? undefined : part.task ? `${label}: ${part.task.status}` : description ? `${label} · ${description}` : label}
                 aria-label={queueStatus ? `${label}: ${queueStatus.label}` : part.task ? `${label}: ${part.task.status}` : label}
+                aria-description={description || undefined}
                 data-input-message-uid={event ? part.messageUid : undefined}
                 data-slot={answeredQuestion ? "answered-question-marker" : providerSwitch ? "provider-switch-marker" : note ? "agent-note-marker" : undefined}
                 data-direction={note ? (squareEvent ? "sent" : "received") : undefined}
@@ -929,16 +961,17 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
         </div>
       )}
 
-      <PartModal part={modalSelection?.jobId ? undefined : selectedPart} pairedResult={modalSelection?.jobId ? undefined : modalSelection?.result}
+      <PartModal part={modalSelection?.jobId ? undefined : modalSelection?.part} pairedResult={modalSelection?.jobId ? undefined : modalSelection?.result}
+        {...toolDetails}
         job={modalSelection?.jobId ? selectedJob : undefined} onStopJob={stopJob}
-        open={!!selected && !jobGone} onClose={() => setSelected(null)} navigation={navigation} minHeight={minHeight} resolveFileLink={resolveFileLink} resolveImageSrc={resolveImageSrc} resolveEventLink={resolveEventLink} resolveAgentNote={resolveAgentNote} renderEventDetails={renderEventDetails} resolveEventQueueStatus={resolveEventQueueStatus} resolveAgentInfo={resolveAgentInfo} loadTranscriptPayload={loadTranscriptPayload} getTranscriptPayloadDownloadUrl={getTranscriptPayloadDownloadUrl} />
+        open={!!selected && !jobGone && !detailGone} onClose={() => setSelected(null)} navigation={navigation} minHeight={minHeight} resolveFileLink={resolveFileLink} resolveImageSrc={resolveImageSrc} resolveEventLink={resolveEventLink} resolveAgentNote={resolveAgentNote} renderEventDetails={renderEventDetails} resolveEventQueueStatus={resolveEventQueueStatus} resolveAgentInfo={resolveAgentInfo} loadTranscriptPayload={loadTranscriptPayload} getTranscriptPayloadDownloadUrl={getTranscriptPayloadDownloadUrl} />
     </>
   )
 }
 
 function toolCategory(part: MessagePart): string | null {
   if (part.type !== "tool_use" || !part.toolName) return null
-  return getToolActivityCategory(part.toolName, part.toolInput)
+  return getPartToolCategory(part)
 }
 
 // Grep/Glob `path` may be a directory — hosts are expected to handle both.
@@ -946,6 +979,7 @@ const fileTools = new Set(["read", "write", "edit", "multiedit", "notebookedit",
 
 /** File path (and line, when the tool input implies one) targeted by a file tool call. */
 function extractToolFile(part: MessagePart): { path: string; line?: number } | null {
+  if ((part.type === "tool_use" || part.type === "tool_result") && part.toolActivity?.target?.path) return part.toolActivity.target
   if (part.type !== "tool_use" || !part.toolName || !part.toolInput) return null
   if (!fileTools.has(part.toolName.toLowerCase())) return null
   try {
@@ -1003,7 +1037,7 @@ function isInMenu(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest("[role=\"menu\"]")
 }
 
-interface PartModalProps {
+export interface PartModalProps extends ToolDetailProps {
   part?: MessagePart
   /** A job's twin: the dialog shows the job's summary instead of a part. */
   job?: ChatJob
@@ -1036,6 +1070,16 @@ function childKey(part: MessagePart, siblings: readonly MessagePart[]): string {
  */
 export function PartModal(props: PartModalProps) {
   const { part, pairedResult, open, navigation } = props
+  const [scope, setScope] = useState(props.toolDetailScopeKey)
+  const [scopeChanged, setScopeChanged] = useState(false)
+  if (scope !== props.toolDetailScopeKey) {
+    setScope(props.toolDetailScopeKey)
+    setScopeChanged(open)
+  } else if (scopeChanged && !open) {
+    setScopeChanged(false)
+  }
+  useEffect(() => { if (scopeChanged && open) props.onClose() }, [scopeChanged, open, props.onClose])
+  const dialogOpen = open && !scopeChanged
   const [path, setPath] = useState<string[]>([])
   const rootKey = part ? part.toolUseId ?? part.messageId ?? null : null
   const [pathRoot, setPathRoot] = useState(rootKey)
@@ -1043,8 +1087,8 @@ export function PartModal(props: PartModalProps) {
     setPathRoot(rootKey)
     setPath([])
   }
-  useEffect(() => { if (!open) setPath([]) }, [open])
-  if (props.job) return <PartModalView {...props} />
+  useEffect(() => { if (!dialogOpen) setPath([]) }, [dialogOpen])
+  if (props.job) return <PartModalView {...props} open={dialogOpen} />
   if (!part) return null
 
   const chain: MessagePart[] = [part]
@@ -1062,7 +1106,9 @@ export function PartModal(props: PartModalProps) {
   let effectiveNavigation = navigation
   let effectiveResult = pairedResult
   if (parent) {
-    const siblings = (parent.children ?? []).filter(sibling => sibling.type !== "tool_result")
+    const children = parent.children ?? []
+    const standalone = standaloneToolResults(children)
+    const siblings = children.filter(sibling => sibling.type !== "tool_result" || standalone.has(sibling))
     const position = siblings.indexOf(current)
     effectiveResult = current.type === "tool_use" ? findPairedResult(parent.children ?? [], current) : undefined
     effectiveNavigation = siblings.length > 1 ? {
@@ -1097,7 +1143,7 @@ export function PartModal(props: PartModalProps) {
     </>
   ) : undefined
 
-  return <PartModalView {...props} part={current} pairedResult={effectiveResult}
+  return <PartModalView {...props} open={dialogOpen} part={current} pairedResult={effectiveResult}
     navigation={effectiveNavigation} breadcrumb={breadcrumb} background={background} />
 }
 
@@ -1105,7 +1151,7 @@ export function PartModal(props: PartModalProps) {
 const SQUARE_DIALOG_MAX_WIDTH = "min(42rem, calc(100vw - 2rem))"
 const EXCHANGE_DIALOG_MAX_HEIGHT = "min(70svh, 40rem)"
 
-function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navigation, minHeight, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl, breadcrumb, background }: PartModalProps & {
+function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navigation, minHeight, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl, loadToolField, getToolFieldDownloadUrl, breadcrumb, background }: PartModalProps & {
   breadcrumb?: React.ReactNode
   background?: React.ReactNode
 }) {
@@ -1138,13 +1184,47 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
   const event = parseEventPart(part)
   const category = toolCategory(part)
   const isToolUse = part.type === "tool_use"
-  const agentJobHref = isToolUse ? getAgentJobHref(part.toolName, part.toolInput) : undefined
+  const agentJobHref = isToolUse ? getAgentJobHref(part.toolName, part.toolInput, part.toolActivity?.jobId ?? pairedResult?.toolActivity?.jobId) : undefined
   const resultContent = pairedResult?.content || (isToolUse ? undefined : part.content)
   const resultPayloadRef = pairedResult?.payloadRef || (isToolUse ? undefined : part.payloadRef)
-  const isError = part.type === "error" || isErrorResult(pairedResult)
+  const typedFailure = part.toolActivity?.outcome === "failed" || pairedResult?.toolActivity?.outcome === "failed"
+  const isError = part.type === "error" || typedFailure || isErrorResult(pairedResult)
 
-  const toolFile = resolveFileLink ? extractToolFile(part) : null
+  const toolFile = part.toolActivity?.target ?? pairedResult?.toolActivity?.target ?? (resolveFileLink ? extractToolFile(part) : null)
   const openFile = toolFile ? resolveFileLink?.(toolFile.path, { line: toolFile.line }) : undefined
+  const resultRef = [pairedResult?.toolResultRef, part.toolResultRef].find(ref => ref?.field === "result")
+  const fields: ToolFieldSection[] = []
+  const addArguments = (ref: MessagePart["toolInputRef"], label: string) => {
+    if (!ref || ref.field !== "arguments") return
+    fields.push({
+      label, ref,
+      renderComplete: text => {
+        const file = toolFile ?? extractToolFile({ ...part, toolInput: text })
+        const open = file ? resolveFileLink?.(file.path, { line: file.line }) : undefined
+        return <ToolInputView toolName={part.toolName || "Unknown"} toolInput={text} boundedPreview
+          onOpenFile={open ? () => { onClose(); open() } : undefined} resolveImageSrc={resolveImageSrc} />
+      },
+    })
+  }
+  addArguments(part.toolInputRef, "Arguments")
+  if (resultRef?.field === "result") {
+    fields.push({
+      ref: resultRef, label: "Result",
+      renderComplete: (text, openedArguments) => {
+        const input = part.toolInput || openedArguments || (toolFile ? JSON.stringify({ file_path: toolFile.path }) : undefined)
+        return <ToolOutputView content={text} isError={isError} toolName={part.toolName} toolInput={input}
+          resolveFileLink={resolveFileLink} resolveImageSrc={resolveImageSrc} onNavigate={onClose} />
+      },
+    })
+  }
+  if (pairedResult?.toolInputRef?.recordId !== part.toolInputRef?.recordId) {
+    addArguments(pairedResult?.toolInputRef, "Result arguments")
+  }
+  const fieldKey = open && fields.length ? JSON.stringify([
+    part.toolUseId ?? part.messageId,
+    ...fields.map(({ ref }) => [ref.recordId, ref.field, ref.state, ref.length]),
+  ]) : undefined
+  const pendingDetail = isToolUse && part.toolActivity?.outcome === "pending" && !fields.length
 
   if (event) {
     const note = resolveAgentNote?.(event)
@@ -1281,7 +1361,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
         <DialogHeader className="flex-row items-center gap-2.5 px-4 py-3 border-b border-border-subtle shrink-0">
           <div
             className="w-3 h-3 rounded-[2px]"
-            style={{ backgroundColor: getPartColor(part) }}
+            style={{ backgroundColor: typedFailure ? PART_COLOR.error : getPartColor(part) }}
           />
           {breadcrumb ?? <DialogTitle className="text-sm">{partLabel(part)}</DialogTitle>}
           {category && !breadcrumb && (
@@ -1320,6 +1400,11 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
 
         <div className="overflow-y-auto p-4 flex-1 min-h-0">
           {background}
+          {part.toolActivity?.target?.path && (
+            <p className="mb-2 break-all font-mono text-xs text-text-muted">{part.toolActivity.target.path}</p>
+          )}
+          {fieldKey && <ToolFieldDetails key={fieldKey} sections={fields} loadToolField={loadToolField}
+            getToolFieldDownloadUrl={getToolFieldDownloadUrl} />}
           {part.questionAnswers && (
             <dl className="space-y-4 text-sm" data-slot="answered-question-details">
               {part.questionAnswers.map((entry, index) => (
@@ -1332,7 +1417,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
               ))}
             </dl>
           )}
-          {isToolUse && part.toolInput && (
+          {isToolUse && part.toolInput && !part.toolInputRef && (
             <div className="mb-3">
               <div className="text-[10px] uppercase text-text-muted mb-1.5 font-semibold">Input</div>
               <ToolInputView
@@ -1344,7 +1429,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
             </div>
           )}
 
-          {isToolUse && (resultContent || resultPayloadRef) && (
+          {isToolUse && !resultRef && (resultContent || resultPayloadRef) && (
             <>
               <div className="border-t border-border-subtle my-3" />
               <div className="text-[10px] uppercase text-text-muted mb-1.5 font-semibold">Output</div>
@@ -1376,18 +1461,19 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
             </>
           )}
 
-          {isToolUse && !resultContent && part.isPartial && (
+          {pendingDetail ? <p role="status" className="text-xs text-text-muted">Tool detail is pending.</p>
+            : isToolUse && !resultContent && !resultRef && part.isPartial && (
             <>
               <div className="border-t border-border-subtle my-3" />
               <p className="text-xs text-text-disabled italic">Running...</p>
             </>
           )}
 
-          {!isToolUse && part.type === "tool_result" && part.content && (
+          {!isToolUse && part.type === "tool_result" && !resultRef && part.content && (
             <ToolOutputView content={part.content} isError={isError} resolveFileLink={resolveFileLink} resolveImageSrc={resolveImageSrc} onNavigate={onClose} />
           )}
 
-          {!isToolUse && part.type === "tool_result" && part.payloadRef && loadTranscriptPayload && (
+          {!isToolUse && part.type === "tool_result" && !resultRef && part.payloadRef && loadTranscriptPayload && (
             <LazyToolOutput
               payloadRef={part.payloadRef}
               load={loadTranscriptPayload}
@@ -1415,7 +1501,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
             )
           )}
 
-          {!part.content && !part.toolInput && !part.payloadRef && (
+          {!part.content && !part.toolInput && !part.payloadRef && !fields.length && !pendingDetail && (
             <p className="text-sm text-text-muted italic">{part.type === "thinking" && part.thinkingState === "active" ? "Thinking..." : "No content"}</p>
           )}
         </div>

@@ -1,4 +1,4 @@
-import type { MessageBlock, MessagePart, MessagePhase, TranscriptPayloadRef, TurnOrigin } from "../types"
+import type { MessageBlock, MessagePart, MessagePhase, ToolActivity, ToolFieldRef, TranscriptPayloadRef, TurnOrigin } from "../types"
 import { questionActivityPart } from "./question-activity.ts"
 import {
   KNOWN_RECORD_TYPES,
@@ -19,6 +19,9 @@ export interface PersistedMessage {
   toolInput?: string | null
   toolResult?: string | null
   payloadRef?: TranscriptPayloadRef | null
+  toolInputRef?: ToolFieldRef | null
+  toolResultRef?: ToolFieldRef | null
+  toolActivity?: ToolActivity | null
   messageId?: string | null
   /** Provider-neutral message uid (see ChatEvent.messageUid). Used as the
    * block id when present so streamed and reloaded blocks share identity. */
@@ -178,6 +181,9 @@ export function rebuildBlocks(records: PersistedMessage[]): MessageBlock[] {
       toolName: rec.toolName ?? undefined,
       toolInput: rec.toolInput ?? undefined,
       payloadRef: rec.payloadRef ?? undefined,
+      ...(rec.toolInputRef ? { toolInputRef: rec.toolInputRef } : {}),
+      ...(rec.toolResultRef ? { toolResultRef: rec.toolResultRef } : {}),
+      ...(rec.toolActivity ? { toolActivity: rec.toolActivity } : {}),
       phase: rec.phase ?? undefined,
       ...(rec.eventType === "thinking" && rec.messageId
         ? { messageId: rec.messageId, thinkingState: "completed" } : {}),

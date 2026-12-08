@@ -1,6 +1,6 @@
 import type { MessagePart } from "../types"
 import { EVENT_TOOL_PREFIX, isEventPart } from "./event-parts.ts"
-import { getToolActivityCategory, type ToolActivityCategory } from "./tool-semantics.ts"
+import { getPartToolCategory, type ToolActivityCategory } from "./tool-semantics.ts"
 
 /**
  * Frieze marker visibility is a viewer preference. A host decides which kinds
@@ -28,7 +28,7 @@ export function friezeMarkerKey(part: MessagePart): FriezeMarkerKey | null {
   if (part.type === "error") return "error"
   if (part.type !== "tool_use") return null
   if (isEventPart(part)) return `event:${part.toolName!.slice(EVENT_TOOL_PREFIX.length).split(":")[0] ?? ""}`
-  return `tool:${getToolActivityCategory(part.toolName, part.toolInput) ?? "other"}`
+  return `tool:${getPartToolCategory(part) ?? "other"}`
 }
 
 const CARD_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"])
@@ -43,7 +43,7 @@ export function friezeMarkerNeedsAttention(
   part: MessagePart,
   context: { queued?: boolean; approval?: boolean } = {},
 ): boolean {
-  if (part.type === "error") return true
+  if (part.type === "error" || part.toolActivity?.outcome === "failed") return true
   if (part.isPartial) return true
   const status = part.task?.status
   if (status === "running" || status === "failed" || status === "stopped") return true

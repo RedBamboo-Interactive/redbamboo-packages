@@ -1,5 +1,5 @@
 import type { MessageBlock, PromptCacheCounts } from "../types"
-import { getEffectiveToolName } from "./tool-semantics.ts"
+import { getPartToolName } from "./tool-semantics.ts"
 
 const cachePercent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 })
 
@@ -70,6 +70,10 @@ export function deriveUsedSkills(messages: readonly MessageBlock[]): UsedSkill[]
   for (const message of messages) {
     for (const part of message.parts) {
       if (part.type !== "tool_use") continue
+      if (part.toolActivity?.skillName) {
+        add(part.toolActivity.skillName)
+        continue
+      }
       const input = parseInput(part.toolInput)
       if (part.toolName?.toLowerCase() === "skill" && typeof input?.skill === "string") {
         add(input.skill)
@@ -77,9 +81,9 @@ export function deriveUsedSkills(messages: readonly MessageBlock[]): UsedSkill[]
       }
       // Codex (and a Claude Read) opens the skill's file instead of calling a Skill tool. Only a call
       // that reads counts: a search or a write that mentions the path is not using the skill.
-      const effective = (getEffectiveToolName(part.toolName, part.toolInput) ?? "").toLowerCase()
+      const effective = (getPartToolName(part) ?? "").toLowerCase()
       if (!FILE_READ_TOOLS.has(effective)) continue
-      const opened = part.toolInput?.match(SKILL_FILE)
+      const opened = part.toolActivity?.target?.path.match(SKILL_FILE) ?? part.toolInput?.match(SKILL_FILE)
       if (opened?.[1]) add(opened[1])
     }
   }
@@ -152,15 +156,18 @@ export function deriveOpenedMemory(messages: readonly MessageBlock[], root = "me
   for (const message of messages) {
     for (const part of message.parts) {
       if (part.type !== "tool_use" || !part.toolName) continue
-      const name = (getEffectiveToolName(part.toolName, part.toolInput) ?? part.toolName).toLowerCase()
-      const input = parseInput(part.toolInput)
-      if (!input) continue
+      const name = (getPartToolName(part) ?? part.toolName).toLowerCase()
 
       const access: MemoryAccess | null = FILE_EDIT_TOOLS.has(name) ? "edited"
         : FILE_READ_TOOLS.has(name) ? "read"
         : SEARCH_TOOLS.has(name) ? "searched"
         : null
       if (!access) continue
+      const typedPath = part.toolActivity?.target?.path
+      const path = typedPath ? memoryPathIn(typedPath, rootWithSlash) : null
+      if (path) { add(path, access); continue }
+      const input = parseInput(part.toolInput)
+      if (!input) continue
       // A first-class tool names its path; Codex reads and searches through a shell command, which
       // getEffectiveToolName already recognised as a read or search (never a write).
       for (const field of [input.file_path, input.notebook_path, input.path, input.pattern, input.command]) {

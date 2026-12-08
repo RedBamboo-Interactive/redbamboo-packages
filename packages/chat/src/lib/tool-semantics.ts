@@ -1,3 +1,5 @@
+import type { MessagePart } from "../types"
+
 /**
  * Return the UI-level tool name for a provider tool call.
  *
@@ -55,6 +57,14 @@ export function getToolActivityCategory(toolName?: string, toolInput?: string): 
   if (mutatingTools.has(name) || /(?:^|_)(?:create|update|edit|delete|post|generate|upsert)$/.test(name)) return "mutating"
   if (name === "bash" || name === "powershell") return "shell"
   return null
+}
+
+export function getPartToolName(part: MessagePart): string | undefined {
+  return part.toolActivity?.effectiveName || getEffectiveToolName(part.toolName, part.toolInput)
+}
+
+export function getPartToolCategory(part: MessagePart): ToolActivityCategory | null {
+  return part.toolActivity?.category ?? getToolActivityCategory(getPartToolName(part))
 }
 
 function parseCommand(toolInput?: string): string | undefined {

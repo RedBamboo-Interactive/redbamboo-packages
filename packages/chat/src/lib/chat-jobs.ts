@@ -378,7 +378,9 @@ function namedLaunch(jobId: string, parts: readonly MessagePart[]): number {
   const id = jobId.toLowerCase()
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index]
-    if (part.type !== "tool_result" || !idsNamedBy(part).has(id)) continue
+    const namesJob = part.toolActivity?.jobId?.toLowerCase() === id
+    if (part.type === "tool_use" && namesJob) return index
+    if (part.type !== "tool_result" || (!namesJob && !idsNamedBy(part).has(id))) continue
     const call = callAnswered(parts, index)
     if (call !== -1) return call
   }

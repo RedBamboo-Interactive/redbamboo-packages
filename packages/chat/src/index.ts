@@ -19,6 +19,10 @@ export type {
   TranscriptPayloadRange,
   TranscriptPayloadChunk,
   TranscriptPayloadLoader,
+  ToolActivity,
+  ToolFieldRef,
+  ToolFieldLoader,
+  ToolDetailProps,
   ImageAttachment,
   ChatInputPart,
   UploadedAttachment,
@@ -93,8 +97,8 @@ export type {
 } from "./types"
 
 export { ChatPanel } from "./components/chat-panel"
-export { fetchTranscriptPayload } from "./lib/http-transcript-payload"
-export { ChatMessage, getPartColor, getSpinnerColor, extractPlanFileContent } from "./components/chat-message"
+export { fetchTranscriptPayload, fetchToolField, ToolFieldHttpError, TOOL_FIELD_PREVIEW_BYTES } from "./lib/http-transcript-payload"
+export { ChatMessage, PartModal, getPartColor, getSpinnerColor, extractPlanFileContent, type PartModalProps } from "./components/chat-message"
 export { ContextSquare, PendingContextAttachment, PendingContextBanner, parseContextFromMessage, extractRawContextXml } from "./components/context-card"
 export type { ContextCardData, ContextSquareProps, PendingContextAttachmentProps, PendingContextBannerProps } from "./components/context-card"
 export { Composer } from "./components/composer"

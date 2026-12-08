@@ -11,19 +11,41 @@ interface Props {
   /** When provided, file paths render as links that trigger this action. */
   onOpenFile?: () => void
   resolveImageSrc?: (src: string) => string | undefined
+  /** Compact previews render opaque bytes as text and validate fields used by specialized views. */
+  boundedPreview?: boolean
 }
 
-export function ToolInputView({ toolName, toolInput, onOpenFile, resolveImageSrc }: Props) {
+const stringFields: Partial<Record<string, readonly string[]>> = {
+  Read: ["file_path"],
+  Edit: ["file_path", "old_string", "new_string"],
+  Write: ["file_path", "content"],
+  Bash: ["command", "description"],
+  PowerShell: ["command", "description"],
+  Grep: ["pattern", "path"],
+  Glob: ["pattern", "path"],
+  Agent: ["description", "subagent_type", "prompt"],
+  WebSearch: ["query"],
+  WebFetch: ["url"],
+}
+
+export function ToolInputView({ toolName, toolInput, onOpenFile, resolveImageSrc, boundedPreview }: Props) {
   const structured = parseStructuredJson(toolInput)
   if (structured === undefined) {
-    return <JsonHighlight json={toolInput} />
+    return boundedPreview
+      ? <pre data-slot="tool-field-preview" className="whitespace-pre-wrap break-all font-mono text-xs">{toolInput}</pre>
+      : <JsonHighlight json={toolInput} />
   }
 
   const parsed = structured !== null && typeof structured === "object" && !Array.isArray(structured)
     ? structured as Record<string, unknown>
     : null
 
-  if (!parsed) return <StructuredDataView value={structured} rawJson={toolInput} resolveImageSrc={resolveImageSrc} />
+  if (!parsed || (boundedPreview && (
+    Object.hasOwn(stringFields, toolName) && stringFields[toolName]?.some(key => parsed[key] != null && typeof parsed[key] !== "string")
+    || toolName === "Read" && [parsed.offset, parsed.limit].some(value => value != null && typeof value !== "number")
+  ))) {
+    return <StructuredDataView value={structured} rawJson={toolInput} resolveImageSrc={resolveImageSrc} />
+  }
 
   switch (toolName) {
     case "Read":

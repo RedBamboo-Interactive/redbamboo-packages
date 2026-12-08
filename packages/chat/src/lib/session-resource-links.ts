@@ -10,7 +10,8 @@ export function getSessionResourceHref(kind: SessionResourceKind, id: string): s
   return RESOURCE_PATHS[kind](id)
 }
 
-export function getAgentJobHref(toolName: string | undefined, toolInput: string | undefined): string | undefined {
+export function getAgentJobHref(toolName: string | undefined, toolInput: string | undefined, jobId?: string): string | undefined {
+  if (jobId?.trim()) return getSessionResourceHref("job", jobId)
   if (!toolName?.startsWith("agent:") || !toolInput) return undefined
   try {
     const input = JSON.parse(toolInput) as Record<string, unknown>
