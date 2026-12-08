@@ -28,6 +28,7 @@ import { useVideoPoster } from "../lib/use-video-poster"
 import { isUnsafeLinkHref, remarkUserText } from "../lib/user-markdown"
 import { rehypeColorSwatches } from "../lib/color-swatch"
 import { rehypeOrderedListMarkers } from "../lib/ordered-list-markers"
+import { IMAGE_GALLERY_SLOT, rehypeImageGallery } from "../lib/image-gallery"
 import { codeBlockActionEntries, codeBlockSource, type HastLike } from "../lib/chat-actions"
 import { fencedBlockLanguage, hostBlockKey, type HastElementLike } from "../lib/host-blocks"
 import { HostBlockScope, useChatBlockRenderers, useHostBlockScope, type ChatBlockRenderers } from "./host-blocks"
@@ -340,6 +341,10 @@ function hasHostBlock(node: HastElementLike | undefined, renderers: ChatBlockRen
   return !!language && Object.prototype.hasOwnProperty.call(renderers, language)
 }
 
+const IMAGE_GALLERY_CLASS = "my-2 grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2"
+  + " [&>[data-slot=chat-image-embed]]:my-0 [&>[data-slot=chat-image-embed]]:aspect-square"
+  + " [&>[data-slot=chat-image-embed]]:h-auto [&>[data-slot=chat-image-embed]]:w-full"
+
 function useMarkdownComponents(
   resolveImageSrc: ((src: string) => string | undefined) | undefined,
   resolveFileLink: FileLinkResolver | undefined,
@@ -366,6 +371,11 @@ function useMarkdownComponents(
     a: ({ href, children, node: _node, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => (
       <MarkdownLink href={href} resolve={resolveRef.current} resolveFileLink={resolveFileLink} currentOrigin={currentOrigin} leafMenu={leafMenu} {...props}>{children}</MarkdownLink>
     ),
+    // A run of image-only paragraphs: the same thumbnails, laid out as one responsive gallery.
+    div: ({ node: _node, children, ...props }: React.HTMLAttributes<HTMLDivElement> & { node?: unknown; "data-slot"?: string }) =>
+      props["data-slot"] === IMAGE_GALLERY_SLOT
+        ? <div {...props} className={IMAGE_GALLERY_CLASS}>{children}</div>
+        : <div {...props}>{children}</div>,
     p: ({ node, children, ...props }: React.HTMLAttributes<HTMLParagraphElement> & { node?: unknown }) => {
       const reference = entityEmbedsEnabled
         ? parseEntityEmbedParagraph(node, currentOrigin)
@@ -388,7 +398,7 @@ function useMarkdownComponents(
 }
 
 const CHARS_PER_FRAME = 3
-const MESSAGE_REHYPE_PLUGINS = [rehypeHighlight, rehypeColorSwatches, rehypeOrderedListMarkers]
+const MESSAGE_REHYPE_PLUGINS = [rehypeHighlight, rehypeColorSwatches, rehypeOrderedListMarkers, rehypeImageGallery]
 
 export function StreamingText({
   content,

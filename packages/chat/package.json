@@ -112,7 +112,8 @@
     "clean": "rimraf dist",
     "test:cards": "node tests/cards/run.cjs",
     "test:cards-browser": "node tests/cards-browser/run.cjs",
-    "test:question-card-browser": "node tests/question-card-browser/run.cjs"
+    "test:question-card-browser": "node tests/question-card-browser/run.cjs",
+    "test:image-gallery": "node tests/image-gallery/run.cjs"
   },
   "peerDependencies": {
     "react": "^19.0.0",
