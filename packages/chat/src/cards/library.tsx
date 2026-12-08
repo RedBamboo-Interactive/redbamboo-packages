@@ -32,9 +32,10 @@ import {
   TableRow,
   cn,
 } from "@redbamboo/ui"
-import { createContext, useContext, useId, type ReactNode } from "react"
+import { Suspense, createContext, lazy, useContext, useId, type ReactNode } from "react"
 import { z } from "zod/v4"
 import { safeCardMediaSrc } from "./card-values"
+import { progressRatio, sparklinePath, trendPoints } from "./chart-data"
 import { IMAGE_OPTION_GRID, ImageOptionTile } from "./primitives"
 
 /*
@@ -152,19 +153,33 @@ const Tag = defineComponent({
 
 const Metric = defineComponent({
   name: "Metric",
-  description: "One headline value with its label and an optional short hint.",
+  description: "One headline value with its label, an optional short hint, and an optional trend: recent values, oldest first, drawn as a sparkline.",
   props: z.object({
     label: z.string(),
     value: z.union([z.string(), z.number()]),
     hint: z.string().optional(),
+    trend: z.array(z.number()).optional(),
   }),
-  component: ({ props }) => (
-    <div data-slot="leaf-card-metric" className="rounded-lg bg-muted/50 px-3 py-2.5 ring-1 ring-foreground-a10">
-      <div className="text-xs text-muted-foreground">{str(props.label)}</div>
-      <div className="text-xl font-semibold tabular-nums">{str(props.value)}</div>
-      {props.hint && <div className="text-xs text-muted-foreground">{str(props.hint)}</div>}
-    </div>
-  ),
+  component: ({ props }) => {
+    const line = sparklinePath(trendPoints(props.trend))
+    return (
+      <div data-slot="leaf-card-metric" className="rounded-lg bg-muted/50 px-3 py-2.5 ring-1 ring-foreground-a10">
+        <div className="text-xs text-muted-foreground">{str(props.label)}</div>
+        <div className="text-xl font-semibold">{str(props.value)}</div>
+        {props.hint && <div className="text-xs text-muted-foreground">{str(props.hint)}</div>}
+        {line && (
+          // The line stretches with the tile; the end dot sits outside the SVG so it stays round.
+          <div data-slot="leaf-card-sparkline" aria-hidden className="relative mt-1.5 h-6 w-full">
+            <svg viewBox="0 0 100 24" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+              <path d={line.d} fill="none" stroke="var(--muted-foreground)" strokeOpacity={0.7} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            </svg>
+            <span className="absolute size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
+              style={{ left: `${line.end[0]}%`, top: `${(line.end[1] / 24) * 100}%` }} />
+          </div>
+        )}
+      </div>
+    )
+  },
 })
 
 const Divider = defineComponent({
@@ -225,6 +240,155 @@ const BarChart = defineComponent({
           </div>
         ))}
       </div>
+    )
+  },
+})
+
+// The series colours: a fixed categorical order validated for colour-vision deficiency on the light and dark card
+// surfaces, with their own dark steps (not a flip). Set here as properties so hosts that do not load chat.css get them.
+const SERIES_COLOURS = cn(
+  "[--leaf-series-1:#D4AA4F] [--leaf-series-2:#7C4DFF] [--leaf-series-3:#26A69A] [--leaf-series-4:#E55B5B] [--leaf-series-5:#42A5F5] [--leaf-series-6:#AB47BC] [--leaf-series-other:#8B949E]",
+  "dark:[--leaf-series-1:#BE963E] dark:[--leaf-series-5:#3A98E6] dark:[--leaf-series-other:#6B6F77]",
+)
+
+// Recharts loads only when a card holds a chart.
+const LineChartView = lazy(() => import("./charts").then(m => ({ default: m.LineChartView })))
+const ColumnChartView = lazy(() => import("./charts").then(m => ({ default: m.ColumnChartView })))
+const PieChartView = lazy(() => import("./charts").then(m => ({ default: m.PieChartView })))
+
+function ChartSlot({ kind, square, children }: { kind: string; square?: boolean; children: ReactNode }) {
+  return (
+    <div data-slot="leaf-card-chart-slot" data-kind={kind} className={cn("w-full min-w-0", SERIES_COLOURS)}>
+      <Suspense fallback={<div data-slot="leaf-card-chart-loading" className={cn("w-full rounded-lg bg-muted/40", square ? "mx-auto aspect-square max-w-52" : "h-[220px]")} />}>
+        {children}
+      </Suspense>
+    </div>
+  )
+}
+
+const LineChart = defineComponent({
+  name: "LineChart",
+  description: "Values over an ordered axis such as time: one line per series. labels run along the axis; series is a list of value lists, each parallel to labels; names names each series (a legend appears from two). unit is appended to values. area true adds a light wash under the lines. Up to 6 series.",
+  props: z.object({
+    labels: z.array(z.string()),
+    series: z.array(z.array(z.number())),
+    names: z.array(z.string()).optional(),
+    unit: z.string().optional(),
+    area: z.boolean().optional(),
+  }),
+  component: ({ props }) => {
+    const streaming = useIsStreaming()
+    return (
+      <ChartSlot kind="line">
+        <LineChartView labels={props.labels} values={props.series} names={props.names} unit={props.unit} area={props.area} animate={!streaming} />
+      </ChartSlot>
+    )
+  },
+})
+
+const ColumnChart = defineComponent({
+  name: "ColumnChart",
+  description: "Vertical columns per label, to compare categories across one or more series. series is a list of value lists, each parallel to labels; names names each series. stacked true stacks the series into one column per label (parts of a total). Up to 6 series.",
+  props: z.object({
+    labels: z.array(z.string()),
+    series: z.array(z.array(z.number())),
+    names: z.array(z.string()).optional(),
+    unit: z.string().optional(),
+    stacked: z.boolean().optional(),
+  }),
+  component: ({ props }) => {
+    const streaming = useIsStreaming()
+    return (
+      <ChartSlot kind="column">
+        <ColumnChartView labels={props.labels} values={props.series} names={props.names} unit={props.unit} stacked={props.stacked} animate={!streaming} />
+      </ChartSlot>
+    )
+  },
+})
+
+const PieChart = defineComponent({
+  name: "PieChart",
+  description: "A donut showing one whole split into 2 to 6 parts, with each part's share. labels and values are parallel; past 6 parts the smallest fold into Other. To compare close values, use BarChart instead.",
+  props: z.object({
+    labels: z.array(z.string()),
+    values: z.array(z.number()),
+    unit: z.string().optional(),
+  }),
+  component: ({ props }) => {
+    const streaming = useIsStreaming()
+    return (
+      <ChartSlot kind="pie" square>
+        <PieChartView labels={props.labels} values={props.values} unit={props.unit} animate={!streaming} />
+      </ChartSlot>
+    )
+  },
+})
+
+const Progress = defineComponent({
+  name: "Progress",
+  description: "How far something has got: a labelled bar for value out of max (default 100), with an optional short hint.",
+  props: z.object({
+    label: z.string(),
+    value: z.number(),
+    max: z.number().optional(),
+    hint: z.string().optional(),
+  }),
+  component: ({ props }) => {
+    const ratio = progressRatio(props.value, props.max)
+    const max = typeof props.max === "number" && props.max > 0 ? props.max : 100
+    const value = typeof props.value === "number" && Number.isFinite(props.value) ? props.value : 0
+    const shown = props.max == null ? `${Math.round(ratio * 100)}%` : `${value} / ${max}`
+    return (
+      <div data-slot="leaf-card-progress" className="flex flex-col gap-1.5">
+        <FieldLabel label={str(props.label)} value={shown} />
+        <div role="meter" aria-label={str(props.label)} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(max, Math.max(0, value))}
+          className="h-2 overflow-hidden rounded-full bg-primary/15">
+          <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${ratio * 100}%` }} />
+        </div>
+        {props.hint && <div className="text-xs text-muted-foreground">{str(props.hint)}</div>}
+      </div>
+    )
+  },
+})
+
+const Steps = defineComponent({
+  name: "Steps",
+  description: "An ordered list of steps showing where things stand: the first done steps are finished and the next one is current. details are optional short notes, parallel to items.",
+  props: z.object({
+    items: z.array(z.string()),
+    done: z.number().optional(),
+    details: z.array(z.string()).optional(),
+  }),
+  component: ({ props }) => {
+    const items = props.items ?? []
+    const done = Math.max(0, Math.min(items.length, Math.floor(typeof props.done === "number" ? props.done : 0)))
+    return (
+      <ol data-slot="leaf-card-steps" className="flex flex-col">
+        {items.map((item, i) => {
+          const state = i < done ? "done" : i === done ? "current" : "todo"
+          const detail = props.details?.[i]
+          return (
+            <li key={i} data-state={state} aria-current={state === "current" ? "step" : undefined} className="relative flex gap-3 pb-3 last:pb-0">
+              {i < items.length - 1 && (
+                <span aria-hidden className={cn("absolute left-[9px] top-5 bottom-0 w-px", i < done ? "bg-primary" : "bg-foreground-a10")} />
+              )}
+              <span aria-hidden className={cn("relative mt-0.5 flex size-[19px] shrink-0 items-center justify-center rounded-full",
+                state === "done" && "bg-primary text-primary-foreground",
+                state === "current" && "ring-2 ring-primary ring-inset",
+                state === "todo" && "ring-1 ring-foreground-a10 ring-inset")}>
+                {state === "done" && <svg viewBox="0 0 12 12" className="size-3"><path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                {state === "current" && <span className="size-2 rounded-full bg-primary" />}
+              </span>
+              <div className="min-w-0">
+                <div className={cn("text-sm", state === "current" ? "font-medium text-foreground" : state === "todo" ? "text-muted-foreground" : "text-foreground")}>
+                  {str(item)}<span className="sr-only">{state === "done" ? " (done)" : state === "current" ? " (current)" : ""}</span>
+                </div>
+                {detail && <div className="text-xs text-muted-foreground">{str(detail)}</div>}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
     )
   },
 })
@@ -520,7 +684,7 @@ export const leafCards = createLibrary({
   root: "Card",
   components: [
     Card, Stack, Text, Tag, Metric, Divider,
-    Table, BarChart,
+    Table, BarChart, LineChart, ColumnChart, PieChart, Progress, Steps,
     Button, Buttons,
     Choice, MultiChoice, TextField, Slider, Toggle, ColorField, ImageChoice,
     Image, Gallery,

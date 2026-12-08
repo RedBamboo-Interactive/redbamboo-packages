@@ -9,7 +9,8 @@ globalThis.window = { location: { origin: "http://127.0.0.1" } }
 globalThis.document = { body: {} }
 
 const GOLDEN = require("./fixtures.cjs")
-const COMPONENTS = ["Card", "Stack", "Text", "Tag", "Metric", "Divider", "Table", "BarChart", "Button", "Buttons",
+const GOLDEN_CHARTS = require("./fixtures-charts.cjs")
+const COMPONENTS = ["Card", "Stack", "Text", "Tag", "Metric", "Divider", "Table", "BarChart", "LineChart", "ColumnChart", "PieChart", "Progress", "Steps", "Button", "Buttons",
   "Choice", "MultiChoice", "TextField", "Slider", "Toggle", "ColorField", "ImageChoice", "Image", "Gallery"]
 const STYLE_PROP = /^(class|className|style|css|color|colour|background|bg|width|height|size|font|fontSize|px|tw)$/i
 
@@ -39,6 +40,10 @@ async function main() {
     ok(() => assert.deepEqual(golden.meta.errors, [], "golden programs parse with no errors"))
     ok(() => assert.deepEqual(golden.meta.unresolved, [], "golden programs resolve every name"))
     ok(() => assert.ok(golden.root, "golden programs have a root"))
+    const charts = m.parse(GOLDEN_CHARTS)
+    ok(() => assert.deepEqual(charts.meta.errors, [], "chart golden programs parse with no errors"))
+    ok(() => assert.deepEqual(charts.meta.unresolved, [], "chart golden programs resolve every name"))
+    ok(() => assert.equal(charts.root?.props?.children?.length, 9, "every chart golden statement is reachable from its root"))
 
     // Prompt: every component signature, no tool calls.
     const contract = m.leafCardsAuthoringContract()
@@ -85,6 +90,15 @@ async function main() {
     const unsafe = m.render('```openui-lang\nroot = Card("x", [Image("javascript:alert(1)"), Image("/api/assets/ok.png")])\n```\n')
     ok(() => assert.doesNotMatch(unsafe, /javascript:/, "unsafe media never reaches the DOM"))
     ok(() => assert.match(unsafe, /src="\/api\/assets\/ok.png"/))
+
+    // Charts and figures: Recharts stays out of the server render (a sized placeholder), the rest renders inline.
+    const figures = m.render("```openui-lang\n" + GOLDEN_CHARTS + "\n```\n")
+    ok(() => assert.equal((figures.match(/data-slot="leaf-card-chart-loading"/g) || []).length, 5, "each chart holds a placeholder until Recharts loads"))
+    ok(() => assert.match(figures, /role="meter"[^>]*aria-valuenow="40"/, "Progress is a meter with its value"))
+    ok(() => assert.match(figures, />3 \/ 5</, "Progress with a max shows value / max"))
+    ok(() => assert.match(figures, /data-state="done"[\s\S]*aria-current="step"[\s\S]*data-state="todo"/, "Steps mark done, current and to-do in order"))
+    ok(() => assert.match(figures, /data-slot="leaf-card-sparkline"/, "a Metric with a trend draws a sparkline"))
+    ok(() => assert.match(figures, /--leaf-series-1:#D4AA4F/, "chart slots carry the series colours"))
 
     console.log(`cards: ${checks} checks passed`)
   } finally {

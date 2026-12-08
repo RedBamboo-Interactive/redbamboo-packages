@@ -113,7 +113,8 @@
     "test:cards": "node tests/cards/run.cjs",
     "test:cards-browser": "node tests/cards-browser/run.cjs",
     "test:question-card-browser": "node tests/question-card-browser/run.cjs",
-    "test:image-gallery": "node tests/image-gallery/run.cjs"
+    "test:image-gallery": "node tests/image-gallery/run.cjs",
+    "test:card-charts": "node tests/card-charts/run.cjs"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -125,6 +126,7 @@
     "@redbamboo/ui": "workspace:*",
     "@redbamboo/utility": "workspace:*",
     "react-markdown": "^10.1.0",
+    "recharts": "^2.15.0",
     "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
     "zod": "^4.6.7"

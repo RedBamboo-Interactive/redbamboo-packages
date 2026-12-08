@@ -30,10 +30,15 @@ Card(title: string, children: any[], subtitle?: string, frame?: "panel" | "none"
 Stack(children: any[], direction?: "row" | "column") — Lays children out. direction "row" puts them side by side and wraps; default "column".
 Text(content: string, tone?: "normal" | "muted") — A paragraph. tone "muted" for secondary notes.
 Tag(label: string, variant?: "default" | "secondary" | "outline" | "destructive") — A small status pill.
-Metric(label: string, value: string | number, hint?: string) — One headline value with its label and an optional short hint.
+Metric(label: string, value: string | number, hint?: string, trend?: number[]) — One headline value with its label, an optional short hint, and an optional trend: recent values, oldest first, drawn as a sparkline.
 Divider() — A thin separator between sections.
 Table(columns: string[], rows: any[][]) — A table. columns are header labels; rows is a list of rows, each a list of cells (text, numbers or Tag).
 BarChart(labels: string[], values: number[], unit?: string) — Horizontal bars. labels and values are parallel lists; unit is appended to each value.
+LineChart(labels: string[], series: number[][], names?: string[], unit?: string, area?: boolean) — Values over an ordered axis such as time: one line per series. labels run along the axis; series is a list of value lists, each parallel to labels; names names each series (a legend appears from two). unit is appended to values. area true adds a light wash under the lines. Up to 6 series.
+ColumnChart(labels: string[], series: number[][], names?: string[], unit?: string, stacked?: boolean) — Vertical columns per label, to compare categories across one or more series. series is a list of value lists, each parallel to labels; names names each series. stacked true stacks the series into one column per label (parts of a total). Up to 6 series.
+PieChart(labels: string[], values: number[], unit?: string) — A donut showing one whole split into 2 to 6 parts, with each part's share. labels and values are parallel; past 6 parts the smallest fold into Other. To compare close values, use BarChart instead.
+Progress(label: string, value: number, max?: number, hint?: string) — How far something has got: a labelled bar for value out of max (default 100), with an optional short hint.
+Steps(items: string[], done?: number, details?: string[]) — An ordered list of steps showing where things stand: the first done steps are finished and the next one is current. details are optional short notes, parallel to items.
 Button(label: string, action?: ActionExpression, variant?: "default" | "secondary" | "outline" | "ghost") — A button. action is usually @ToAssistant("what the person says", context); without one the label is sent. variant "default" is the main action.
 Buttons(buttons: Button[]) — A row of Buttons.
 Choice(name: string, options: string[], value?: $binding<string>) — Pick one option. Bind value to a $variable so other statements react to it.
