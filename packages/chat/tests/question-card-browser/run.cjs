@@ -126,6 +126,21 @@ async function main() {
     assert.equal(await dialog(page).getByRole("button", { name: "Dismiss" }).count(), 0)
     await page.close()
 
+    // Standalone (no assistant row): the same card, with image tiles and Dismiss, answering with the live requestId.
+    page = await open("case=images&standalone=1")
+    step("a standalone question card offers image tiles and Dismiss")
+    assert.equal(await dialog(page).locator('[data-slot="image-option"] img').count(), 3)
+    await dialog(page).getByRole("button", { name: "Dismiss" }).click()
+    const standalone = (await answers(page))[0]
+    assert.equal(standalone.payload.decline, true)
+    assert.equal(standalone.payload.requestId, "req-1")
+    await page.close()
+
+    page = await open("case=images&standalone=1&inferred=1")
+    step("a standalone inferred question offers no Dismiss")
+    assert.equal(await dialog(page).getByRole("button", { name: "Dismiss" }).count(), 0)
+    await page.close()
+
     // Theme matrix on the image question.
     const surfaces = {}
     for (const [name, query] of [

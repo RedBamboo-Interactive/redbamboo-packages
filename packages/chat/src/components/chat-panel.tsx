@@ -991,6 +991,8 @@ export function ChatPanel(props: ChatPanelProps) {
                       questions={answerable.questions ?? null}
                       status="pending"
                       onAnswer={answerLiveQuestion}
+                      declinable={!!answerable.requestId}
+                      resolveImageSrc={resolveImageSrc}
                     />
                   )}
                   {standaloneApprovals.map(approval => (

@@ -60,12 +60,13 @@ export function useChatStream(backend: ChatBackend | null) {
     // A backend that can't take structured answers gets the readable form as a
     // normal turn instead — that was the only channel before this existed.
     const permissions = questionRef.current.permissions
+    const outcome = payload?.decline ? "declined" : "answered"
     // An approval opened under the question keeps the turn parked.
     questionRef.current = permissions
-      ? reparkOnOpenApproval({ pending: null, outcome: "answered", permissions })
-      : { pending: null, outcome: "answered" }
+      ? reparkOnOpenApproval({ pending: null, outcome, permissions })
+      : { pending: null, outcome }
     setPendingQuestion(questionRef.current.pending)
-    setQuestionOutcome("answered")
+    setQuestionOutcome(outcome)
 
     const body: QuestionAnswerPayload = { ...(payload ?? { response: answer }) }
     if (pending?.requestId && !body.requestId) body.requestId = pending.requestId

@@ -1,6 +1,7 @@
 import React from "react"
 import { createRoot } from "react-dom/client"
 import { ChatMessage } from "../../src/components/chat-message"
+import { ChatPanel } from "../../src/components/chat-panel"
 import type { MessageBlock, PendingQuestion, QuestionAnswerPayload, StructuredQuestion } from "../../src/types"
 import "./fixture.css"
 
@@ -43,9 +44,16 @@ const pending: PendingQuestion = { question: questionText, questions: questions 
 const answers: { answer: string; payload?: QuestionAnswerPayload }[] = []
 Object.assign(window, { __answers: answers })
 
-createRoot(document.getElementById("root")!).render(
-  <div data-fixture="panel" className="mx-auto max-w-3xl p-6">
-    <ChatMessage block={block} animateEntrance={false} senderName="Nova" pendingQuestion={pending}
-      onAnswerQuestion={(answer, payload) => { answers.push({ answer, payload }) }} />
-  </div>,
+const onAnswer = (answer: string, payload?: QuestionAnswerPayload) => { answers.push({ answer, payload }) }
+// Standalone: a native question (Codex) with no assistant row to anchor to, drawn by ChatPanel above the status line.
+const userOnly = [{ id: "u1", role: "user", timestamp: "2026-12-08T09:00:00Z", parts: [{ type: "text", content: "Pick one for me." }] }] as MessageBlock[]
+
+createRoot(document.getElementById("root")!).render(query.get("standalone") === "1"
+  ? <div data-fixture="panel" style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
+      <ChatPanel messages={userOnly} isStreaming sessionId="question-standalone" persistQueue={false}
+        pendingQuestion={pending} onAnswerQuestion={onAnswer} />
+    </div>
+  : <div data-fixture="panel" className="mx-auto max-w-3xl p-6">
+      <ChatMessage block={block} animateEntrance={false} senderName="Nova" pendingQuestion={pending} onAnswerQuestion={onAnswer} />
+    </div>,
 )
