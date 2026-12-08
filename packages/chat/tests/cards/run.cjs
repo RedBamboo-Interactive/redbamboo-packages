@@ -65,12 +65,12 @@ async function main() {
     ok(() => assert.match(bare, /Tomorrow&#x27;s look/))
     // Declared and restored $state are applied by OpenUI in an effect, so they are checked in the browser test.
     ok(() => assert.match(bare, /<button[^>]* disabled=""[^>]*>Send</, "Send is disabled without a host"))
-    ok(() => assert.doesNotMatch(bare, /sees your choices/, "no footer without a host"))
+    ok(() => assert.doesNotMatch(bare, /leaf-card-status/, "no status mark without a host"))
     ok(() => assert.match(bare, /Pick one\./, "surrounding prose still renders"))
 
     const host = m.fakeHost({ $look: "Cobalt" })
     const hosted = m.render(card, { host, messageKey: "6f1c2a9e-1111-4c4c-9d9d-123456789abc" })
-    ok(() => assert.match(hosted, /Nova sees your choices without Send/, "the footer tells the person the Agent can see it"))
+    ok(() => assert.doesNotMatch(hosted, /leaf-card-status|Saved as you go/, "an unsent card carries no status mark or footer"))
     ok(() => assert.doesNotMatch(hosted, /<button[^>]* disabled=""[^>]*>Send</, "Send is live with a host and a stable message"))
 
     const fallbackId = m.render(card, { host, messageKey: undefined })

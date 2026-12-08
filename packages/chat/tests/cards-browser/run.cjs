@@ -57,7 +57,7 @@ async function main() {
     const page = await open("theme=dark")
     step("declared $look shows")
     assert.equal(await radio(page, "Plum").getAttribute("aria-checked"), "true", "declared $look is selected")
-    assert.match(await page.locator('[data-slot="leaf-card"]').innerText(), /Saved as you go · Nova sees your choices without Send/)
+    assert.equal(await page.locator('[data-slot="leaf-card-status"]').count(), 0, "an unsent card has no status mark")
     step("the card takes the full width of the message column")
     const widths = await page.locator('[data-slot="leaf-card"]').evaluate(card => {
       const panel = card.closest('[data-fixture="panel"]')
@@ -91,7 +91,9 @@ async function main() {
       assert.deepEqual(state.sends[0].context, { source: "test" })
     })
     ok("links go through the host", () => assert.deepEqual(state.opened, ["https://example.com/looks"]))
-    assert.match(await page.locator('[data-slot="leaf-card"]').innerText(), /Sent to Nova at/)
+    assert.match(await page.locator('[data-slot="leaf-card-status"]').innerText(), /^Sent \d/)
+    assert.match(await page.locator('[data-slot="leaf-card-status"]').getAttribute("title"), /Sent to Nova at .*Later changes still reach Nova/)
+    await page.locator('[data-slot="leaf-card"]').screenshot({ path: path.join(shots, "dark-sent.png") })
     step("a remote revision re-mounts with its state")
     await page.evaluate(() => window.__remote({ $look: "Graphite", $accent: "#5b8bc4", $energy: 2 }))
     await page.waitForTimeout(250)
@@ -118,7 +120,7 @@ async function main() {
     step("without a host the card still works locally")
     assert.equal(await radio(bare, "Cobalt").getAttribute("aria-checked"), "true")
     assert.equal(await bare.getByRole("button", { name: "Send, render it" }).isDisabled(), true, "Send is disabled without a host")
-    assert.doesNotMatch(await bare.locator('[data-slot="leaf-card"]').innerText(), /sees your choices/)
+    assert.equal(await bare.locator('[data-slot="leaf-card-status"]').count(), 0)
     await bare.close()
 
     // Theme matrix: the card follows the design tokens.

@@ -16,7 +16,7 @@ import {
   Card as UiCard,
   CardContent,
   CardDescription,
-  CardFooter,
+  CardAction,
   CardHeader,
   CardTitle,
   Input,
@@ -51,7 +51,8 @@ import { IMAGE_OPTION_GRID, ImageOptionTile } from "./primitives"
 export const LEAF_CARDS_LIBRARY_ID = "leaf-cards@1"
 
 /** What the host shows under a card: whether the Agent can see it and whether it was sent. */
-export const CardFooterContext = createContext<ReactNode>(null)
+/** What the host says about a card's state: shown as a small mark in the header, only once there is something to say. */
+export const CardStatusContext = createContext<{ label: string; detail: string } | null>(null)
 /** Whether a host can deliver Send here. Without one, sending buttons are disabled rather than silently dead. */
 export const CardSendContext = createContext(false)
 /** Resolves media URLs like the surrounding message does. */
@@ -77,15 +78,15 @@ const Card = defineComponent({
     subtitle: z.string().optional(),
   }),
   component: ({ props, renderNode }) => {
-    const footer = useContext(CardFooterContext)
+    const status = useContext(CardStatusContext)
     return (
       <UiCard data-slot="leaf-card" className="w-full font-sans">
         <CardHeader>
           <CardTitle>{str(props.title)}</CardTitle>
           {props.subtitle && <CardDescription>{str(props.subtitle)}</CardDescription>}
+          {status && <CardAction data-slot="leaf-card-status" title={status.detail} className="text-xs text-muted-foreground">{status.label}</CardAction>}
         </CardHeader>
         <CardContent className="flex flex-col gap-4">{renderNode(props.children)}</CardContent>
-        {footer && <CardFooter className="border-t py-2.5 text-xs text-muted-foreground">{footer}</CardFooter>}
       </UiCard>
     )
   },

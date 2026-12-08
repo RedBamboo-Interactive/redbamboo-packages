@@ -5,7 +5,7 @@ import type { ChatBlockProps } from "../components/host-blocks"
 import { cardTitle, cardValues, safeCardLink } from "./card-values"
 import { useCardHost, type CardKey, type CardStoredState } from "./host"
 export { CARD_BLOCK_LANGUAGE } from "./language"
-import { CardFooterContext, CardMediaContext, CardSendContext, LEAF_CARDS_LIBRARY_ID, leafCards } from "./library"
+import { CardMediaContext, CardStatusContext, CardSendContext, LEAF_CARDS_LIBRARY_ID, leafCards } from "./library"
 
 const noSubscribe = () => () => {}
 const clock = (iso: string) => {
@@ -68,9 +68,9 @@ export const CardBlock = memo(function CardBlock({ source, messageKey, blockKey,
   }, [])
 
   const agent = host?.agentName ?? "The assistant"
-  const footer = !host || !key ? null
-    : loaded?.sentAt ? `Sent to ${agent} at ${clock(loaded.sentAt)} · later changes are still visible`
-      : `Saved as you go · ${agent} sees your choices without Send`
+  const status = host && key && loaded?.sentAt
+    ? { label: `Sent ${clock(loaded.sentAt)}`, detail: `Sent to ${agent} at ${clock(loaded.sentAt)}. Later changes still reach ${agent}.` }
+    : null
 
   if (!streaming && unrenderable) {
     return (
@@ -87,7 +87,7 @@ export const CardBlock = memo(function CardBlock({ source, messageKey, blockKey,
   return (
     <CardMediaContext.Provider value={resolveMediaSrc}>
       <CardSendContext.Provider value={!!(host && key)}>
-        <CardFooterContext.Provider value={footer}>
+        <CardStatusContext.Provider value={status}>
           <Renderer
             key={mountKey}
             response={source}
@@ -98,7 +98,7 @@ export const CardBlock = memo(function CardBlock({ source, messageKey, blockKey,
             onAction={onAction}
             onParseResult={onParseResult}
           />
-        </CardFooterContext.Provider>
+        </CardStatusContext.Provider>
       </CardSendContext.Provider>
     </CardMediaContext.Provider>
   )
