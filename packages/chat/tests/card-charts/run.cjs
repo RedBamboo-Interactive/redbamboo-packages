@@ -142,6 +142,15 @@ async function main() {
     await lineSlot.getByRole("button", { name: "Hide data" }).click()
     await table.waitFor({ state: "detached" })
 
+    step("lists inside a card ignore the message's Markdown list indent")
+    const lists = await page.locator('[data-slot="leaf-card"] :is(ol, ul)').evaluateAll(els => els.map(e => {
+      const cs = getComputedStyle(e)
+      const li = e.querySelector("li")
+      return { slot: e.dataset.slot ?? e.parentElement?.dataset.slot ?? e.tagName, inMarkdown: !!e.closest(".markdown-body"), pad: cs.paddingLeft, marker: cs.listStyleType, liMargin: li ? getComputedStyle(li).marginTop : "0px" }
+    }))
+    assert.ok(lists.length >= 4 && lists.every(l => l.inMarkdown), JSON.stringify(lists))
+    assert.deepEqual(lists.filter(l => l.pad !== "0px" || l.marker !== "none" || l.liMargin !== "0px"), [])
+
     step("progress and steps render their state")
     assert.equal(await page.locator('[data-slot="leaf-card-progress"] [role="meter"]').getAttribute("aria-valuenow"), "2")
     assert.deepEqual(await page.locator('[data-slot="leaf-card-steps"] li').evaluateAll(els => els.map(e => e.dataset.state)), ["done", "done", "current", "todo"])

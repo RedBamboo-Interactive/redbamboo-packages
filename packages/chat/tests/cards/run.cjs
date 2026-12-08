@@ -10,8 +10,10 @@ globalThis.document = { body: {} }
 
 const GOLDEN = require("./fixtures.cjs")
 const GOLDEN_CHARTS = require("./fixtures-charts.cjs")
+const GOLDEN_INPUTS = require("./fixtures-inputs.cjs")
 const COMPONENTS = ["Card", "Stack", "Text", "Tag", "Metric", "Divider", "Table", "BarChart", "LineChart", "ColumnChart", "PieChart", "Progress", "Steps", "Button", "Buttons",
-  "Choice", "MultiChoice", "TextField", "Slider", "Toggle", "ColorField", "ImageChoice", "Image", "Gallery"]
+  "Choice", "MultiChoice", "TextField", "Slider", "Toggle", "ColorField", "ImageChoice", "Rank", "DateField", "Calendar",
+  "Image", "Gallery", "ImageCompare"]
 const STYLE_PROP = /^(class|className|style|css|color|colour|background|bg|width|height|size|font|fontSize|px|tw)$/i
 
 async function main() {
@@ -44,6 +46,10 @@ async function main() {
     ok(() => assert.deepEqual(charts.meta.errors, [], "chart golden programs parse with no errors"))
     ok(() => assert.deepEqual(charts.meta.unresolved, [], "chart golden programs resolve every name"))
     ok(() => assert.equal(charts.root?.props?.children?.length, 9, "every chart golden statement is reachable from its root"))
+    const inputs = m.parse(GOLDEN_INPUTS)
+    ok(() => assert.deepEqual(inputs.meta.errors, [], "input golden programs parse with no errors"))
+    ok(() => assert.deepEqual(inputs.meta.unresolved, [], "input golden programs resolve every name"))
+    ok(() => assert.equal(inputs.root?.props?.children?.length, 9, "every input golden statement is reachable from its root"))
 
     // Prompt: every component signature, no tool calls.
     const contract = m.leafCardsAuthoringContract()
@@ -99,6 +105,20 @@ async function main() {
     ok(() => assert.match(figures, /data-state="done"[\s\S]*aria-current="step"[\s\S]*data-state="todo"/, "Steps mark done, current and to-do in order"))
     ok(() => assert.match(figures, /data-slot="leaf-card-sparkline"/, "a Metric with a trend draws a sparkline"))
     ok(() => assert.match(figures, /--leaf-series-1:#D4AA4F/, "chart slots carry the series colours"))
+
+    // Inputs render on the server too: no media without a safe URL, a ranking in its bound order, real dates only.
+    const inputsHtml = m.render("```openui-lang\n" + GOLDEN_INPUTS + "\n```\n")
+    ok(() => assert.match(inputsHtml, /data-slot="leaf-card-compare"[\s\S]*src="\/api\/assets\/a.png"[\s\S]*src="\/api\/assets\/b.png"/, "ImageCompare shows both images"))
+    ok(() => assert.match(inputsHtml, /aria-label="Wipe between Draft and Final"/, "the wipe is a labelled range"))
+    ok(() => assert.match(inputsHtml, /data-slot="leaf-card-rank"/))
+    ok(() => assert.match(inputsHtml, /type="date"[^>]*min="2026-12-01"/, "DateField is a date input with its bounds"))
+    ok(() => assert.match(inputsHtml, /type="datetime-local"/, "DateField with time is a date-time input"))
+    ok(() => assert.match(inputsHtml, /data-slot="leaf-card-calendar-month"[^>]*>December 2026</, "Calendar opens on its month"))
+    ok(() => assert.equal((inputsHtml.match(/role="gridcell"/g) || []).length, 35, "December 2026 is five Monday-first weeks"))
+    ok(() => assert.match(inputsHtml, /data-date="2026-12-24"[^>]*aria-label="[^"]*1 event"/, "event days say how many events they hold"))
+    ok(() => assert.match(inputsHtml, /data-slot="leaf-card-bars" role="radiogroup"/, "a named BarChart is pickable"))
+    const unsafeCompare = m.render('```openui-lang\nroot = Card("x", [ImageCompare("javascript:alert(1)", "/api/assets/b.png")])\n```\n')
+    ok(() => assert.doesNotMatch(unsafeCompare, /javascript:/, "unsafe compare media never reaches the DOM"))
 
     console.log(`cards: ${checks} checks passed`)
   } finally {

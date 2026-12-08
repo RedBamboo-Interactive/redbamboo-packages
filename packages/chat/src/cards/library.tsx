@@ -32,10 +32,11 @@ import {
   TableRow,
   cn,
 } from "@redbamboo/ui"
-import { Suspense, createContext, lazy, useContext, useId, type ReactNode } from "react"
+import { Suspense, lazy, useContext, useId, type ReactNode } from "react"
 import { z } from "zod/v4"
-import { safeCardMediaSrc } from "./card-values"
+import { CardMediaContext, CardSendContext, CardStatusContext, FieldLabel, ITEM_RESET, LIST_RESET, optionClass, str, useMediaSrc } from "./card-shared"
 import { progressRatio, sparklinePath, trendPoints } from "./chart-data"
+import { Calendar, DateField, ImageCompare, Rank } from "./interactive"
 import { IMAGE_OPTION_GRID, ImageOptionTile } from "./primitives"
 
 /*
@@ -51,22 +52,8 @@ import { IMAGE_OPTION_GRID, ImageOptionTile } from "./primitives"
 
 export const LEAF_CARDS_LIBRARY_ID = "leaf-cards@1"
 
-/** What the host shows under a card: whether the Agent can see it and whether it was sent. */
-/** What the host says about a card's state: shown as a small mark in the header, only once there is something to say. */
-export const CardStatusContext = createContext<{ label: string; detail: string } | null>(null)
-/** Whether a host can deliver Send here. Without one, sending buttons are disabled rather than silently dead. */
-export const CardSendContext = createContext(false)
-/** Resolves media URLs like the surrounding message does. */
-export const CardMediaContext = createContext<((src: string) => string | undefined) | undefined>(undefined)
+export { CardMediaContext, CardSendContext, CardStatusContext }
 
-function useMediaSrc(src: unknown): string | undefined {
-  const resolve = useContext(CardMediaContext)
-  const safe = safeCardMediaSrc(typeof src === "string" ? src : "")
-  if (!safe) return undefined
-  return resolve?.(safe) ?? safe
-}
-
-const str = (value: unknown) => (value == null ? "" : String(value))
 
 // ── Structure ──────────────────────────────────────────────────────────────────────────
 
@@ -218,31 +205,50 @@ const Table = defineComponent({
 
 const BarChart = defineComponent({
   name: "BarChart",
-  description: "Horizontal bars. labels and values are parallel lists; unit is appended to each value.",
+  description: "Horizontal bars. labels and values are parallel lists; unit is appended to each value. With name (and value bound to a $variable), the person can pick one label by tapping its mark; the bound value is that label.",
   props: z.object({
     labels: z.array(z.string()),
     values: z.array(z.number()),
     unit: z.string().optional(),
+    name: z.string().optional(),
+    value: reactive(z.string().optional()),
   }),
   component: ({ props }) => {
+    const pick = usePick(props.name, props.value)
     const values = (props.values ?? []).map(v => (typeof v === "number" && Number.isFinite(v) ? v : 0))
     const max = Math.max(1, ...values.map(Math.abs))
+    const row = "grid grid-cols-[minmax(4.5rem,min(12rem,35%))_1fr_auto] items-center gap-3 text-xs"
     return (
-      <div data-slot="leaf-card-bars" className="flex flex-col gap-1.5">
-        {(props.labels ?? []).map((label, i) => (
-          <div key={i} className="grid grid-cols-[minmax(6rem,12rem)_1fr_auto] items-center gap-3 text-xs">
-            <span className="truncate text-muted-foreground">{str(label)}</span>
-            <span className="h-2 overflow-hidden rounded-full bg-muted">
-              <span className="block h-full rounded-full bg-primary transition-[width] duration-300"
-                style={{ width: `${(Math.abs(values[i] ?? 0) / max) * 100}%` }} />
-            </span>
-            <span className="tabular-nums">{values[i] ?? ""}{str(props.unit)}</span>
-          </div>
-        ))}
+      <div data-slot="leaf-card-bars" role={pick.onPick ? "radiogroup" : undefined} className="flex flex-col gap-1.5">
+        {(props.labels ?? []).map((label, i) => {
+          const on = pick.picked === str(label)
+          const cells = (
+            <>
+              <span className={cn("truncate text-left", on ? "font-medium text-foreground" : "text-muted-foreground")}>{str(label)}</span>
+              <span className="h-2 overflow-hidden rounded-full bg-muted">
+                <span className={cn("block h-full rounded-full bg-primary transition-[width,opacity] duration-300", pick.picked && !on && "opacity-35")}
+                  style={{ width: `${(Math.abs(values[i] ?? 0) / max) * 100}%` }} />
+              </span>
+              <span className="tabular-nums">{values[i] ?? ""}{str(props.unit)}</span>
+            </>
+          )
+          return pick.onPick
+            ? <button key={i} type="button" role="radio" aria-checked={on} disabled={pick.disabled} onClick={() => pick.onPick!(str(label))}
+                className={cn(row, "-mx-1.5 rounded-md px-1.5 py-0.5 outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring-a50 disabled:opacity-50")}>{cells}</button>
+            : <div key={i} className={row}>{cells}</div>
+        })}
       </div>
     )
   },
 })
+
+/** A chart's optional picking: bound only when the Agent gave it a name. */
+function usePick(name: string | undefined, value: unknown): { picked?: string; onPick?: (label: string) => void; disabled?: boolean } {
+  const field = useStateField(name ?? "", value)
+  const streaming = useIsStreaming()
+  if (!name) return {}
+  return { picked: typeof field.value === "string" ? field.value : undefined, onPick: label => field.setValue(label), disabled: streaming }
+}
 
 // The series colours: a fixed categorical order validated for colour-vision deficiency on the light and dark card
 // surfaces, with their own dark steps (not a flip). Set here as properties so hosts that do not load chat.css get them.
@@ -268,19 +274,22 @@ function ChartSlot({ kind, square, children }: { kind: string; square?: boolean;
 
 const LineChart = defineComponent({
   name: "LineChart",
-  description: "Values over an ordered axis such as time: one line per series. labels run along the axis; series is a list of value lists, each parallel to labels; names names each series (a legend appears from two). unit is appended to values. area true adds a light wash under the lines. Up to 6 series.",
+  description: "Values over an ordered axis such as time: one line per series. labels run along the axis; series is a list of value lists, each parallel to labels; names names each series (a legend appears from two). unit is appended to values. area true adds a light wash under the lines. Up to 6 series. With name (and value bound to a $variable), the person can pick one label by tapping its point; the bound value is that label.",
   props: z.object({
     labels: z.array(z.string()),
     series: z.array(z.array(z.number())),
     names: z.array(z.string()).optional(),
     unit: z.string().optional(),
     area: z.boolean().optional(),
+    name: z.string().optional(),
+    value: reactive(z.string().optional()),
   }),
   component: ({ props }) => {
     const streaming = useIsStreaming()
+    const pick = usePick(props.name, props.value)
     return (
       <ChartSlot kind="line">
-        <LineChartView labels={props.labels} values={props.series} names={props.names} unit={props.unit} area={props.area} animate={!streaming} />
+        <LineChartView labels={props.labels} values={props.series} names={props.names} unit={props.unit} area={props.area} animate={!streaming} pick={pick} />
       </ChartSlot>
     )
   },
@@ -288,19 +297,22 @@ const LineChart = defineComponent({
 
 const ColumnChart = defineComponent({
   name: "ColumnChart",
-  description: "Vertical columns per label, to compare categories across one or more series. series is a list of value lists, each parallel to labels; names names each series. stacked true stacks the series into one column per label (parts of a total). Up to 6 series.",
+  description: "Vertical columns per label, to compare categories across one or more series. series is a list of value lists, each parallel to labels; names names each series. stacked true stacks the series into one column per label (parts of a total). Up to 6 series. With name (and value bound to a $variable), the person can pick one label by tapping its column; the bound value is that label.",
   props: z.object({
     labels: z.array(z.string()),
     series: z.array(z.array(z.number())),
     names: z.array(z.string()).optional(),
     unit: z.string().optional(),
     stacked: z.boolean().optional(),
+    name: z.string().optional(),
+    value: reactive(z.string().optional()),
   }),
   component: ({ props }) => {
     const streaming = useIsStreaming()
+    const pick = usePick(props.name, props.value)
     return (
       <ChartSlot kind="column">
-        <ColumnChartView labels={props.labels} values={props.series} names={props.names} unit={props.unit} stacked={props.stacked} animate={!streaming} />
+        <ColumnChartView labels={props.labels} values={props.series} names={props.names} unit={props.unit} stacked={props.stacked} animate={!streaming} pick={pick} />
       </ChartSlot>
     )
   },
@@ -308,17 +320,20 @@ const ColumnChart = defineComponent({
 
 const PieChart = defineComponent({
   name: "PieChart",
-  description: "A donut showing one whole split into 2 to 6 parts, with each part's share. labels and values are parallel; past 6 parts the smallest fold into Other. To compare close values, use BarChart instead.",
+  description: "A donut showing one whole split into 2 to 6 parts, with each part's share. labels and values are parallel; past 6 parts the smallest fold into Other. To compare close values, use BarChart instead. With name (and value bound to a $variable), the person can pick one label by tapping its slice; the bound value is that label.",
   props: z.object({
     labels: z.array(z.string()),
     values: z.array(z.number()),
     unit: z.string().optional(),
+    name: z.string().optional(),
+    value: reactive(z.string().optional()),
   }),
   component: ({ props }) => {
     const streaming = useIsStreaming()
+    const pick = usePick(props.name, props.value)
     return (
       <ChartSlot kind="pie" square>
-        <PieChartView labels={props.labels} values={props.values} unit={props.unit} animate={!streaming} />
+        <PieChartView labels={props.labels} values={props.values} unit={props.unit} animate={!streaming} pick={pick} />
       </ChartSlot>
     )
   },
@@ -363,12 +378,12 @@ const Steps = defineComponent({
     const items = props.items ?? []
     const done = Math.max(0, Math.min(items.length, Math.floor(typeof props.done === "number" ? props.done : 0)))
     return (
-      <ol data-slot="leaf-card-steps" className="flex flex-col">
+      <ol data-slot="leaf-card-steps" className="flex flex-col" style={LIST_RESET}>
         {items.map((item, i) => {
           const state = i < done ? "done" : i === done ? "current" : "todo"
           const detail = props.details?.[i]
           return (
-            <li key={i} data-state={state} aria-current={state === "current" ? "step" : undefined} className="relative flex gap-3 pb-3 last:pb-0">
+            <li key={i} data-state={state} aria-current={state === "current" ? "step" : undefined} className="relative flex gap-3 pb-3 last:pb-0" style={ITEM_RESET}>
               {i < items.length - 1 && (
                 <span aria-hidden className={cn("absolute left-[9px] top-5 bottom-0 w-px", i < done ? "bg-primary" : "bg-foreground-a10")} />
               )}
@@ -429,19 +444,6 @@ const Buttons = defineComponent({
 
 // ── Inputs ─────────────────────────────────────────────────────────────────────────────
 
-function FieldLabel({ htmlFor, label, value }: { htmlFor?: string; label: string; value?: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 text-sm">
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {value != null && <span className="text-xs tabular-nums text-muted-foreground">{value}</span>}
-    </div>
-  )
-}
-
-const optionClass = (on: boolean) => cn(
-  "rounded-lg px-3 py-1.5 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring-a50 disabled:opacity-50",
-  on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-)
 
 const Choice = defineComponent({
   name: "Choice",
@@ -686,7 +688,7 @@ export const leafCards = createLibrary({
     Card, Stack, Text, Tag, Metric, Divider,
     Table, BarChart, LineChart, ColumnChart, PieChart, Progress, Steps,
     Button, Buttons,
-    Choice, MultiChoice, TextField, Slider, Toggle, ColorField, ImageChoice,
-    Image, Gallery,
+    Choice, MultiChoice, TextField, Slider, Toggle, ColorField, ImageChoice, Rank, DateField, Calendar,
+    Image, Gallery, ImageCompare,
   ],
 })
