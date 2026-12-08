@@ -85,7 +85,7 @@ const Card = defineComponent({
     const statusMark = status && <span data-slot="leaf-card-status" title={status.detail} className="shrink-0 text-xs text-muted-foreground">{status.label}</span>
     if (props.frame === "none") {
       return (
-        <div data-slot="leaf-card" data-frame="none" className="flex w-full flex-col gap-3 font-sans">
+        <div data-slot="leaf-card" data-frame="none" className="flex w-full flex-col gap-3 py-3 font-sans">
           {(title || subtitle || statusMark) && (
             <div className="flex items-baseline gap-3">
               <div className="min-w-0 flex-1">
