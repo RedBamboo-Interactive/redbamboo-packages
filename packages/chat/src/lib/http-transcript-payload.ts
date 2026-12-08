@@ -57,12 +57,13 @@ export async function fetchToolField(
   ref: ToolFieldRef,
   range: TranscriptPayloadRange,
   signal: AbortSignal,
+  request: (url: string, init: RequestInit) => Promise<Response> = fetch,
 ): Promise<TranscriptPayloadChunk> {
   if (!Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end)
       || range.start < 0 || range.end <= range.start || range.end - range.start > TOOL_FIELD_PREVIEW_BYTES) {
     throw new RangeError("Invalid tool field preview range")
   }
-  const response = await fetch(url, {
+  const response = await request(url, {
     credentials: "include",
     cache: "no-store",
     signal,

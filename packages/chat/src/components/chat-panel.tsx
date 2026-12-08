@@ -91,7 +91,8 @@ export function ChatPanel(props: ChatPanelProps) {
   const toolDetails = {
     loadToolField: props.loadToolField,
     getToolFieldDownloadUrl: props.getToolFieldDownloadUrl,
-    toolDetailScopeKey: props.toolDetailScopeKey !== undefined || props.loadToolField || props.getToolFieldDownloadUrl
+    downloadToolField: props.downloadToolField,
+    toolDetailScopeKey: props.toolDetailScopeKey !== undefined || props.loadToolField || props.getToolFieldDownloadUrl || props.downloadToolField
       ? JSON.stringify([sessionId, props.toolDetailScopeKey]) : undefined,
   }
   const runningBackgroundTasks = useMemo(() => filterRunningTasks(backgroundTasks), [backgroundTasks])

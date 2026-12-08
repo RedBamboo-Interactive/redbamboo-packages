@@ -167,6 +167,8 @@ export interface ToolDetailProps {
   loadToolField?: ToolFieldLoader
   /** An authorized browser URL that serves the entire field as a streamed attachment. */
   getToolFieldDownloadUrl?: (ref: ToolFieldRef) => string | undefined
+  /** Save the complete field through the host's signed browser transport. */
+  downloadToolField?: (ref: ToolFieldRef) => Promise<void>
   /** Change this when the active discussion, session, or transcript epoch changes. */
   toolDetailScopeKey?: string
 }

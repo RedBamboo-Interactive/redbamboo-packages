@@ -233,7 +233,7 @@ export const ChatMessage = memo(function ChatMessage({
   loadTranscriptPayload,
   getTranscriptPayloadMediaUrl,
   getTranscriptPayloadDownloadUrl,
-  loadToolField, getToolFieldDownloadUrl, toolDetailScopeKey,
+  loadToolField, getToolFieldDownloadUrl, downloadToolField, toolDetailScopeKey,
   assistantAvatar,
   senderName,
   senderAvatarUrl,
@@ -573,7 +573,7 @@ export const ChatMessage = memo(function ChatMessage({
               <PartFrieze blockId={block.id} parts={group.parts} allParts={block.parts} turnOrigins={turnOrigins} isLive={group.isLive} awaitingApproval={approvals}
                 density={friezeDensity} eventOnly={friezeDensity === "minimal" && isEventBlock(block)}
                 {...(twins ? { rowJobs: twins, drawsJobs: i === lastFrieze, onStopJob } : {})} resolveFileLink={resolveFileLink} resolveImageSrc={resolveImageSrc} resolveEventLink={resolveEventLink} resolveAgentNote={resolveAgentNote} renderEventDetails={renderEventDetails} resolveEventQueueStatus={resolveEventQueueStatus} resolveAgentInfo={resolveAgentInfo} loadTranscriptPayload={loadTranscriptPayload} getTranscriptPayloadDownloadUrl={getTranscriptPayloadDownloadUrl}
-                loadToolField={loadToolField} getToolFieldDownloadUrl={getToolFieldDownloadUrl} toolDetailScopeKey={toolDetailScopeKey} />
+                loadToolField={loadToolField} getToolFieldDownloadUrl={getToolFieldDownloadUrl} downloadToolField={downloadToolField} toolDetailScopeKey={toolDetailScopeKey} />
               {friezeApprovals(group.parts).map(approvalCard)}
             </div>
           )
@@ -1151,7 +1151,7 @@ export function PartModal(props: PartModalProps) {
 const SQUARE_DIALOG_MAX_WIDTH = "min(42rem, calc(100vw - 2rem))"
 const EXCHANGE_DIALOG_MAX_HEIGHT = "min(70svh, 40rem)"
 
-function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navigation, minHeight, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl, loadToolField, getToolFieldDownloadUrl, breadcrumb, background }: PartModalProps & {
+function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navigation, minHeight, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl, loadToolField, getToolFieldDownloadUrl, downloadToolField, breadcrumb, background }: PartModalProps & {
   breadcrumb?: React.ReactNode
   background?: React.ReactNode
 }) {
@@ -1404,7 +1404,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
             <p className="mb-2 break-all font-mono text-xs text-text-muted">{part.toolActivity.target.path}</p>
           )}
           {fieldKey && <ToolFieldDetails key={fieldKey} sections={fields} loadToolField={loadToolField}
-            getToolFieldDownloadUrl={getToolFieldDownloadUrl} />}
+            getToolFieldDownloadUrl={getToolFieldDownloadUrl} downloadToolField={downloadToolField} />}
           {part.questionAnswers && (
             <dl className="space-y-4 text-sm" data-slot="answered-question-details">
               {part.questionAnswers.map((entry, index) => (

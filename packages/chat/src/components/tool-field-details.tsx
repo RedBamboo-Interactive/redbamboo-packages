@@ -9,7 +9,7 @@ export interface ToolFieldSection {
 }
 
 /** A single visible page. Addresses include the field state so old bytes disappear on invalidation. */
-export function ToolFieldDetails({ sections, loadToolField, getToolFieldDownloadUrl }: ToolDetailProps & {
+export function ToolFieldDetails({ sections, loadToolField, getToolFieldDownloadUrl, downloadToolField }: ToolDetailProps & {
   sections: readonly ToolFieldSection[]
 }) {
   const [selected, setSelected] = useState(0)
@@ -27,7 +27,7 @@ export function ToolFieldDetails({ sections, loadToolField, getToolFieldDownload
           ))}
         </div>
       )}
-      <ToolFieldPreview key={selected} section={section} load={loadToolField} downloadUrl={getToolFieldDownloadUrl}
+      <ToolFieldPreview key={selected} section={section} load={loadToolField} downloadUrl={getToolFieldDownloadUrl} downloadField={downloadToolField}
         openedArguments={openedArguments} rememberArguments={selected === 0 && section.ref.field === "arguments" ? setOpenedArguments : undefined} />
     </div>
   )
@@ -39,16 +39,18 @@ type ReadState =
   | { status: "error"; code?: number }
   | { status: "ready"; preview: Preview }
 
-function ToolFieldPreview({ section, load, downloadUrl, openedArguments, rememberArguments }: {
+function ToolFieldPreview({ section, load, downloadUrl, downloadField, openedArguments, rememberArguments }: {
   section: ToolFieldSection
   load: ToolDetailProps["loadToolField"]
   downloadUrl: ToolDetailProps["getToolFieldDownloadUrl"]
+  downloadField: ToolDetailProps["downloadToolField"]
   openedArguments?: string
   rememberArguments?: (text: string | undefined) => void
 }) {
   const ref = section.ref
   const [read, setRead] = useState<{ start: number; total?: number }>({ start: 0 })
   const [state, setState] = useState<ReadState>({ status: "loading" })
+  const [saveState, setSaveState] = useState<"saving" | "error">()
   const decoder = useRef<TextDecoder | null>(null)
   const latest = useRef({ ref, load, rememberArguments })
   latest.current = { ref, load, rememberArguments }
@@ -98,13 +100,28 @@ function ToolFieldPreview({ section, load, downloadUrl, openedArguments, remembe
   const download = ref.state === "available" && ref.length !== 0 && state.status !== "error" ? downloadUrl?.(ref) : undefined
   const preview = state.status === "ready" ? state.preview : undefined
   const complete = preview?.start === 0 && preview.end === preview.total
+  const save = async () => {
+    if (!downloadField) return
+    setSaveState("saving")
+    try {
+      await downloadField(ref)
+      setSaveState(undefined)
+    } catch (error) {
+      setSaveState(error instanceof DOMException && error.name === "AbortError" ? undefined : "error")
+    }
+  }
   const button = "rounded-md bg-overlay-6 px-2 py-1 text-xs text-text-muted hover:text-contrast"
   return (
     <section aria-label={section.label} className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-[10px] font-semibold uppercase text-text-muted">{section.label}</h3>
-        {download && <a href={download} download className={button}>Download {section.label.toLowerCase()}</a>}
+        {download && (downloadField ? (
+          <button type="button" disabled={saveState === "saving"} onClick={() => void save()} className={button}>
+            {saveState === "saving" ? "Saving…" : "Download " + section.label.toLowerCase()}
+          </button>
+        ) : <a href={download} download className={button}>Download {section.label.toLowerCase()}</a>)}
       </div>
+      {saveState === "error" && <p role="status" className="text-xs text-text-muted">Could not save tool detail.</p>}
       {status ? <p role="status" className="text-xs text-text-muted">{status}</p>
         : state.status === "loading" ? <p role="status" className="text-xs text-text-muted">Loading tool detail…</p>
         : state.status === "error" ? (
