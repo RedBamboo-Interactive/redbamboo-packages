@@ -24,7 +24,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
-import { formatShare, formatTick, formatValue, parts, seriesData, type Part, type SeriesData } from "./chart-data"
+import { donutCentre, formatShare, formatTick, formatValue, parts, seriesData, type Part, type SeriesData } from "./chart-data"
 
 const HEIGHT = 220
 const series = (i: number) => `var(--leaf-series-${i + 1})`
@@ -204,7 +204,7 @@ export function ColumnChartView({ labels, values, names, unit, stacked, animate 
 
 export function PieChartView({ labels, values, unit, animate }: { labels: unknown; values: unknown; unit?: string; animate: boolean }) {
   const shown = parts(labels, values)
-  const total = shown.reduce((sum, p) => sum + p.value, 0)
+  const centre = donutCentre(shown, unit)
   const color = (p: Part, i: number) => (p.other ? OTHER : series(i))
   const label = `Donut chart: ${shown.map(p => `${p.name} ${formatShare(p.share)}`).join(", ")}`
   return (
@@ -226,10 +226,12 @@ export function PieChartView({ labels, values, unit, animate }: { labels: unknow
             </Pie>
           </RechartsPieChart>
         </ResponsiveContainer>
-        <div aria-hidden className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-lg font-semibold text-foreground">{formatValue(total, unit)}</span>
-          <span className="text-xs text-muted-foreground">total</span>
-        </div>
+        {centre && (
+          <div aria-hidden className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-[22%] text-center">
+            <span className="text-lg font-semibold text-foreground">{centre.value}</span>
+            <span className="max-w-full truncate text-xs text-muted-foreground">{centre.caption}</span>
+          </div>
+        )}
       </div>
     </ChartFrame>
   )

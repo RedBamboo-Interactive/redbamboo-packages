@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { MAX_SERIES, formatShare, formatTick, formatValue, parts, progressRatio, seriesData, sparklinePath, trendPoints } from "./chart-data.ts"
+import { MAX_SERIES, donutCentre, formatShare, formatTick, formatValue, parts, progressRatio, seriesData, sparklinePath, trendPoints } from "./chart-data.ts"
 
 test("series become rows parallel to the labels, with gaps for anything missing", () => {
   const data = seriesData(["Mon", "Tue", "Wed"], [[1, 2, 3], [4, "x", null]], ["Nova", "Code"])
@@ -67,4 +67,11 @@ test("progress clamps to its maximum", () => {
   assert.equal(progressRatio(12, 10), 1)
   assert.equal(progressRatio(-1, 10), 0)
   assert.equal(progressRatio(1, 0), 0)
+})
+
+test("a donut of percentages names its largest part; anything else shows its total", () => {
+  assert.deepEqual(donutCentre(parts(["Sword", "Shield", "Dodge"], [41, 22, 37]), " %"), { value: "41 %", caption: "Sword" })
+  assert.deepEqual(donutCentre(parts(["a", "b"], [14, 13]), "%"), { value: "14%", caption: "a" })
+  assert.deepEqual(donutCentre(parts(["a", "b"], [14, 13]), " h"), { value: "27 h", caption: "total" })
+  assert.equal(donutCentre([], " h"), null)
 })

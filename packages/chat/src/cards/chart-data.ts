@@ -120,3 +120,16 @@ export function progressRatio(value: unknown, max: unknown): number {
   if (m <= 0) return 0
   return Math.min(1, Math.max(0, v / m))
 }
+
+/**
+ * What the middle of a donut says. A total of shares ("100 %") says nothing, so when the unit is a percentage the
+ * centre names the largest part instead; otherwise it is the total.
+ */
+export function donutCentre(shown: Part[], unit?: string): { value: string; caption: string } | null {
+  if (shown.length === 0) return null
+  if ((unit ?? "").trim() === "%") {
+    const top = shown.reduce((a, b) => (b.value > a.value ? b : a))
+    return { value: formatValue(top.value, unit), caption: top.name }
+  }
+  return { value: formatValue(shown.reduce((sum, p) => sum + p.value, 0), unit), caption: "total" }
+}
