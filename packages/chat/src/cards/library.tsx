@@ -1,0 +1,514 @@
+import "./devtools-guard"
+import {
+  ACTION_STEPS,
+  action,
+  createLibrary,
+  defineComponent,
+  reactive,
+  useIsStreaming,
+  useStateField,
+  useTriggerAction,
+  type ActionPlan,
+} from "@openuidev/react-lang"
+import {
+  Badge,
+  Button as UiButton,
+  Card as UiCard,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+  Input,
+  Label,
+  Separator,
+  Slider as UiSlider,
+  Switch,
+  Table as UiTable,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  cn,
+} from "@redbamboo/ui"
+import { createContext, useContext, useId, type ReactNode } from "react"
+import { z } from "zod/v4"
+import { safeCardMediaSrc } from "./card-values"
+
+/*
+ * leaf-cards@1: the components an Agent may use in a card.
+ *
+ * Every component wraps @redbamboo/ui and uses semantic tokens only, so cards follow light, dark, contrast and
+ * cozy like the rest of Leaf. No schema exposes className, style, colours or pixel sizes: the Agent chooses
+ * meaning (a variant, a tone), never looks.
+ *
+ * Stored messages call components positionally. Props are append-only: never reorder or remove one, and give a
+ * new required prop a default. A breaking change becomes a new library id.
+ */
+
+export const LEAF_CARDS_LIBRARY_ID = "leaf-cards@1"
+
+/** What the host shows under a card: whether the Agent can see it and whether it was sent. */
+export const CardFooterContext = createContext<ReactNode>(null)
+/** Whether a host can deliver Send here. Without one, sending buttons are disabled rather than silently dead. */
+export const CardSendContext = createContext(false)
+/** Resolves media URLs like the surrounding message does. */
+export const CardMediaContext = createContext<((src: string) => string | undefined) | undefined>(undefined)
+
+function useMediaSrc(src: unknown): string | undefined {
+  const resolve = useContext(CardMediaContext)
+  const safe = safeCardMediaSrc(typeof src === "string" ? src : "")
+  if (!safe) return undefined
+  return resolve?.(safe) ?? safe
+}
+
+const str = (value: unknown) => (value == null ? "" : String(value))
+
+// ── Structure ──────────────────────────────────────────────────────────────────────────
+
+const Card = defineComponent({
+  name: "Card",
+  description: "Root of every card: a title, children top to bottom, and an optional subtitle.",
+  props: z.object({
+    title: z.string(),
+    children: z.array(z.any()),
+    subtitle: z.string().optional(),
+  }),
+  component: ({ props, renderNode }) => {
+    const footer = useContext(CardFooterContext)
+    return (
+      <UiCard data-slot="leaf-card" className="max-w-2xl font-sans">
+        <CardHeader>
+          <CardTitle>{str(props.title)}</CardTitle>
+          {props.subtitle && <CardDescription>{str(props.subtitle)}</CardDescription>}
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">{renderNode(props.children)}</CardContent>
+        {footer && <CardFooter className="border-t py-2.5 text-xs text-muted-foreground">{footer}</CardFooter>}
+      </UiCard>
+    )
+  },
+})
+
+const Stack = defineComponent({
+  name: "Stack",
+  description: 'Lays children out. direction "row" puts them side by side and wraps; default "column".',
+  props: z.object({
+    children: z.array(z.any()),
+    direction: z.enum(["row", "column"]).optional(),
+  }),
+  component: ({ props, renderNode }) => (
+    <div data-slot="leaf-card-stack" className={cn("flex gap-3", props.direction === "row" ? "flex-row flex-wrap *:min-w-36 *:flex-1" : "flex-col")}>
+      {renderNode(props.children)}
+    </div>
+  ),
+})
+
+const Text = defineComponent({
+  name: "Text",
+  description: 'A paragraph. tone "muted" for secondary notes.',
+  props: z.object({
+    content: z.string(),
+    tone: z.enum(["normal", "muted"]).optional(),
+  }),
+  component: ({ props }) => (
+    <p className={cn("text-sm leading-relaxed", props.tone === "muted" && "text-muted-foreground")}>{str(props.content)}</p>
+  ),
+})
+
+const Tag = defineComponent({
+  name: "Tag",
+  description: "A small status pill.",
+  props: z.object({
+    label: z.string(),
+    variant: z.enum(["default", "secondary", "outline", "destructive"]).optional(),
+  }),
+  component: ({ props }) => <Badge variant={props.variant ?? "secondary"}>{str(props.label)}</Badge>,
+})
+
+const Metric = defineComponent({
+  name: "Metric",
+  description: "One headline value with its label and an optional short hint.",
+  props: z.object({
+    label: z.string(),
+    value: z.union([z.string(), z.number()]),
+    hint: z.string().optional(),
+  }),
+  component: ({ props }) => (
+    <div data-slot="leaf-card-metric" className="rounded-lg bg-muted/50 px-3 py-2.5 ring-1 ring-foreground-a10">
+      <div className="text-xs text-muted-foreground">{str(props.label)}</div>
+      <div className="text-xl font-semibold tabular-nums">{str(props.value)}</div>
+      {props.hint && <div className="text-xs text-muted-foreground">{str(props.hint)}</div>}
+    </div>
+  ),
+})
+
+const Divider = defineComponent({
+  name: "Divider",
+  description: "A thin separator between sections.",
+  props: z.object({}),
+  component: () => <Separator />,
+})
+
+// ── Data ───────────────────────────────────────────────────────────────────────────────
+
+const Table = defineComponent({
+  name: "Table",
+  description: "A table. columns are header labels; rows is a list of rows, each a list of cells (text, numbers or Tag).",
+  props: z.object({
+    columns: z.array(z.string()),
+    rows: z.array(z.array(z.any())),
+  }),
+  component: ({ props, renderNode }) => (
+    <UiTable>
+      <TableHeader>
+        <TableRow>{(props.columns ?? []).map((c, i) => <TableHead key={i}>{str(c)}</TableHead>)}</TableRow>
+      </TableHeader>
+      <TableBody>
+        {(props.rows ?? []).map((row, r) => (
+          <TableRow key={r}>
+            {(Array.isArray(row) ? row : []).map((cell, c) => (
+              <TableCell key={c}>{cell !== null && typeof cell === "object" ? renderNode(cell) : str(cell)}</TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </UiTable>
+  ),
+})
+
+const BarChart = defineComponent({
+  name: "BarChart",
+  description: "Horizontal bars. labels and values are parallel lists; unit is appended to each value.",
+  props: z.object({
+    labels: z.array(z.string()),
+    values: z.array(z.number()),
+    unit: z.string().optional(),
+  }),
+  component: ({ props }) => {
+    const values = (props.values ?? []).map(v => (typeof v === "number" && Number.isFinite(v) ? v : 0))
+    const max = Math.max(1, ...values.map(Math.abs))
+    return (
+      <div data-slot="leaf-card-bars" className="flex flex-col gap-1.5">
+        {(props.labels ?? []).map((label, i) => (
+          <div key={i} className="grid grid-cols-[minmax(6rem,12rem)_1fr_auto] items-center gap-3 text-xs">
+            <span className="truncate text-muted-foreground">{str(label)}</span>
+            <span className="h-2 overflow-hidden rounded-full bg-muted">
+              <span className="block h-full rounded-full bg-primary transition-[width] duration-300"
+                style={{ width: `${(Math.abs(values[i] ?? 0) / max) * 100}%` }} />
+            </span>
+            <span className="tabular-nums">{values[i] ?? ""}{str(props.unit)}</span>
+          </div>
+        ))}
+      </div>
+    )
+  },
+})
+
+// ── Actions ────────────────────────────────────────────────────────────────────────────
+
+const Button = defineComponent({
+  name: "Button",
+  description:
+    'A button. action is usually @ToAssistant("what the person says", context); without one the label is sent. variant "default" is the main action.',
+  props: z.object({
+    label: z.string(),
+    action: action().optional(),
+    variant: z.enum(["default", "secondary", "outline", "ghost"]).optional(),
+  }),
+  component: ({ props }) => {
+    const trigger = useTriggerAction()
+    const streaming = useIsStreaming()
+    const canSend = useContext(CardSendContext)
+    const plan = props.action as ActionPlan | undefined
+    // No action sends the label; otherwise the button sends when any step is @ToAssistant.
+    const sends = !plan?.steps || plan.steps.some(step => step.type === ACTION_STEPS.ToAssistant)
+    return (
+      <UiButton variant={props.variant ?? "outline"} disabled={streaming || (sends && !canSend)}
+        onClick={() => trigger(str(props.label), undefined, plan)}>
+        {str(props.label)}
+      </UiButton>
+    )
+  },
+})
+
+const Buttons = defineComponent({
+  name: "Buttons",
+  description: "A row of Buttons.",
+  props: z.object({ buttons: z.array(Button.ref) }),
+  component: ({ props, renderNode }) => <div className="flex flex-wrap gap-2">{renderNode(props.buttons)}</div>,
+})
+
+// ── Inputs ─────────────────────────────────────────────────────────────────────────────
+
+function FieldLabel({ htmlFor, label, value }: { htmlFor?: string; label: string; value?: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 text-sm">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      {value != null && <span className="text-xs tabular-nums text-muted-foreground">{value}</span>}
+    </div>
+  )
+}
+
+const optionClass = (on: boolean) => cn(
+  "rounded-lg px-3 py-1.5 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring-a50 disabled:opacity-50",
+  on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+)
+
+const Choice = defineComponent({
+  name: "Choice",
+  description: "Pick one option. Bind value to a $variable so other statements react to it.",
+  props: z.object({
+    name: z.string(),
+    options: z.array(z.string()),
+    value: reactive(z.string().optional()),
+  }),
+  component: ({ props }) => {
+    const field = useStateField(props.name, props.value)
+    const streaming = useIsStreaming()
+    return (
+      <div role="radiogroup" data-slot="leaf-card-choice" className="flex w-fit flex-wrap gap-1 rounded-xl bg-muted/50 p-1 ring-1 ring-foreground-a10">
+        {(props.options ?? []).map(option => (
+          <button key={option} type="button" role="radio" aria-checked={field.value === option} disabled={streaming}
+            className={optionClass(field.value === option)} onClick={() => field.setValue(option)}>
+            {option}
+          </button>
+        ))}
+      </div>
+    )
+  },
+})
+
+const MultiChoice = defineComponent({
+  name: "MultiChoice",
+  description: "Pick any number of options. The bound value is the list of picked options.",
+  props: z.object({
+    name: z.string(),
+    options: z.array(z.string()),
+    value: reactive(z.array(z.string()).optional()),
+  }),
+  component: ({ props }) => {
+    const field = useStateField(props.name, props.value)
+    const streaming = useIsStreaming()
+    const picked = Array.isArray(field.value) ? (field.value as string[]) : []
+    return (
+      <div role="group" data-slot="leaf-card-multichoice" className="flex flex-wrap gap-1.5">
+        {(props.options ?? []).map(option => {
+          const on = picked.includes(option)
+          return (
+            <button key={option} type="button" aria-pressed={on} disabled={streaming}
+              className={cn(optionClass(on), !on && "ring-1 ring-foreground-a10")}
+              onClick={() => field.setValue(on ? picked.filter(p => p !== option) : [...picked, option])}>
+              {option}
+            </button>
+          )
+        })}
+      </div>
+    )
+  },
+})
+
+const TextField = defineComponent({
+  name: "TextField",
+  description: "Free text with a label. multiline true for a paragraph.",
+  props: z.object({
+    name: z.string(),
+    label: z.string(),
+    placeholder: z.string().optional(),
+    multiline: z.boolean().optional(),
+    value: reactive(z.string().optional()),
+  }),
+  component: ({ props }) => {
+    const field = useStateField(props.name, props.value)
+    const streaming = useIsStreaming()
+    const id = useId()
+    const value = typeof field.value === "string" ? field.value : ""
+    return (
+      <div className="flex flex-col gap-1.5">
+        <FieldLabel htmlFor={id} label={str(props.label)} />
+        {props.multiline ? (
+          <textarea id={id} value={value} placeholder={props.placeholder} disabled={streaming} rows={3}
+            onChange={e => field.setValue(e.target.value)}
+            className="w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring-a50 dark:bg-input-a30" />
+        ) : (
+          <Input id={id} value={value} placeholder={props.placeholder} disabled={streaming} onChange={e => field.setValue(e.target.value)} />
+        )}
+      </div>
+    )
+  },
+})
+
+const Slider = defineComponent({
+  name: "Slider",
+  description: "A number on a slider with a label. Bind value to a $variable to drive live text or metrics.",
+  props: z.object({
+    name: z.string(),
+    label: z.string(),
+    min: z.number(),
+    max: z.number(),
+    step: z.number().optional(),
+    value: reactive(z.number().optional()),
+  }),
+  component: ({ props }) => {
+    const field = useStateField(props.name, props.value)
+    const streaming = useIsStreaming()
+    const value = typeof field.value === "number" ? field.value : props.min
+    return (
+      <div className="flex flex-col gap-2">
+        <FieldLabel label={str(props.label)} value={value} />
+        <UiSlider min={props.min} max={props.max} step={props.step ?? 1} value={value} disabled={streaming} thumbLabel={str(props.label)}
+          onValueChange={v => field.setValue(Array.isArray(v) ? v[0] : v)} />
+      </div>
+    )
+  },
+})
+
+const Toggle = defineComponent({
+  name: "Toggle",
+  description: "An on/off switch with a label.",
+  props: z.object({
+    name: z.string(),
+    label: z.string(),
+    value: reactive(z.boolean().optional()),
+  }),
+  component: ({ props }) => {
+    const field = useStateField(props.name, props.value)
+    const streaming = useIsStreaming()
+    const id = useId()
+    return (
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor={id}>{str(props.label)}</Label>
+        <Switch id={id} checked={field.value === true} disabled={streaming} onCheckedChange={checked => field.setValue(!!checked)} />
+      </div>
+    )
+  },
+})
+
+const HEX = /^#[0-9a-f]{6}$/i
+
+const ColorField = defineComponent({
+  name: "ColorField",
+  description: "Pick a colour: suggested #rrggbb swatches plus any colour. The bound value is a #rrggbb string.",
+  props: z.object({
+    name: z.string(),
+    label: z.string(),
+    swatches: z.array(z.string()).optional(),
+    value: reactive(z.string().optional()),
+  }),
+  component: ({ props }) => {
+    const field = useStateField(props.name, props.value)
+    const streaming = useIsStreaming()
+    const current = typeof field.value === "string" && HEX.test(field.value) ? field.value.toLowerCase() : undefined
+    const swatches = (props.swatches ?? []).filter(s => HEX.test(s)).map(s => s.toLowerCase())
+    return (
+      <div className="flex flex-col gap-2">
+        <FieldLabel label={str(props.label)} value={current && <span className="font-mono">{current}</span>} />
+        <div className="flex flex-wrap items-center gap-2">
+          {swatches.map(swatch => (
+            <button key={swatch} type="button" aria-label={swatch} aria-pressed={current === swatch} disabled={streaming}
+              onClick={() => field.setValue(swatch)}
+              className={cn("size-7 rounded-full outline-none ring-offset-2 ring-offset-card transition-shadow focus-visible:ring-3 focus-visible:ring-ring-a50",
+                current === swatch ? "ring-2 ring-primary" : "ring-1 ring-foreground-a10")}
+              style={{ backgroundColor: swatch }} />
+          ))}
+          <label className={cn("relative flex size-7 cursor-pointer items-center justify-center rounded-full text-xs text-muted-foreground ring-1 ring-foreground-a10",
+            current && !swatches.includes(current) && "ring-2 ring-primary")}
+            style={current && !swatches.includes(current) ? { backgroundColor: current } : undefined}>
+            {!(current && !swatches.includes(current)) && "+"}
+            <input type="color" value={current ?? "#808080"} disabled={streaming} aria-label={`${str(props.label)}: any colour`}
+              onChange={e => field.setValue(e.target.value.toLowerCase())} className="absolute inset-0 cursor-pointer opacity-0" />
+          </label>
+        </div>
+      </div>
+    )
+  },
+})
+
+const ImageChoice = defineComponent({
+  name: "ImageChoice",
+  description: "Pick one image from thumbnails. images are URLs and labels their names; the bound value is the picked label.",
+  props: z.object({
+    name: z.string(),
+    images: z.array(z.string()),
+    labels: z.array(z.string()),
+    value: reactive(z.string().optional()),
+  }),
+  component: ({ props }) => {
+    const field = useStateField(props.name, props.value)
+    const streaming = useIsStreaming()
+    const labels = props.labels ?? []
+    return (
+      <div role="radiogroup" data-slot="leaf-card-image-choice" className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2">
+        {(props.images ?? []).map((src, i) => (
+          <ImageOption key={`${i}:${src}`} src={src} label={labels[i] ?? `Image ${i + 1}`} on={field.value === (labels[i] ?? `Image ${i + 1}`)}
+            disabled={streaming} onPick={label => field.setValue(label)} />
+        ))}
+      </div>
+    )
+  },
+})
+
+function ImageOption({ src, label, on, disabled, onPick }: { src: string; label: string; on: boolean; disabled: boolean; onPick: (label: string) => void }) {
+  const resolved = useMediaSrc(src)
+  return (
+    <button type="button" role="radio" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onPick(label)}
+      className={cn("flex flex-col gap-1.5 rounded-lg p-1 text-left outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring-a50",
+        on ? "bg-primary/15 ring-2 ring-primary" : "ring-1 ring-foreground-a10 hover:ring-foreground/30")}>
+      {resolved
+        ? <img src={resolved} alt={label} loading="lazy" className="aspect-square w-full rounded-md object-cover" />
+        : <span className="aspect-square w-full rounded-md bg-muted" />}
+      <span className={cn("truncate px-0.5 text-xs", on ? "text-foreground" : "text-muted-foreground")}>{label}</span>
+    </button>
+  )
+}
+
+// ── Media ──────────────────────────────────────────────────────────────────────────────
+
+function CardImage({ src, alt, caption }: { src: unknown; alt?: string; caption?: string }) {
+  const resolved = useMediaSrc(src)
+  return (
+    <figure data-slot="leaf-card-image" className="flex flex-col gap-1.5">
+      {resolved
+        ? <img src={resolved} alt={alt ?? caption ?? ""} loading="lazy" className="max-h-96 w-full rounded-lg object-contain ring-1 ring-foreground-a10" />
+        : <span className="h-24 rounded-lg bg-muted" />}
+      {caption && <figcaption className="text-xs text-muted-foreground">{caption}</figcaption>}
+    </figure>
+  )
+}
+
+const Image = defineComponent({
+  name: "Image",
+  description: "One image with optional alt text and caption.",
+  props: z.object({
+    src: z.string(),
+    alt: z.string().optional(),
+    caption: z.string().optional(),
+  }),
+  component: ({ props }) => <CardImage src={props.src} alt={props.alt} caption={props.caption} />,
+})
+
+const Gallery = defineComponent({
+  name: "Gallery",
+  description: "Several images in a grid, with optional parallel captions.",
+  props: z.object({
+    images: z.array(z.string()),
+    captions: z.array(z.string()).optional(),
+  }),
+  component: ({ props }) => (
+    <div data-slot="leaf-card-gallery" className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2">
+      {(props.images ?? []).map((src, i) => <CardImage key={`${i}:${src}`} src={src} caption={props.captions?.[i]} />)}
+    </div>
+  ),
+})
+
+export const leafCards = createLibrary({
+  id: LEAF_CARDS_LIBRARY_ID,
+  root: "Card",
+  components: [
+    Card, Stack, Text, Tag, Metric, Divider,
+    Table, BarChart,
+    Button, Buttons,
+    Choice, MultiChoice, TextField, Slider, Toggle, ColorField, ImageChoice,
+    Image, Gallery,
+  ],
+})

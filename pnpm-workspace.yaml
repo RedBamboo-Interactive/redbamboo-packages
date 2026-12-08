@@ -2,3 +2,5 @@ packages:
   - "packages/*"
 allowBuilds:
   esbuild: true
+  # Install-time telemetry to PostHog; never run it (see nova docs/interactive-cards.md).
+  "@openuidev/lang-core": false

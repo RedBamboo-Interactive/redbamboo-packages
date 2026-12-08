@@ -29,8 +29,9 @@ import { isUnsafeLinkHref, remarkUserText } from "../lib/user-markdown"
 import { rehypeColorSwatches } from "../lib/color-swatch"
 import { rehypeOrderedListMarkers } from "../lib/ordered-list-markers"
 import { codeBlockActionEntries, codeBlockSource, type HastLike } from "../lib/chat-actions"
-import { fencedBlockLanguage, type HastElementLike } from "../lib/host-blocks"
-import { useChatBlockRenderers, type ChatBlockRenderers } from "./host-blocks"
+import { fencedBlockLanguage, hostBlockKey, type HastElementLike } from "../lib/host-blocks"
+import { HostBlockScope, useChatBlockRenderers, useHostBlockScope, type ChatBlockRenderers } from "./host-blocks"
+import { BUILTIN_BLOCK_RENDERERS } from "../cards/builtin"
 
 type FileLinkResolver = (
   filePath: string,
@@ -316,13 +317,20 @@ function EntityMarkdownCard({ reference }: { reference: EntityEmbedReference }) 
  * A fenced block a host renders itself. Its source comes from the syntax tree, as Code Copy's does, so the
  * transcript, copy and export keep the authored lines.
  */
-function HostBlock({ node, renderers }: { node: HastElementLike | undefined; renderers: ChatBlockRenderers }) {
+function HostBlock({ node, renderers, resolveMediaSrc }: {
+  node: HastElementLike | undefined
+  renderers: ChatBlockRenderers
+  resolveMediaSrc?: (src: string) => string | undefined
+}) {
+  const scope = useHostBlockScope()
   const language = fencedBlockLanguage(node)
   const Block = language ? renderers[language] : undefined
   if (!language || !Block) return null
+  const source = codeBlockSource(node)
   return (
     <div data-slot="chat-host-block" data-language={language} className="my-2 w-full font-sans">
-      <Block source={codeBlockSource(node)} language={language} />
+      <Block source={source} language={language} messageKey={scope.messageKey} blockKey={hostBlockKey(source)}
+        streaming={scope.streaming} resolveMediaSrc={resolveMediaSrc} />
     </div>
   )
 }
@@ -342,7 +350,10 @@ function useMarkdownComponents(
   const entityEmbedsEnabled = useEntityInteraction() !== null
   const leafMenu = useContextMenuEnabled()
   const registered = useChatBlockRenderers()
-  const renderers = hostBlocks && registered && Object.keys(registered).length > 0 ? registered : null
+  // Built-in blocks (Cards) render for every host; a host's own registration for the same language wins.
+  const renderers = useMemo<ChatBlockRenderers | null>(
+    () => hostBlocks ? { ...BUILTIN_BLOCK_RENDERERS, ...(registered ?? {}) } : null,
+    [hostBlocks, registered])
   const resolveRef = useRef(resolveImageSrc)
   resolveRef.current = resolveImageSrc
 
@@ -367,7 +378,7 @@ function useMarkdownComponents(
     ...(leafMenu || renderers ? {
       pre: ({ node, children, ...props }: React.HTMLAttributes<HTMLPreElement> & { node?: unknown }) => {
         const hast = node as HastElementLike | undefined
-        if (renderers && hasHostBlock(hast, renderers)) return <HostBlock node={hast} renderers={renderers} />
+        if (renderers && hasHostBlock(hast, renderers)) return <HostBlock node={hast} renderers={renderers} resolveMediaSrc={resolveRef.current} />
         return leafMenu
           ? <CodeBlock node={hast} {...props}>{children}</CodeBlock>
           : <pre {...props}>{children}</pre>
@@ -418,14 +429,16 @@ export function StreamingText({
   const mdComponents = useMarkdownComponents(resolveImageSrc, resolveFileLink, environment.window.location.origin)
 
   return (
-    <Markdown
-      remarkPlugins={[remarkGfm]}
-      rehypePlugins={MESSAGE_REHYPE_PLUGINS}
-      components={mdComponents}
-      urlTransform={(u: string) => u}
-    >
-      {content.slice(0, revealed)}
-    </Markdown>
+    <HostBlockScope streaming={isLive}>
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={MESSAGE_REHYPE_PLUGINS}
+        components={mdComponents}
+        urlTransform={(u: string) => u}
+      >
+        {content.slice(0, revealed)}
+      </Markdown>
+    </HostBlockScope>
   )
 }
 

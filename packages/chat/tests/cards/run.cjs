@@ -1,0 +1,94 @@
+const assert = require("node:assert/strict")
+const fs = require("node:fs")
+const os = require("node:os")
+const path = require("node:path")
+const { pathToFileURL } = require("node:url")
+
+// leaf-cards@1 contract and rendering, server-side through the real MarkdownRenderer.
+globalThis.window = { location: { origin: "http://127.0.0.1" } }
+globalThis.document = { body: {} }
+
+const GOLDEN = require("./fixtures.cjs")
+const COMPONENTS = ["Card", "Stack", "Text", "Tag", "Metric", "Divider", "Table", "BarChart", "Button", "Buttons",
+  "Choice", "MultiChoice", "TextField", "Slider", "Toggle", "ColorField", "ImageChoice", "Image", "Gallery"]
+const STYLE_PROP = /^(class|className|style|css|color|colour|background|bg|width|height|size|font|fontSize|px|tw)$/i
+
+async function main() {
+  const packageRoot = path.resolve(__dirname, "../..")
+  const scratch = process.env.REDLEAF_SCRATCH_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "chat-cards-"))
+  const { createServer } = await import(pathToFileURL(require.resolve("vite")))
+  const server = await createServer({ configFile: false, root: __dirname, logLevel: "error",
+    cacheDir: path.join(scratch, "cards-vite-cache"),
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    server: { middlewareMode: true, hmr: false, fs: { allow: [path.resolve(packageRoot, "../..")] } },
+    ssr: { noExternal: [/^@redbamboo\//] },
+    resolve: { dedupe: ["react", "react-dom"] },
+  })
+  let checks = 0
+  const ok = (fn) => { fn(); checks++ }
+  try {
+    const m = await server.ssrLoadModule(path.join(__dirname, "cases.tsx"))
+
+    // Contract: the component set, no styling handles, golden programs parse clean.
+    ok(() => assert.deepEqual(Object.keys(m.leafCards.components).sort(), [...COMPONENTS].sort(), "leaf-cards@1 component set"))
+    ok(() => assert.equal(m.leafCards.root, "Card"))
+    for (const [name, { shape }] of Object.entries(m.componentSchemas()))
+      for (const prop of Object.keys(shape))
+        ok(() => assert.doesNotMatch(prop, STYLE_PROP, `${name}.${prop} would let an Agent style a card`))
+    const golden = m.parse(GOLDEN)
+    ok(() => assert.deepEqual(golden.meta.errors, [], "golden programs parse with no errors"))
+    ok(() => assert.deepEqual(golden.meta.unresolved, [], "golden programs resolve every name"))
+    ok(() => assert.ok(golden.root, "golden programs have a root"))
+
+    // Prompt: every component signature, no tool calls.
+    const contract = m.leafCardsAuthoringContract()
+    for (const name of COMPONENTS) ok(() => assert.ok(contract.split(/\r?\n/).some(l => l.startsWith(name + "(")), `${name} is in the authoring contract`))
+    ok(() => assert.doesNotMatch(contract, /\bQuery\(/, "no Query in the contract"))
+
+    // The checked-in contract (what Skills embed) is exactly what the library generates.
+    const generatedPath = path.join(packageRoot, "src/cards/authoring-contract.generated.md")
+    const generated = `<!-- Generated from leaf-cards@1 by leafCardsAuthoringContract(). Do not edit: run \`pnpm test:cards -- --write\`. -->\n\n${contract}\n`
+    if (process.argv.includes("--write")) fs.writeFileSync(generatedPath, generated)
+    ok(() => assert.equal(fs.readFileSync(generatedPath, "utf8").replace(/\r\n/g, "\n"), generated,
+      "authoring-contract.generated.md is stale: run `pnpm test:cards -- --write`"))
+
+    // Before the runtime loads, a card is a quiet placeholder; then it renders through the markdown path.
+    const card0 = '```openui-lang\nroot = Card("Early", [])\n```\n'
+    ok(() => assert.match(m.render(card0), /data-slot="leaf-card-loading"/, "the runtime is not loaded until a card needs it"))
+    await m.preloadCards()
+
+    // Rendering through the markdown path.
+    const card = 'Pick one.\n\n```openui-lang\nroot = Card("Tomorrow\'s look", [pick, send])\n$look = "Plum"\npick = Choice("look", ["Plum", "Cobalt"], $look)\nsend = Button("Send", @ToAssistant("Go with this"), "default")\n```\n'
+    const bare = m.render(card)
+    ok(() => assert.match(bare, /data-slot="chat-host-block" data-language="openui-lang"/, "cards are built in, no host needed"))
+    ok(() => assert.match(bare, /data-slot="leaf-card"/))
+    ok(() => assert.match(bare, /Tomorrow&#x27;s look/))
+    // Declared and restored $state are applied by OpenUI in an effect, so they are checked in the browser test.
+    ok(() => assert.match(bare, /<button[^>]* disabled=""[^>]*>Send</, "Send is disabled without a host"))
+    ok(() => assert.doesNotMatch(bare, /sees your choices/, "no footer without a host"))
+    ok(() => assert.match(bare, /Pick one\./, "surrounding prose still renders"))
+
+    const host = m.fakeHost({ $look: "Cobalt" })
+    const hosted = m.render(card, { host, messageKey: "6f1c2a9e-1111-4c4c-9d9d-123456789abc" })
+    ok(() => assert.match(hosted, /Nova sees your choices without Send/, "the footer tells the person the Agent can see it"))
+    ok(() => assert.doesNotMatch(hosted, /<button[^>]* disabled=""[^>]*>Send</, "Send is live with a host and a stable message"))
+
+    const fallbackId = m.render(card, { host, messageKey: undefined })
+    ok(() => assert.doesNotMatch(fallbackId, /sees your choices/, "no stable message key, no storage"))
+
+    const streaming = m.render(card, { host, messageKey: "6f1c2a9e-1111-4c4c-9d9d-123456789abc", streaming: true })
+    ok(() => assert.doesNotMatch(streaming, /sees your choices/, "a streaming card stores nothing"))
+
+    const typed = m.render(card, { host, messageKey: "6f1c2a9e-1111-4c4c-9d9d-123456789abc", userText: true })
+    ok(() => assert.doesNotMatch(typed, /leaf-card/, "user-typed text never becomes a card"))
+
+    const unsafe = m.render('```openui-lang\nroot = Card("x", [Image("javascript:alert(1)"), Image("/api/assets/ok.png")])\n```\n')
+    ok(() => assert.doesNotMatch(unsafe, /javascript:/, "unsafe media never reaches the DOM"))
+    ok(() => assert.match(unsafe, /src="\/api\/assets\/ok.png"/))
+
+    console.log(`cards: ${checks} checks passed`)
+  } finally {
+    await server.close()
+  }
+}
+main().catch(error => { console.error(error); process.exit(1) })

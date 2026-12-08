@@ -1,7 +1,7 @@
 {
   "name": "@redbamboo/chat",
   "version": "0.4.6",
-  "description": "Streaming chat UI with adapter-based backend — for CodeRed, Nova, and beyond",
+  "description": "Streaming chat UI with adapter-based backend \u2014 for CodeRed, Nova, and beyond",
   "type": "module",
   "license": "MIT",
   "sideEffects": [
@@ -76,6 +76,18 @@
     "./session-search-source": {
       "types": "./src/lib/session-search-source.ts",
       "default": "./src/lib/session-search-source.ts"
+    },
+    "./cards/card-values": {
+      "types": "./src/cards/card-values.ts",
+      "default": "./src/cards/card-values.ts"
+    },
+    "./cards/prompt": {
+      "types": "./src/cards/prompt.ts",
+      "default": "./src/cards/prompt.ts"
+    },
+    "./cards/library": {
+      "types": "./src/cards/library.tsx",
+      "default": "./src/cards/library.tsx"
     }
   },
   "files": [
@@ -97,7 +109,9 @@
     "test:host-blocks": "node tests/host-blocks/run.cjs",
     "test:rollback": "node tests/rollback/run.cjs",
     "test:access-levels": "node tests/access-levels/run.cjs",
-    "clean": "rimraf dist"
+    "clean": "rimraf dist",
+    "test:cards": "node tests/cards/run.cjs",
+    "test:cards-browser": "node tests/cards-browser/run.cjs"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -105,11 +119,13 @@
     "tailwindcss": "^4.0.0"
   },
   "dependencies": {
+    "@openuidev/react-lang": "1.3.0",
     "@redbamboo/ui": "workspace:*",
     "@redbamboo/utility": "workspace:*",
     "react-markdown": "^10.1.0",
     "rehype-highlight": "^7.0.2",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/react": "^19.2.14",

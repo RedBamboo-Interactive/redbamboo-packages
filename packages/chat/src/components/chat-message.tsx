@@ -24,6 +24,8 @@ import {
 } from "@redbamboo/ui"
 import type { FriezeDensity, MessageBlock, MessagePart, ImageAttachment, PendingQuestion, PermissionApproval, PermissionDecisionPayload, QuestionAnswerPayload, QuestionOutcome, TranscriptPayloadLoader, TranscriptPayloadRef, AgentDisplayInfo, ResolveAgentInfo } from "../types"
 import { ImageThumbnail, StreamingText, MarkdownRenderer } from "./streaming-text"
+import { HostBlockScope } from "./host-blocks"
+import { stableMessageKey } from "../lib/host-blocks"
 import { resolveChatMediaSrc } from "../lib/media-url"
 import { ContextSquare, parseContextFromMessage, extractRawContextXml } from "./context-card"
 import { stripHiddenMessageEnvelopes } from "../lib/message-content"
@@ -526,6 +528,7 @@ export const ChatMessage = memo(function ChatMessage({
           </div>
         )}
         {turnOrigin && <TurnOriginMarker origin={turnOrigin} />}
+        <HostBlockScope messageKey={stableMessageKey(block.id)}>
         {groups.map((group, i) =>
           group.kind === "text" ? (
             <div key={i} data-chat-assistant-text className="text-sm leading-relaxed font-serif markdown-body msg-enter-ai">
@@ -572,6 +575,7 @@ export const ChatMessage = memo(function ChatMessage({
             </div>
           )
         )}
+        </HostBlockScope>
         {hasExitPlanMode && (
           <PlanCard
             onExecute={onExecutePlan}
