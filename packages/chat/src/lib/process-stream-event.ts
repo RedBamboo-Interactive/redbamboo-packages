@@ -55,6 +55,7 @@ export function parseStructuredQuestions(raw: unknown): StructuredQuestion[] | u
       ? (q.options as Record<string, unknown>[]).map((o) => ({
           label: typeof o === "string" ? o : (typeof o.label === "string" ? o.label : ""),
           description: typeof o === "string" ? undefined : (typeof o.description === "string" ? o.description : undefined),
+          ...(typeof o !== "string" && typeof o.preview === "string" && o.preview.trim() ? { preview: o.preview } : {}),
         }))
       : [],
   }))

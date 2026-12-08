@@ -59,3 +59,21 @@ export function resolveQuestionCardContent(
 
   return null
 }
+
+const SINGLE_MARKDOWN_IMAGE = /^\s*!\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"\n]*")?\s*\)\s*$/
+
+/**
+ * When every option of a question previews exactly one Markdown image, the question is a choice between images:
+ * the sources, in option order. Null otherwise, including when any source is not an allowed media URL (http(s) or
+ * a same-origin path), so one bad option never drops a single tile silently.
+ */
+export function questionImageOptions(question: StructuredQuestion, isAllowed: (src: string) => boolean): string[] | null {
+  if (!question.options.length) return null
+  const sources: string[] = []
+  for (const option of question.options) {
+    const src = option.preview ? SINGLE_MARKDOWN_IMAGE.exec(option.preview)?.[1] : undefined
+    if (!src || !isAllowed(src)) return null
+    sources.push(src)
+  }
+  return sources
+}

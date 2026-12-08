@@ -591,6 +591,8 @@ export const ChatMessage = memo(function ChatMessage({
             questions={questionCard.questions}
             status={questionCardStatus(!!pendingQuestion, questionOutcome, askQuestionPart, block.parts)}
             onAnswer={onAnswerQuestion}
+            declinable={!!pendingQuestion?.requestId}
+            resolveImageSrc={resolveImageSrc}
           />
         )}
         {unanchoredApprovals?.map(approvalCard)}

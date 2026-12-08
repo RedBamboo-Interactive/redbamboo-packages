@@ -35,6 +35,7 @@ import {
 import { createContext, useContext, useId, type ReactNode } from "react"
 import { z } from "zod/v4"
 import { safeCardMediaSrc } from "./card-values"
+import { IMAGE_OPTION_GRID, ImageOptionTile } from "./primitives"
 
 /*
  * leaf-cards@1: the components an Agent may use in a card.
@@ -438,7 +439,7 @@ const ImageChoice = defineComponent({
     const streaming = useIsStreaming()
     const labels = props.labels ?? []
     return (
-      <div role="radiogroup" data-slot="leaf-card-image-choice" className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2">
+      <div role="radiogroup" data-slot="leaf-card-image-choice" className={IMAGE_OPTION_GRID}>
         {(props.images ?? []).map((src, i) => (
           <ImageOption key={`${i}:${src}`} src={src} label={labels[i] ?? `Image ${i + 1}`} on={field.value === (labels[i] ?? `Image ${i + 1}`)}
             disabled={streaming} onPick={label => field.setValue(label)} />
@@ -449,17 +450,7 @@ const ImageChoice = defineComponent({
 })
 
 function ImageOption({ src, label, on, disabled, onPick }: { src: string; label: string; on: boolean; disabled: boolean; onPick: (label: string) => void }) {
-  const resolved = useMediaSrc(src)
-  return (
-    <button type="button" role="radio" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onPick(label)}
-      className={cn("flex flex-col gap-1.5 rounded-lg p-1 text-left outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring-a50",
-        on ? "bg-primary/15 ring-2 ring-primary" : "ring-1 ring-foreground-a10 hover:ring-foreground/30")}>
-      {resolved
-        ? <img src={resolved} alt={label} loading="lazy" className="aspect-square w-full rounded-md object-cover" />
-        : <span className="aspect-square w-full rounded-md bg-muted" />}
-      <span className={cn("truncate px-0.5 text-xs", on ? "text-foreground" : "text-muted-foreground")}>{label}</span>
-    </button>
-  )
+  return <ImageOptionTile src={useMediaSrc(src)} label={label} on={on} disabled={disabled} onPick={() => onPick(label)} />
 }
 
 // ── Media ──────────────────────────────────────────────────────────────────────────────

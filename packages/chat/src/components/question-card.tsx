@@ -1,6 +1,13 @@
 import { useState } from "react"
 import { Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, buttonVariants, cn } from "@redbamboo/ui"
 import type { QuestionAnswerPayload, QuestionOutcome, StructuredQuestion } from "../types"
+import { questionImageOptions } from "../lib/question-card"
+import { safeCardMediaSrc } from "../cards/card-values"
+import { IMAGE_OPTION_GRID, ImageOptionTile } from "../cards/primitives"
+
+/** What the model is told when the person dismisses a question. */
+export const QUESTION_DECLINE_REASON = "The person dismissed the question without answering it."
+const isAllowedMedia = (src: string) => !!safeCardMediaSrc(src)
 
 export type QuestionCardStatus = "pending" | QuestionOutcome
 
@@ -31,11 +38,18 @@ function QuestionResolution({ status, className }: { status: QuestionOutcome; cl
  * what was already picked. A settled question still opens, read-only, so the
  * options it offered stay inspectable.
  */
-export function QuestionCard({ question, questions, status, onAnswer }: {
+export function QuestionCard({ question, questions, status, onAnswer, declinable = false, resolveImageSrc }: {
   question: string
   questions?: StructuredQuestion[] | null
   status: QuestionCardStatus
   onAnswer?: (answer: string, payload?: QuestionAnswerPayload) => void
+  /**
+   * Whether the person may dismiss it. Only a parked question with a requestId can be declined; an inferred one is
+   * answered as a plain turn, where a decline would arrive as text.
+   */
+  declinable?: boolean
+  /** Resolves image option sources like the surrounding message does. */
+  resolveImageSrc?: (src: string) => string | undefined
 }) {
   const answered = status !== "pending"
   const answerable = !answered && !!onAnswer
@@ -45,9 +59,14 @@ export function QuestionCard({ question, questions, status, onAnswer }: {
   const [otherTexts, setOtherTexts] = useState<Map<number, string>>(new Map())
   const [otherActive, setOtherActive] = useState<Map<number, boolean>>(new Map())
   const [freeText, setFreeText] = useState("")
+  // The option whose preview shows, per question: the last one pointed at, focused or picked.
+  const [previewed, setPreviewed] = useState<Map<number, number>>(new Map())
+  const showPreview = (qIdx: number, optIdx: number) =>
+    setPreviewed(prev => (prev.get(qIdx) === optIdx ? prev : new Map(prev).set(qIdx, optIdx)))
 
   const toggleOption = (qIdx: number, optIdx: number) => {
     if (!answerable) return
+    showPreview(qIdx, optIdx)
     const q = structured![qIdx]
     setSelections(prev => {
       const next = new Map(prev)
@@ -125,6 +144,12 @@ export function QuestionCard({ question, questions, status, onAnswer }: {
     const answers = buildAnswers()
     if (answers.some(a => !a)) return
     onAnswer(summarize(answers), { answers })
+    setOpen(false)
+  }
+
+  const handleDecline = () => {
+    if (!onAnswer || !answerable || !declinable) return
+    onAnswer("Dismissed without answering", { decline: true, reason: QUESTION_DECLINE_REASON })
     setOpen(false)
   }
 
@@ -208,17 +233,36 @@ export function QuestionCard({ question, questions, status, onAnswer }: {
                 </p>
 
                 <div role={q.multiSelect ? "group" : "radiogroup"} aria-label={q.header || q.question} className="space-y-1.5">
-                  {q.options.map((opt, optIdx) => (
-                    <OptionRow
-                      key={optIdx}
-                      multi={!!q.multiSelect}
-                      selected={!!selections.get(qIdx)?.has(optIdx)}
-                      disabled={!answerable}
-                      onToggle={() => toggleOption(qIdx, optIdx)}
-                      label={opt.label}
-                      description={opt.description}
-                    />
-                  ))}
+                  {(() => {
+                    const images = questionImageOptions(q, isAllowedMedia)
+                    if (images) return (
+                      <div data-slot="question-image-options" className={IMAGE_OPTION_GRID}>
+                        {q.options.map((opt, optIdx) => (
+                          <ImageOptionTile
+                            key={optIdx}
+                            src={resolveImageSrc?.(images[optIdx]!) ?? images[optIdx]}
+                            label={opt.label}
+                            multi={!!q.multiSelect}
+                            on={!!selections.get(qIdx)?.has(optIdx)}
+                            disabled={!answerable}
+                            onPick={() => toggleOption(qIdx, optIdx)}
+                          />
+                        ))}
+                      </div>
+                    )
+                    return q.options.map((opt, optIdx) => (
+                      <OptionRow
+                        key={optIdx}
+                        multi={!!q.multiSelect}
+                        selected={!!selections.get(qIdx)?.has(optIdx)}
+                        disabled={!answerable}
+                        onToggle={() => toggleOption(qIdx, optIdx)}
+                        onPreview={opt.preview ? () => showPreview(qIdx, optIdx) : undefined}
+                        label={opt.label}
+                        description={opt.description}
+                      />
+                    ))
+                  })()}
                   <OptionRow
                     multi={!!q.multiSelect}
                     selected={!!otherActive.get(qIdx)}
@@ -241,6 +285,7 @@ export function QuestionCard({ question, questions, status, onAnswer }: {
                     </div>
                   )}
                 </div>
+                <OptionPreview question={q} index={previewed.get(qIdx)} />
               </section>
             )) : (
               <section data-slot="question-item">
@@ -277,10 +322,17 @@ export function QuestionCard({ question, questions, status, onAnswer }: {
               <span className="text-[11px] text-text-muted">Waiting for an answer</span>
             )}
             {answerable && (
+              <span className="flex shrink-0 items-center gap-2">
+              {declinable && (
+                <Button variant="ghost" onClick={handleDecline} data-slot="question-decline">
+                  Dismiss
+                </Button>
+              )}
               <Button onClick={handleSubmit} disabled={!canSubmit()}>
                 <i className="ph-bold ph-paper-plane-right" aria-hidden="true" />
                 {count > 1 ? "Send answers" : "Send answer"}
               </Button>
+              </span>
             )}
           </div>
         </DialogContent>
@@ -289,11 +341,13 @@ export function QuestionCard({ question, questions, status, onAnswer }: {
   )
 }
 
-function OptionRow({ multi, selected, disabled, onToggle, label, description }: {
+function OptionRow({ multi, selected, disabled, onToggle, onPreview, label, description }: {
   multi: boolean
   selected: boolean
   disabled: boolean
   onToggle: () => void
+  /** Shows this option's preview when it is pointed at or focused. */
+  onPreview?: () => void
   label: string
   description?: string
 }) {
@@ -304,6 +358,8 @@ function OptionRow({ multi, selected, disabled, onToggle, label, description }: 
       aria-checked={selected}
       disabled={disabled}
       onClick={onToggle}
+      onPointerEnter={onPreview}
+      onFocus={onPreview}
       data-selected={selected || undefined}
       className={cn(
         "flex w-full items-start gap-3 rounded-md border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring-a50",
@@ -331,5 +387,21 @@ function OptionRow({ multi, selected, disabled, onToggle, label, description }: 
         {description && <span className="mt-0.5 block text-xs leading-snug text-text-muted">{description}</span>}
       </span>
     </button>
+  )
+}
+
+/**
+ * The preview of the option last pointed at, focused or picked, else of the first option that has one. Previews
+ * are Agent-written mockups and snippets: shown as preformatted text, never rendered as Markdown or HTML.
+ */
+function OptionPreview({ question, index }: { question: StructuredQuestion; index: number | undefined }) {
+  const options = question.options
+  const shown = (index !== undefined && options[index]?.preview) ? options[index] : options.find(option => option.preview)
+  if (!shown?.preview || questionImageOptions(question, isAllowedMedia)) return null
+  return (
+    <figure data-slot="question-preview" className="mt-3 overflow-hidden rounded-md border border-overlay-10 bg-overlay-2">
+      <figcaption className="border-b border-overlay-10 px-3 py-1.5 text-[11px] text-text-muted">Preview · {shown.label}</figcaption>
+      <pre className="max-h-64 overflow-auto px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre text-text-primary">{shown.preview}</pre>
+    </figure>
   )
 }

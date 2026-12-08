@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import type { ChatEvent, MessageBlock, MessagePart, PendingQuestion, QuestionState } from "../types"
 import { processStreamEvent } from "./process-stream-event.ts"
-import { questionCardRowKey, resolveQuestionCardContent } from "./question-card.ts"
+import { questionCardRowKey, questionImageOptions, resolveQuestionCardContent } from "./question-card.ts"
+import { parseStructuredQuestions } from "./process-stream-event.ts"
 import { projectActivityTimeline } from "./activity-timeline.ts"
 
 const toolInput = JSON.stringify({
@@ -93,3 +94,35 @@ test("an anchored Claude question stays with its tool when commentary follows it
   assert.equal(rows.length, 2)
   assert.equal(questionCardRowKey(rows, 0), rows[0].key)
 })
+
+function allowed(src: string): boolean {
+  if (src.startsWith("/")) return !src.startsWith("//")
+  return src.startsWith("https://") || src.startsWith("http://")
+}
+const ask = (options: unknown[], multiSelect = false) =>
+  parseStructuredQuestions({ questions: [{ question: "Which?", header: "Pick", multiSelect, options }] })![0]!
+
+test("an option keeps the provider's preview, and a blank one is dropped", () => {
+  const q = ask([{ label: "A", description: "first", preview: "+---+\n| A |" }, { label: "B", preview: "  " }, "C"])
+  assert.equal(q.options[0]!.preview, "+---+\n| A |")
+  assert.equal("preview" in q.options[1]!, false)
+  assert.deepEqual(q.options[2], { label: "C", description: undefined })
+})
+
+test("a question whose every option previews one allowed image is an image choice", () => {
+  const q = ask([
+    { label: "Plum", preview: "![Plum](/api/assets/plum.png)" },
+    { label: "Cobalt", preview: " ![Cobalt look](<https://example.com/c.png> \"title\") " },
+  ])
+  assert.deepEqual(questionImageOptions(q, allowed), ["/api/assets/plum.png", "https://example.com/c.png"])
+})
+
+test("one option without an image, with extra text or with a disallowed source keeps the rows", () => {
+  const image = { label: "Plum", preview: "![Plum](/api/assets/plum.png)" }
+  assert.equal(questionImageOptions(ask([image, { label: "Text" }]), allowed), null)
+  assert.equal(questionImageOptions(ask([image, { label: "Mixed", preview: "![x](/a.png) and words" }]), allowed), null)
+  assert.equal(questionImageOptions(ask([image, { label: "Bad", preview: "![x](javascript:alert(1))" }]), allowed), null)
+  assert.equal(questionImageOptions(ask([image, { label: "Proto", preview: "![x](//evil.example/x.png)" }]), allowed), null)
+  assert.equal(questionImageOptions(ask([]), allowed), null)
+})
+

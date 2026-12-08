@@ -767,6 +767,11 @@ export type ContextIndicatorProps = SessionInfoButtonProps
 export interface QuestionOption {
   label: string
   description?: string
+  /**
+   * The provider's preview for this option (Claude's AskUserQuestion `preview`): a mockup, a code snippet, or a
+   * single Markdown image, which makes the option an image tile. Agent-written; shown as text, never executed.
+   */
+  preview?: string
 }
 
 export interface StructuredQuestion {
