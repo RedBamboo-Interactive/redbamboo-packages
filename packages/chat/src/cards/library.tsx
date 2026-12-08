@@ -79,7 +79,7 @@ const Card = defineComponent({
   component: ({ props, renderNode }) => {
     const footer = useContext(CardFooterContext)
     return (
-      <UiCard data-slot="leaf-card" className="max-w-2xl font-sans">
+      <UiCard data-slot="leaf-card" className="w-full font-sans">
         <CardHeader>
           <CardTitle>{str(props.title)}</CardTitle>
           {props.subtitle && <CardDescription>{str(props.subtitle)}</CardDescription>}

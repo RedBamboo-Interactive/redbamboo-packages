@@ -19,7 +19,7 @@ export function preloadCards(): Promise<void> {
 }
 
 function CardPlaceholder() {
-  return <div data-slot="leaf-card-loading" aria-busy="true" className="h-28 max-w-2xl animate-pulse rounded-xl bg-muted/40 ring-1 ring-foreground-a10" />
+  return <div data-slot="leaf-card-loading" aria-busy="true" className="h-28 w-full animate-pulse rounded-xl bg-muted/40 ring-1 ring-foreground-a10" />
 }
 
 function CardBlockEntry(props: ChatBlockProps) {

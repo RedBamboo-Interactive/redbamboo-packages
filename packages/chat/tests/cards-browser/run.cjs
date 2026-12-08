@@ -58,6 +58,13 @@ async function main() {
     step("declared $look shows")
     assert.equal(await radio(page, "Plum").getAttribute("aria-checked"), "true", "declared $look is selected")
     assert.match(await page.locator('[data-slot="leaf-card"]').innerText(), /Saved as you go · Nova sees your choices without Send/)
+    step("the card takes the full width of the message column")
+    const widths = await page.locator('[data-slot="leaf-card"]').evaluate(card => {
+      const panel = card.closest('[data-fixture="panel"]')
+      const style = getComputedStyle(panel)
+      return { card: card.getBoundingClientRect().width, column: panel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) }
+    })
+    assert.ok(widths.column > 0 && Math.abs(widths.card - widths.column) <= 1, `card ${widths.card}px vs column ${widths.column}px`)
     const viewed = await cards(page)
     ok("viewing a card saves nothing", () => assert.deepEqual(viewed.saves, []))
     await page.screenshot({ path: path.join(shots, "dark.png"), fullPage: true })
