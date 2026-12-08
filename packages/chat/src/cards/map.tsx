@@ -7,7 +7,7 @@
  * load only once the map is near the screen and only for the area in view, with OpenStreetMap's attribution on it.
  */
 import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang"
-import { cn } from "@redbamboo/ui"
+import { buttonVariants, cn } from "@redbamboo/ui"
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import { z } from "zod/v4"
 import { ITEM_RESET, LIST_RESET, optionClass } from "./card-shared"
@@ -23,6 +23,8 @@ const PAN_STEP = 96
 /** How far two fingers must spread or pinch before the map takes one zoom step. */
 const PINCH_STEP = 1.6
 /** What keeps its own click inside the map: no drag or double-click zoom starts there. */
+/** The message's unlayered link rules (teal, underlined, break-all) would beat the button's utilities. */
+const CTA_RESET = { color: "var(--color-foreground)", textDecoration: "none", wordBreak: "normal" } as const
 const OWN_CLICK = "button, a, [data-slot=\"leaf-card-map-pin\"]"
 
 export const MapCard = defineComponent({
@@ -204,8 +206,15 @@ function MapView({ points, titles, zoom, name, value }: { points: unknown; title
                     </button>
                   )}
                 <a href={googleMapsUrl(p)} target="_blank" rel="noopener noreferrer" data-slot="leaf-card-map-link"
-                  aria-label={`Open ${p.title} in Google Maps`} className="shrink-0 px-1 text-xs" style={{ wordBreak: "normal" }}>
-                  Google Maps ↗
+                  aria-label={`Open ${p.title} in Google Maps`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}
+                  style={CTA_RESET}>
+                  <svg data-icon="inline-start" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M8 14.5s4.5-4.2 4.5-8a4.5 4.5 0 0 0-9 0c0 3.8 4.5 8 4.5 8Z" /><circle cx="8" cy="6.5" r="1.6" />
+                  </svg>
+                  Google Maps
+                  <svg data-icon="inline-end" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="size-3 opacity-60">
+                    <path d="M6 3.5h6.5V10M12.5 3.5 4 12" />
+                  </svg>
                 </a>
               </li>
             )

@@ -174,6 +174,10 @@ async function main() {
     assert.equal(await link.getAttribute("href"), "https://www.google.com/maps/search/?api=1&query=46.4628,6.8419")
     assert.equal(await link.getAttribute("target"), "_blank")
     assert.match(await link.getAttribute("rel"), /noopener/)
+    const cta = await link.evaluate(a => { const c = getComputedStyle(a); const r = a.getBoundingClientRect(); return { line: c.textDecorationLine, border: c.borderTopWidth, color: c.color, fg: getComputedStyle(document.body).color, h: r.height, w: r.width } })
+    assert.equal(cta.line, "none", "the Google Maps call to action is a button, not an underlined link")
+    assert.ok(parseFloat(cta.border) >= 1 && cta.h >= 28 && cta.w >= 100, `button shape: ${JSON.stringify(cta)}`)
+    assert.equal(cta.color, cta.fg, "the button text is the foreground colour, not the message link teal")
 
     step("a named map: picking from the list or a pin saves the title and highlights its pin")
     const picker = maps(page).nth(1)
