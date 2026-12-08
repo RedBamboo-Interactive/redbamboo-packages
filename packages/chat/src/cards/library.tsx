@@ -71,21 +71,43 @@ const str = (value: unknown) => (value == null ? "" : String(value))
 
 const Card = defineComponent({
   name: "Card",
-  description: "Root of every card: a title, children top to bottom, and an optional subtitle.",
+  description: 'Root of every card: a title, children top to bottom, an optional subtitle, and a frame. frame "panel" (default) sits in a bordered panel, for anything the person works with; "none" sits straight in the message, for a chart, table or metrics shown inline. An empty title shows no heading.',
   props: z.object({
     title: z.string(),
     children: z.array(z.any()),
     subtitle: z.string().optional(),
+    frame: z.enum(["panel", "none"]).optional(),
   }),
   component: ({ props, renderNode }) => {
     const status = useContext(CardStatusContext)
+    const title = str(props.title).trim()
+    const subtitle = props.subtitle ? str(props.subtitle) : ""
+    const statusMark = status && <span data-slot="leaf-card-status" title={status.detail} className="shrink-0 text-xs text-muted-foreground">{status.label}</span>
+    if (props.frame === "none") {
+      return (
+        <div data-slot="leaf-card" data-frame="none" className="flex w-full flex-col gap-3 font-sans">
+          {(title || subtitle || statusMark) && (
+            <div className="flex items-baseline gap-3">
+              <div className="min-w-0 flex-1">
+                {title && <div className="text-sm font-medium text-foreground">{title}</div>}
+                {subtitle && <div className="text-xs text-muted-foreground">{subtitle}</div>}
+              </div>
+              {statusMark}
+            </div>
+          )}
+          {renderNode(props.children)}
+        </div>
+      )
+    }
     return (
-      <UiCard data-slot="leaf-card" className="w-full font-sans">
-        <CardHeader>
-          <CardTitle>{str(props.title)}</CardTitle>
-          {props.subtitle && <CardDescription>{str(props.subtitle)}</CardDescription>}
-          {status && <CardAction data-slot="leaf-card-status" title={status.detail} className="text-xs text-muted-foreground">{status.label}</CardAction>}
-        </CardHeader>
+      <UiCard data-slot="leaf-card" data-frame="panel" className="w-full font-sans">
+        {(title || subtitle || statusMark) && (
+          <CardHeader>
+            {title && <CardTitle>{title}</CardTitle>}
+            {subtitle && <CardDescription>{subtitle}</CardDescription>}
+            {statusMark && <CardAction>{statusMark}</CardAction>}
+          </CardHeader>
+        )}
         <CardContent className="flex flex-col gap-4">{renderNode(props.children)}</CardContent>
       </UiCard>
     )

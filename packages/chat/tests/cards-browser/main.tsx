@@ -31,6 +31,15 @@ send = Button("Send, render it", @ToAssistant("Render tomorrow's outfit with thi
 docs = Button("Inspiration", @OpenUrl("https://example.com/looks"), "ghost")
 \`\`\``
 
+// A frameless card: a chart and a table sitting straight in the message.
+const INLINE = `Here is where the week went.
+
+\`\`\`openui-lang
+root = Card("Where the week went", [chart, table], "", "none")
+chart = BarChart(["Cards", "S8", "Nightly"], [14, 9, 4], " h")
+table = Table(["Stream", "State"], [["Cards", Tag("live")], ["S8", Tag("M6", "secondary")]])
+\`\`\``
+
 type Store = { entries: Map<string, CardStoredState>; listeners: Set<() => void>; saves: unknown[]; sends: CardSendEvent[]; opened: string[] }
 const store: Store = { entries: new Map(), listeners: new Set(), saves: [], sends: [], opened: [] }
 const id = (key: CardKey) => `${key.messageKey}|${key.blockKey}`
@@ -75,7 +84,7 @@ Object.assign(window, {
   },
 })
 
-const block = { id: MESSAGE_KEY, role: "assistant", timestamp: "2026-12-08T09:00:00Z", parts: [{ type: "text", content: CARD }] } as MessageBlock
+const block = { id: MESSAGE_KEY, role: "assistant", timestamp: "2026-12-08T09:00:00Z", parts: [{ type: "text", content: query.get("card") === "inline" ? INLINE : CARD }] } as MessageBlock
 
 createRoot(document.getElementById("root")!).render(
   <div data-fixture="panel" className="mx-auto max-w-3xl p-6">

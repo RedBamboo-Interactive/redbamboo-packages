@@ -123,6 +123,23 @@ async function main() {
     assert.equal(await bare.locator('[data-slot="leaf-card-status"]').count(), 0)
     await bare.close()
 
+    // Frameless: no panel, still full width, title kept.
+    const inline = await open("theme=dark&card=inline")
+    step("a frameless card sits in the message with no panel")
+    const frame = await inline.locator('[data-slot="leaf-card"]').evaluate(el => {
+      const style = getComputedStyle(el), panel = el.closest('[data-fixture="panel"]'), p = getComputedStyle(panel)
+      return { frame: el.dataset.frame, bg: style.backgroundColor, border: style.borderTopWidth, shadow: style.boxShadow,
+        width: el.getBoundingClientRect().width, column: panel.clientWidth - parseFloat(p.paddingLeft) - parseFloat(p.paddingRight) }
+    })
+    assert.equal(frame.frame, "none")
+    assert.equal(frame.bg, "rgba(0, 0, 0, 0)", "no background")
+    assert.equal(frame.border, "0px", "no border")
+    assert.equal(frame.shadow, "none", "no ring")
+    assert.ok(Math.abs(frame.width - frame.column) <= 1, `full width: ${frame.width} vs ${frame.column}`)
+    assert.match(await inline.locator('[data-slot="leaf-card"]').innerText(), /Where the week went[\s\S]*Cards/)
+    await inline.screenshot({ path: path.join(shots, "inline-dark.png"), fullPage: true })
+    await inline.close()
+
     // Theme matrix: the card follows the design tokens.
     const surfaces = {}
     for (const [name, query] of [

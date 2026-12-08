@@ -26,7 +26,7 @@ Arguments marked with ? are optional. Sub-components can be inline or referenced
 Props typed `ActionExpression` accept one @step, or Action([@steps...]) for several. See the Action section for available steps (@ToAssistant, @OpenUrl, @Set, @Reset).
 Props marked `$binding<type>` accept a `$variable` reference for two-way binding.
 
-Card(title: string, children: any[], subtitle?: string) — Root of every card: a title, children top to bottom, and an optional subtitle.
+Card(title: string, children: any[], subtitle?: string, frame?: "panel" | "none") — Root of every card: a title, children top to bottom, an optional subtitle, and a frame. frame "panel" (default) sits in a bordered panel, for anything the person works with; "none" sits straight in the message, for a chart, table or metrics shown inline. An empty title shows no heading.
 Stack(children: any[], direction?: "row" | "column") — Lays children out. direction "row" puts them side by side and wraps; default "column".
 Text(content: string, tone?: "normal" | "muted") — A paragraph. tone "muted" for secondary notes.
 Tag(label: string, variant?: "default" | "secondary" | "outline" | "destructive") — A small status pill.
