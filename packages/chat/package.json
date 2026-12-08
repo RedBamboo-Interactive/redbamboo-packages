@@ -116,7 +116,8 @@
     "test:image-gallery": "node tests/image-gallery/run.cjs",
     "test:card-charts": "node tests/card-charts/run.cjs",
     "test:card-inputs": "node tests/card-inputs/run.cjs",
-    "test:card-map": "node tests/card-map/run.cjs"
+    "test:card-map": "node tests/card-map/run.cjs",
+    "test:lightbox": "node tests/lightbox/run.cjs"
   },
   "peerDependencies": {
     "react": "^19.0.0",
