@@ -1,7 +1,7 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, buttonVariants, cn } from "@redbamboo/ui"
 import type { QuestionAnswerPayload, QuestionOutcome, StructuredQuestion } from "../types"
-import { questionImageOptions } from "../lib/question-card"
+import { questionImageOptions, settledQuestionAnswers } from "../lib/question-card"
 import { safeCardMediaSrc } from "../cards/card-values"
 import { IMAGE_OPTION_GRID, ImageOptionTile } from "../cards/primitives"
 
@@ -38,7 +38,7 @@ function QuestionResolution({ status, className }: { status: QuestionOutcome; cl
  * what was already picked. A settled question still opens, read-only, so the
  * options it offered stay inspectable.
  */
-export function QuestionCard({ question, questions, status, onAnswer, declinable = false, resolveImageSrc }: {
+export function QuestionCard({ question, questions, status, onAnswer, declinable = false, resolveImageSrc, loadSettledAnswer }: {
   question: string
   questions?: StructuredQuestion[] | null
   status: QuestionCardStatus
@@ -50,6 +50,8 @@ export function QuestionCard({ question, questions, status, onAnswer, declinable
   declinable?: boolean
   /** Resolves image option sources like the surrounding message does. */
   resolveImageSrc?: (src: string) => string | undefined
+  /** The settled answer's text, so a reopened card shows what was chosen. Called once, when it first opens. */
+  loadSettledAnswer?: (signal: AbortSignal) => Promise<string | null>
 }) {
   const answered = status !== "pending"
   const answerable = !answered && !!onAnswer
@@ -61,6 +63,28 @@ export function QuestionCard({ question, questions, status, onAnswer, declinable
   const [freeText, setFreeText] = useState("")
   // The option whose preview shows, per question: the last one pointed at, focused or picked.
   const [previewed, setPreviewed] = useState<Map<number, number>>(new Map())
+  // A settled card opened without local picks (reloaded, another device) shows the delivered answer.
+  // Loaded once per mount, when it first opens; closing before it arrives lets the next opening try again.
+  const settledLoaded = useRef(false)
+  const settledLoader = useRef(loadSettledAnswer)
+  settledLoader.current = loadSettledAnswer
+  useEffect(() => {
+    const load = settledLoader.current
+    if (!open || !answered || !structured || !load || settledLoaded.current || selections.size || otherActive.size) return
+    settledLoaded.current = true
+    const controller = new AbortController()
+    load(controller.signal).then(text => {
+      if (controller.signal.aborted) { settledLoaded.current = false; return }
+      const settled = text ? settledQuestionAnswers(text, structured) : null
+      if (!settled?.size) return
+      setSelections(new Map([...settled].map(([i, a]) => [i, new Set(a.picked)])))
+      setOtherActive(new Map([...settled].filter(([, a]) => a.other).map(([i]) => [i, true])))
+      setOtherTexts(new Map([...settled].filter(([, a]) => a.other).map(([i, a]) => [i, a.other!])))
+    }, () => { settledLoaded.current = false })
+    return () => controller.abort()
+    // Only opening and settling start a load: the loader and options are read when it does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, answered])
   const showPreview = (qIdx: number, optIdx: number) =>
     setPreviewed(prev => (prev.get(qIdx) === optIdx ? prev : new Map(prev).set(qIdx, optIdx)))
 
@@ -269,7 +293,7 @@ export function QuestionCard({ question, questions, status, onAnswer, declinable
                     disabled={!answerable}
                     onToggle={() => toggleOther(qIdx)}
                     label="Other"
-                    description="Write your own answer"
+                    description={!answerable && otherActive.get(qIdx) && otherTexts.get(qIdx) ? otherTexts.get(qIdx)! : "Write your own answer"}
                   />
                   {otherActive.get(qIdx) && answerable && (
                     <div className="pl-9 pt-0.5 pb-1">

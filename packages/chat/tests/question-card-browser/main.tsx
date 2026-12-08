@@ -2,7 +2,7 @@ import React from "react"
 import { createRoot } from "react-dom/client"
 import { ChatMessage } from "../../src/components/chat-message"
 import { ChatPanel } from "../../src/components/chat-panel"
-import type { MessageBlock, PendingQuestion, QuestionAnswerPayload, StructuredQuestion } from "../../src/types"
+import type { MessageBlock, MessagePart, PendingQuestion, QuestionAnswerPayload, StructuredQuestion, TranscriptPayloadLoader } from "../../src/types"
 import "./fixture.css"
 
 const query = new URLSearchParams(location.search)
@@ -33,16 +33,30 @@ const questionText = questions?.[0]?.question ?? "What should I call the new dis
 const inferred = query.get("inferred") === "1"
 
 const toolInput = JSON.stringify(questions ? { questions } : { question: questionText })
+// Settled: the answer is in the paired tool result, inline (live) or as a lazy payload (history), and nothing is pending.
+const settled = query.get("settled")
+const ANSWERS: Record<string, string> = { images: "Cobalt", multi: "Unit, Release gate, Lint", single: "PostgreSQL" }
+const answerText = `User has answered your questions: "${questionText}"="${ANSWERS[name] ?? ""}". You can now continue with these answers in mind.`
+const answerBytes = new TextEncoder().encode(answerText)
+const payloadReads: number[] = []
+const loadTranscriptPayload: TranscriptPayloadLoader = async (ref) => {
+  payloadReads.push(ref.recordId)
+  return { bytes: answerBytes, start: 0, end: answerBytes.length, total: answerBytes.length }
+}
+const resultPart: MessagePart | null = !settled ? null : settled === "payload"
+  ? { type: "tool_result", toolUseId: "toolu_q1", content: "", payloadRef: { recordId: 7, kind: "tool-output", length: answerBytes.length, contentType: "text/plain; charset=utf-8", encoding: "utf-8", sha256: "x", available: true } }
+  : { type: "tool_result", toolUseId: "toolu_q1", content: answerText }
 const block = {
   id: "6f1c2a9e-2222-4c4c-9d9d-123456789abc", role: "assistant", timestamp: "2026-12-08T09:00:00Z",
   parts: [
     { type: "text", content: "One thing before I go on." },
-    { type: "tool_use", toolName: "AskUserQuestion", toolUseId: "toolu_q1", toolInput, isPartial: true },
+    { type: "tool_use", toolName: "AskUserQuestion", toolUseId: "toolu_q1", toolInput, isPartial: !settled },
+    ...(resultPart ? [resultPart] : []),
   ],
 } as unknown as MessageBlock
 const pending: PendingQuestion = { question: questionText, questions: questions ?? undefined, requestId: inferred ? null : "req-1" }
 const answers: { answer: string; payload?: QuestionAnswerPayload }[] = []
-Object.assign(window, { __answers: answers })
+Object.assign(window, { __answers: answers, __payloadReads: payloadReads })
 
 const onAnswer = (answer: string, payload?: QuestionAnswerPayload) => { answers.push({ answer, payload }) }
 // Standalone: a native question (Codex) with no assistant row to anchor to, drawn by ChatPanel above the status line.
@@ -54,6 +68,7 @@ createRoot(document.getElementById("root")!).render(query.get("standalone") === 
         pendingQuestion={pending} onAnswerQuestion={onAnswer} />
     </div>
   : <div data-fixture="panel" className="mx-auto max-w-3xl p-6">
-      <ChatMessage block={block} animateEntrance={false} senderName="Nova" pendingQuestion={pending} onAnswerQuestion={onAnswer} />
+      <ChatMessage block={block} animateEntrance={false} senderName="Nova" pendingQuestion={settled ? null : pending} onAnswerQuestion={onAnswer}
+        loadTranscriptPayload={loadTranscriptPayload} />
     </div>,
 )

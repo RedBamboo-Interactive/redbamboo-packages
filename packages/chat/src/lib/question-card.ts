@@ -1,4 +1,4 @@
-import type { MessagePart, PendingQuestion, StructuredQuestion } from "../types"
+import type { MessagePart, PendingQuestion, StructuredQuestion, TranscriptPayloadLoader } from "../types"
 import { parseStructuredQuestions } from "./process-stream-event.ts"
 import type { ActivityTimelineRow } from "./activity-timeline.ts"
 
@@ -76,4 +76,58 @@ export function questionImageOptions(question: StructuredQuestion, isAllowed: (s
     sources.push(src)
   }
   return sources
+}
+
+
+/** What a settled question was answered with, per question: the picked options and any text written under Other. */
+export interface SettledQuestionAnswer { picked: number[]; other?: string }
+
+/**
+ * Reads a provider's answer text back onto the structured options, so a reopened card shows what was chosen.
+ * Claude's AskUserQuestion result reads `... "question"="answer", "question"="answer". ...`, with a multiple
+ * choice as one comma-separated value. Display only: the answer itself was already delivered and correlated.
+ */
+export function settledQuestionAnswers(text: string, questions: readonly StructuredQuestion[]): Map<number, SettledQuestionAnswer> {
+  const settled = new Map<number, SettledQuestionAnswer>()
+  questions.forEach((question, index) => {
+    const key = `"${question.question}"="`
+    const at = text.indexOf(key)
+    if (at < 0) return
+    const rest = text.slice(at + key.length)
+    // The value ends at the quote that closes it: before the next pair, the closing sentence or the end.
+    const end = rest.search(/"(?=, "|\.\s|\.?\s*$)/)
+    const value = (end < 0 ? rest : rest.slice(0, end)).trim()
+    if (!value) return
+    const labels = question.options.map(option => option.label)
+    const exact = labels.indexOf(value)
+    if (exact >= 0) { settled.set(index, { picked: [exact] }); return }
+    if (!question.multiSelect) { settled.set(index, { picked: [], other: value }); return }
+    // A multiple choice joins labels with ", ", and a label may itself hold a comma: take the longest run that is one.
+    const parts = value.split(", ")
+    const picked: number[] = []
+    const unmatched: string[] = []
+    for (let i = 0; i < parts.length;) {
+      let matched = 0
+      for (let j = parts.length; j > i; j--) {
+        const label = labels.indexOf(parts.slice(i, j).join(", "))
+        if (label >= 0 && !picked.includes(label)) { picked.push(label); matched = j - i; break }
+      }
+      if (matched) i += matched
+      else unmatched.push(parts[i++]!)
+    }
+    settled.set(index, unmatched.length ? { picked, other: unmatched.join(", ") } : { picked })
+  })
+  return settled
+}
+
+/** Loads the answer text of a settled question from its paired tool result: inline when live, lazily from history. */
+export function settledAnswerLoader(
+  result: MessagePart | undefined,
+  loadPayload?: TranscriptPayloadLoader,
+): ((signal: AbortSignal) => Promise<string | null>) | undefined {
+  if (!result) return undefined
+  if (result.content?.trim()) return async () => result.content
+  const ref = result.payloadRef
+  if (!ref?.available || !loadPayload || ref.length > 64 * 1024) return undefined
+  return async signal => new TextDecoder().decode((await loadPayload(ref, { start: 0, end: ref.length }, signal)).bytes)
 }

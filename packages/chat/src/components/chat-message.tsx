@@ -40,7 +40,7 @@ import { findPairedResult, turnOriginOf } from "../lib/background-work"
 import { BackgroundTaskPanel, ChildFrieze, TurnOriginDot, TurnOriginMarker, childLabel, useBackgroundWork } from "./background-task-view"
 import { messageProviderName, type ActivityTurnOrigin } from "../lib/activity-timeline"
 import { CONTEXT_COMPACTION_TOOL_NAME } from "../lib/chat-status"
-import { resolveQuestionCardContent } from "../lib/question-card"
+import { resolveQuestionCardContent, settledAnswerLoader } from "../lib/question-card"
 import { QuestionCard, type QuestionCardStatus } from "./question-card"
 import { PermissionApprovalCard } from "./permission-approval-card"
 import { StoredMessageContext } from "./message-context-view"
@@ -593,6 +593,7 @@ export const ChatMessage = memo(function ChatMessage({
             onAnswer={onAnswerQuestion}
             declinable={!!pendingQuestion?.requestId}
             resolveImageSrc={resolveImageSrc}
+            loadSettledAnswer={askQuestionPart ? settledAnswerLoader(findPairedResult(block.parts, askQuestionPart), loadTranscriptPayload) : undefined}
           />
         )}
         {unanchoredApprovals?.map(approvalCard)}

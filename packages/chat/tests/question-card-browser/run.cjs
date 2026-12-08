@@ -141,6 +141,27 @@ async function main() {
     assert.equal(await dialog(page).getByRole("button", { name: "Dismiss" }).count(), 0)
     await page.close()
 
+    // Settled and reopened (reload, another device): the delivered answer is shown, and nothing can be sent.
+    page = await open("case=images&settled=inline")
+    step("a settled image question reopens with its answer picked")
+    await dialog(page).getByRole("radio", { name: "Cobalt" }).and(page.locator('[aria-checked="true"]')).waitFor()
+    assert.equal(await dialog(page).locator('[data-slot="image-option"][aria-checked="true"]').count(), 1)
+    assert.equal(await dialog(page).getByRole("button", { name: /Send answer/ }).count(), 0, "a settled card sends nothing")
+    await dialog(page).getByRole("radio", { name: "Plum" }).click({ force: true })
+    assert.equal(await dialog(page).getByRole("radio", { name: "Plum" }).getAttribute("aria-checked"), "false", "it cannot be changed")
+    await page.waitForTimeout(400) // the dialog fades in
+    await page.screenshot({ path: path.join(shots, "settled-images-dark.png") })
+    await page.close()
+
+    page = await open("case=multi&settled=payload")
+    step("a settled multiple choice from history loads its answer once, with Other text")
+    await dialog(page).locator('[role="checkbox"][aria-checked="true"]').nth(2).waitFor()
+    const ticked = await dialog(page).locator('[role="checkbox"][aria-checked="true"]').allInnerTexts()
+    assert.ok(ticked.some(t => /Unit/.test(t)) && ticked.some(t => /Release gate/.test(t)) && ticked.some(t => /Other[\s\S]*Lint/.test(t)), ticked.join(" | "))
+    assert.deepEqual(await page.evaluate(() => window.__payloadReads), [7], "the payload is read once, on opening")
+    assert.deepEqual(await answers(page), [], "nothing was answered")
+    await page.close()
+
     // Theme matrix on the image question.
     const surfaces = {}
     for (const [name, query] of [
