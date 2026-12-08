@@ -11,9 +11,10 @@ globalThis.document = { body: {} }
 const GOLDEN = require("./fixtures.cjs")
 const GOLDEN_CHARTS = require("./fixtures-charts.cjs")
 const GOLDEN_INPUTS = require("./fixtures-inputs.cjs")
+const GOLDEN_MAP = require("./fixtures-map.cjs")
 const COMPONENTS = ["Card", "Stack", "Text", "Tag", "Metric", "Divider", "Table", "BarChart", "LineChart", "ColumnChart", "PieChart", "Progress", "Steps", "Button", "Buttons",
   "Choice", "MultiChoice", "TextField", "Slider", "Toggle", "ColorField", "ImageChoice", "Rank", "DateField", "Calendar",
-  "Image", "Gallery", "ImageCompare"]
+  "Image", "Gallery", "ImageCompare", "Map"]
 const STYLE_PROP = /^(class|className|style|css|color|colour|background|bg|width|height|size|font|fontSize|px|tw)$/i
 
 async function main() {
@@ -50,6 +51,10 @@ async function main() {
     ok(() => assert.deepEqual(inputs.meta.errors, [], "input golden programs parse with no errors"))
     ok(() => assert.deepEqual(inputs.meta.unresolved, [], "input golden programs resolve every name"))
     ok(() => assert.equal(inputs.root?.props?.children?.length, 9, "every input golden statement is reachable from its root"))
+    const maps = m.parse(GOLDEN_MAP)
+    ok(() => assert.deepEqual(maps.meta.errors, [], "map golden programs parse with no errors"))
+    ok(() => assert.deepEqual(maps.meta.unresolved, [], "map golden programs resolve every name"))
+    ok(() => assert.equal(maps.root?.props?.children?.length, 3, "every map golden statement is reachable from its root"))
 
     // Prompt: every component signature, no tool calls.
     const contract = m.leafCardsAuthoringContract()
@@ -119,6 +124,21 @@ async function main() {
     ok(() => assert.match(inputsHtml, /data-slot="leaf-card-bars" role="radiogroup"/, "a named BarChart is pickable"))
     const unsafeCompare = m.render('```openui-lang\nroot = Card("x", [ImageCompare("javascript:alert(1)", "/api/assets/b.png")])\n```\n')
     ok(() => assert.doesNotMatch(unsafeCompare, /javascript:/, "unsafe compare media never reaches the DOM"))
+
+    // Maps render on the server as OpenStreetMap tiles with attribution, numbered pins and a Google Maps link per place.
+    const mapHtml = m.render("```openui-lang\n" + GOLDEN_MAP + "\n```\n")
+    ok(() => assert.equal((mapHtml.match(/data-slot="leaf-card-map"/g) || []).length, 3, "three maps"))
+    ok(() => assert.doesNotMatch(mapHtml, /leaf-card-map-tile|openstreetmap\.org\/\d/, "no tile is requested before the map is on screen"))
+    ok(() => assert.equal((mapHtml.match(/href="https:\/\/www\.openstreetmap\.org\/copyright"/g) || []).length, 3, "every map credits OpenStreetMap"))
+    ok(() => assert.match(mapHtml, /href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=46\.4628,6\.8419"[^>]*aria-label="Open Vevey in Google Maps"/, "each place opens in Google Maps"))
+    ok(() => assert.equal((mapHtml.match(/data-slot="leaf-card-map-link"/g) || []).length, 6))
+    ok(() => assert.match(mapHtml, /aria-label="Map of 3 places"/))
+    ok(() => assert.match(mapHtml, /aria-label="Map of Lausanne"[^>]*data-zoom="15"/, "one place opens at street level"))
+    ok(() => assert.match(mapHtml, /data-zoom="11"/, "a zoom the places fit at is kept"))
+    ok(() => assert.match(mapHtml, /role="radiogroup" aria-label="Places"/, "a named map is pickable"))
+    const plain = m.render('```openui-lang\nroot = Card("x", [Map([[46.5, 6.6], [95, 1]], ["Ok", "Off the planet"])])\n```\n')
+    ok(() => assert.doesNotMatch(plain, /Off the planet/, "a coordinate that is not on Earth is dropped"))
+    ok(() => assert.doesNotMatch(plain, /role="radiogroup"/, "an unnamed map is not pickable"))
 
     console.log(`cards: ${checks} checks passed`)
   } finally {

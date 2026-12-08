@@ -54,6 +54,7 @@ Calendar(name: string, dates: string[], titles?: string[], month?: string, value
 Image(src: string, alt?: string, caption?: string) — One image with optional alt text and caption.
 Gallery(images: string[], captions?: string[]) — Several images in a grid, with optional parallel captions.
 ImageCompare(before: string, after: string, beforeLabel?: string, afterLabel?: string) — Two versions of one image, one over the other, with a divider the person drags (or moves with arrow keys) to wipe between them: before on the left, after on the right. Labels name each side.
+Map(places: number[][], titles?: string[], zoom?: number, name?: string, value?: $binding<string>) — Places on a map the person can drag and zoom. places are [latitude, longitude] pairs in decimal degrees (up to 20), with titles parallel to them. The map frames every place; zoom (1 world … 18 street) sets how close it comes, though every place stays in view. Each place is listed under the map with a link to open it in Google Maps. Give it a name to let the person pick a place: the bound value is the picked title. Only use coordinates you are sure of.
 
 ## Built-in Functions
 

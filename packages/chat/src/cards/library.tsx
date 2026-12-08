@@ -37,6 +37,7 @@ import { z } from "zod/v4"
 import { CardMediaContext, CardSendContext, CardStatusContext, FieldLabel, ITEM_RESET, LIST_RESET, optionClass, str, useMediaSrc } from "./card-shared"
 import { progressRatio, sparklinePath, trendPoints } from "./chart-data"
 import { Calendar, DateField, ImageCompare, Rank } from "./interactive"
+import { MapCard } from "./map"
 import { IMAGE_OPTION_GRID, ImageOptionTile } from "./primitives"
 
 /*
@@ -689,6 +690,6 @@ export const leafCards = createLibrary({
     Table, BarChart, LineChart, ColumnChart, PieChart, Progress, Steps,
     Button, Buttons,
     Choice, MultiChoice, TextField, Slider, Toggle, ColorField, ImageChoice, Rank, DateField, Calendar,
-    Image, Gallery, ImageCompare,
+    Image, Gallery, ImageCompare, MapCard,
   ],
 })
