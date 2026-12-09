@@ -102,9 +102,13 @@ export function MediaLightbox() {
   useEffect(() => {
     if (!open) return
     const handler = (e: KeyboardEvent) => {
+      // The menu and its submenus handle keys while they own focus inside the viewer.
+      const target = e.target as HTMLElement | null
+      if (e.defaultPrevented || (target && dialog.current?.contains(target)
+        && target.closest?.('[role="menu"]'))) return
       if (e.key === "Escape") { e.preventDefault(); closeLightbox(); return }
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        if ((lightboxState?.items.length ?? 0) < 2 || (e.target as HTMLElement | null)?.closest?.("video")) return
+        if ((lightboxState?.items.length ?? 0) < 2 || target?.closest?.("video")) return
         e.preventDefault()
         stepLightbox(e.key === "ArrowRight" ? 1 : -1)
         return
@@ -150,6 +154,7 @@ export function MediaLightbox() {
       ref={dialog}
       tabIndex={-1}
       data-slot="chat-media-lightbox"
+      data-context-menu-portal=""
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm outline-none animate-in fade-in duration-300"
       onClick={(e) => { if (e.target === e.currentTarget) closeLightbox() }}
       role="dialog"

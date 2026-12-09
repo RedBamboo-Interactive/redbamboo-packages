@@ -274,9 +274,10 @@ function ActiveContextMenuHost({ pageActions = true }: ContextMenuHostProps) {
   }, [ownerDocument, view])
 
   if (!menu) return null
-  // A registered target's menu renders in that target's portal container (a plugin's CSS
-  // scope), so plugin classes on its items apply exactly as in its own ⋮ menu.
-  const scoped = menu.sections.find((section) => section.role === "object")?.portalContainer
+  // A dialog can keep its context menu in its own stacking and focus scope.
+  // Other registered targets retain their plugin's portal for scoped styles.
+  const scoped = menu.origin?.closest<HTMLElement>("[data-context-menu-portal]")
+    ?? menu.sections.find((section) => section.role === "object")?.portalContainer
   const portalContainer = scoped && scoped.ownerDocument === ownerDocument && scoped.isConnected ? scoped : environment.portalContainer
   return (
     <UiEnvironmentProvider document={ownerDocument} portalContainer={portalContainer}>
