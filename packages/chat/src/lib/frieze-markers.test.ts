@@ -111,7 +111,7 @@ test("a turn origin keeps its place and keeps the row when every square is hidde
   const origin = { kind: "background-task", taskId: "t1" }
   const woken = block("assistant", [event("callback"), tool("Read", "r"), result("x", "r")], { messageUid: "wake", turnOrigin: origin })
   const rows = projectActivityTimeline([block("assistant", [event("presence")]), woken], 0, undefined, hiding("event:callback"))
-  assert.equal(shape(rows), "A(presence+Read+x)")
+  assert.equal(shape(rows), "A(presence+Read)")
   assert.deepEqual(rows[0].turnOrigins, [{ before: 1, origin, turnKey: "wake" }])
 
   const allHidden = projectActivityTimeline([woken], 0, undefined, hiding("event:callback", "tool:read-only"))

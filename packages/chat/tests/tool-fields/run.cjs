@@ -9,7 +9,7 @@ const large = Buffer.from("x".repeat(limit - 1) + "🌿" + "y".repeat(160 * 1024
 const values = new Map([
   [1, large], [2, "Error from demo"], [4, "Recorded result-specific arguments"],
   [6, "Retry succeeded"], [8, "Current bytes"], [11, JSON.stringify({ file_path: "child.txt", offset: 2 })],
-  [13, "Unpaired output"], [30, "Durable arguments"],
+  [13, "Unpaired output"], [14, "Exact late output"], [30, "Durable arguments"],
 ])
 
 async function main() {
@@ -125,6 +125,11 @@ async function main() {
     await dialog.getByRole("button", { name: "Result arguments" }).click()
     await dialog.getByText("Recorded result-specific arguments").waitFor()
     assert.equal(requests.at(-1).id, 4)
+    assert.equal(await marker("Result").and(page.locator("[data-part-index]")).count(), 0)
+    await page.keyboard.press("ArrowRight")
+    await dialog.getByRole("heading", { name: "Pending", exact: true }).waitFor()
+    await page.keyboard.press("ArrowLeft")
+    await dialog.getByRole("heading", { name: "FilePair", exact: true }).waitFor()
     await close()
     await page.waitForFunction(() => document.activeElement?.getAttribute("data-tool-use-id") === "file")
     await open("FilePair")
@@ -147,6 +152,16 @@ async function main() {
     await dialog.getByText("Durable arguments").waitFor()
     assert.equal(requests.at(-1).id, 30)
     await close()
+
+    await open("Late result")
+    await dialog.getByText("No content", { exact: true }).waitFor()
+    const beforeArrival = (await readIds()).length
+    await page.evaluate(() => window.fixture.arrive())
+    await dialog.getByRole("heading", { name: "Late result", exact: true }).waitFor()
+    await dialog.getByText("Exact late output", { exact: true }).waitFor()
+    assert.deepEqual((await readIds()).slice(beforeArrival), [14])
+    await close()
+    assert.equal(await marker("Result").and(page.locator("[data-part-index]")).count(), 0)
 
     await open("Retryable")
     await dialog.getByText("Could not load tool detail.").waitFor()
@@ -174,10 +189,9 @@ async function main() {
     const waiting = page.waitForRequest(request => request.url().includes("/fields/5/"))
     await open("Cancel")
     await waiting
-    const failed = page.waitForEvent("requestfailed", { predicate: request => request.url().includes("/fields/5/") })
-    await page.keyboard.press("ArrowRight")
+    await dialog.getByRole("button", { name: "Next activity" }).click()
     await dialog.getByRole("heading", { name: "Agent", exact: true }).waitFor()
-    await failed
+    await page.waitForFunction(() => window.fixture.aborts.includes(5))
     await dialog.getByRole("group", { name: "Background activity" }).getByRole("button", { name: "Read" }).click()
     await dialog.getByRole("navigation", { name: "Background activity path" }).waitFor()
     await dialog.getByText("child.txt", { exact: true }).waitFor()
@@ -202,6 +216,8 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 760 })
     await open("FilePair")
     await preview.waitFor()
+    await dialog.getByRole("button", { name: "Result", exact: true }).click()
+    await dialog.getByText("Error from demo", { exact: true }).waitFor()
     await page.screenshot({ path: path.join(scratch, "mobile-preview.png") })
     assert.deepEqual(errors, [])
     assert.deepEqual(foreign, [])

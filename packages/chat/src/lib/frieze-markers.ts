@@ -61,11 +61,15 @@ export function friezeMarkerNeedsAttention(
 export function filterFriezeParts(
   parts: readonly MessagePart[],
   isShown: FriezeMarkerVisibility,
+  // The timeline has already removed every paired named result.
+  namedResultsUnpaired = false,
 ): { parts: MessagePart[]; kept: number[] } {
   const hiddenCalls = new Set<MessagePart>()
   const callsById = new Map<string, MessagePart>()
-  for (const part of parts) {
-    if (part.type === "tool_use" && part.toolUseId && !callsById.has(part.toolUseId)) callsById.set(part.toolUseId, part)
+  if (!namedResultsUnpaired) {
+    for (const part of parts) {
+      if (part.type === "tool_use" && part.toolUseId && !callsById.has(part.toolUseId)) callsById.set(part.toolUseId, part)
+    }
   }
   const out: MessagePart[] = []
   const kept: number[] = []

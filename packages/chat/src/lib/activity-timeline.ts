@@ -1,6 +1,6 @@
 import type { MessageBlock, MessagePart, TurnOrigin } from "../types"
 import { TURN_ORIGIN_KEY, turnOriginOf } from "./background-work.ts"
-import { isEventPart } from "./event-parts.ts"
+import { isEventBlock, isEventPart } from "./event-parts.ts"
 import { filterFriezeParts, type FriezeMarkerVisibility } from "./frieze-markers.ts"
 
 /** A turn-origin marker drawn inside an activity frieze, before `parts[before]`. */
@@ -27,6 +27,8 @@ export interface ActivityTimelineRow {
   ownsSender: boolean
   /** Turns that start inside this activity row, positioned among its parts. */
   turnOrigins?: ActivityTurnOrigin[]
+  /** Named results are looked up in the turn, even when the call and result draw in different rows. */
+  toolResults?: ReadonlyMap<MessagePart, MessagePart>
 }
 
 function isVisibleContent(part: MessagePart): boolean {
@@ -61,6 +63,51 @@ function uniqueIndexes(indexes: number[]): number[] {
   return [...new Set(indexes)]
 }
 
+/**
+ * A native tool ID is meaningful within its logical turn and provider. Match
+ * successive occurrences in transcript order when a provider reuses an ID.
+ * An ambient block can interrupt the turn without ending it.
+ */
+function pairNamedToolResults(blocks: readonly MessageBlock[]) {
+  const byCall = new Map<MessagePart, MessagePart>()
+  const paired = new Set<MessagePart>()
+  const pending = new Map<string, { calls: MessagePart[]; head: number }>()
+  let turn: string | undefined
+  let provider: string | undefined
+  for (const block of blocks) {
+    if (block.role === "user") {
+      pending.clear()
+      turn = undefined
+      continue
+    }
+    if (isEventBlock(block)) continue
+    const turnKey = typeof block.metadata?.messageUid === "string" ? block.metadata.messageUid : block.id
+    if (turnKey !== turn || (provider && block.provider && block.provider !== provider)) {
+      pending.clear()
+      turn = turnKey
+      provider = block.provider
+    } else if (block.provider) {
+      provider = block.provider
+    }
+    for (const part of block.parts) {
+      const id = part.toolUseId
+      if (!id) continue
+      if (part.type === "tool_use" && !isEventPart(part)) {
+        const queue = pending.get(id)
+        if (queue) queue.calls.push(part)
+        else pending.set(id, { calls: [part], head: 0 })
+      } else if (part.type === "tool_result") {
+        const queue = pending.get(id)
+        if (!queue) continue
+        byCall.set(queue.calls[queue.head++], part)
+        paired.add(part)
+        if (queue.head === queue.calls.length) pending.delete(id)
+      }
+    }
+  }
+  return { byCall, paired }
+}
+
 function withoutTurnOrigin(block: MessageBlock): MessageBlock {
   if (!block.metadata || !(TURN_ORIGIN_KEY in block.metadata)) return block
   const { [TURN_ORIGIN_KEY]: _origin, ...metadata } = block.metadata
@@ -91,7 +138,9 @@ export function projectActivityTimeline(
   isMarkerShown?: FriezeMarkerVisibility,
   previousProvider?: string,
   waitingMarkers: readonly MessagePart[] = [],
+  canonicalBlocks: readonly MessageBlock[] = blocks,
 ): ActivityTimelineRow[] {
+  const toolResults = pairNamedToolResults(canonicalBlocks)
   const rows: ActivityTimelineRow[] = []
   let activityParts: MessagePart[] = []
   let activitySources: number[] = []
@@ -121,17 +170,17 @@ export function projectActivityTimeline(
     let origins = activityOrigins
     let sources = activitySources
     if (isMarkerShown) {
-      const visible = filterFriezeParts(activityParts, isMarkerShown)
+      const visible = filterFriezeParts(activityParts, isMarkerShown, true)
       // An origin keeps its place: before the first kept part at or after it.
       origins = activityOrigins.map(entry => ({ ...entry, before: visible.kept.filter(index => index < entry.before).length }))
       parts = visible.parts
       // Sources follow what is drawn; an origin's own block stays a source.
       sources = [...activityOriginSources, ...visible.kept.flatMap(index => activityPartSources[index] === undefined ? [] : [activityPartSources[index]])]
         .sort((a, b) => a - b)
-      if (!parts.some(part => part.type !== "tool_result" || part.toolInputRef || part.toolResultRef) && !origins.length) {
-        resetActivity()
-        return
-      }
+    }
+    if (!parts.some(part => part.type !== "tool_result" || part.toolInputRef || part.toolResultRef) && !origins.length) {
+      resetActivity()
+      return
     }
     const sourceIndices = uniqueIndexes(sources)
     rows.push({
@@ -152,6 +201,7 @@ export function projectActivityTimeline(
       ownsActions: false,
       ownsSender: false,
       ...(origins.length ? { turnOrigins: origins } : {}),
+      toolResults: toolResults.byCall,
     })
     resetActivity()
   }
@@ -253,8 +303,9 @@ export function projectActivityTimeline(
       // Empty text is not an activity and renders no content. Ignoring it here
       // prevents a terminal empty turn from manufacturing a visual boundary.
       if (part.type === "text") continue
-
       flushContent()
+      // The output stays in the canonical transcript. Its owner displays it.
+      if (toolResults.paired.has(part)) continue
       activityFirstBlock ??= block
       activityAnchor ??= `${block.id}:${partIndex}`
       activityLastBlock = block

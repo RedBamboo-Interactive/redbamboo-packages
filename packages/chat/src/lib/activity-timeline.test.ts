@@ -2,6 +2,8 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import type { MessageBlock, MessagePart } from "../types.ts"
 import { activityProviderBefore, projectActivityTimeline } from "./activity-timeline.ts"
+import { findPairedResult } from "./background-work.ts"
+import { jobLaunchIndex } from "./chat-jobs.ts"
 import { squareSequence, stepSquare } from "./part-navigation.ts"
 
 let seq = 0
@@ -69,6 +71,62 @@ test("tool results stay beside their calls for modal pairing", () => {
   ])
   assert.equal(rows.length, 1)
   assert.deepEqual(rows[0].block.parts.map(p => p.type), ["tool_use", "tool_result", "tool_use"])
+})
+
+const compactCall = (toolUseId: string, toolName = "Bash"): MessagePart =>
+  ({ type: "tool_use", content: "", toolName, toolUseId })
+const compactResult = (toolUseId: string, recordId: number): MessagePart =>
+  ({ type: "tool_result", content: "", toolUseId, toolResultRef: { recordId, field: "result", state: "available" } })
+const squaresIn = (rows: ReturnType<typeof projectActivityTimeline>) => squareSequence(rows.map(row =>
+  ({ id: row.key, parts: row.block.parts, toolResults: row.toolResults })))
+
+test("a result after visible commentary attaches to the earlier square as it arrives", () => {
+  const bash = compactCall("exec-x")
+  const output = { ...compactResult("exec-x", 45185736), toolActivity: { jobId: "paint" } }
+  const commentary = { ...part("text", "Still checking"), phase: "commentary" as const }
+  const final = { ...part("text", "Done"), phase: "final_answer" as const }
+  const before = { ...block("assistant", [bash, commentary]), provider: "codex", metadata: { messageUid: "turn" } }
+  const after = { ...block("assistant", [output, final]), provider: "codex", metadata: before.metadata }
+  const running = projectActivityTimeline([before])
+  const settled = projectActivityTimeline([before, after])
+  assert.deepEqual(settled.map(row => row.kind), ["activity", "message", "message"])
+  assert.deepEqual(settled.flatMap(row => row.block.parts), [bash, commentary, final])
+  assert.deepEqual(squaresIn(settled), squaresIn(running))
+  assert.equal(findPairedResult(settled[0].block.parts, bash, settled[0].toolResults), output)
+  assert.equal(jobLaunchIndex({ id: "paint", queuedAt: null }, settled[0].block.parts, settled[0].toolResults), 0)
+  assert.deepEqual(after.parts, [output, final])
+
+  const hidden = projectActivityTimeline([before, after], 0, undefined, () => false)
+  assert.deepEqual(hidden.flatMap(row => row.block.parts), [commentary, final])
+  const clipped = projectActivityTimeline([after], 1, undefined, undefined, undefined, [], [before, after])
+  assert.deepEqual(clipped.flatMap(row => row.block.parts), [final])
+  const missing = projectActivityTimeline([after])
+  assert.equal(squaresIn(missing).length, 1, "an output without a loaded invocation stays inspectable")
+})
+
+test("separate occurrences of reused native IDs keep their own results and turn scope", () => {
+  const first = compactCall("reused", "Read")
+  const second = compactCall("reused")
+  const output1 = compactResult("reused", 10)
+  const output2 = compactResult("reused", 11)
+  const orphan = compactResult("reused", 12)
+  const marker = { ...part("tool_use", "weather"), toolName: "event:weather" }
+  const turn = { metadata: { messageUid: "turn" }, provider: "codex" }
+  const blocks = [
+    { ...block("assistant", [first, second]), ...turn },
+    block("assistant", [marker]),
+    { ...block("assistant", [output1, output2]), ...turn },
+    { ...block("assistant", [orphan]), provider: "codex" },
+  ]
+  const [row] = projectActivityTimeline(blocks, 0, undefined, p => p !== first)
+  assert.deepEqual(row.block.parts, [second, marker, orphan])
+  assert.equal(findPairedResult(row.block.parts, first, row.toolResults), output1)
+  assert.equal(findPairedResult(row.block.parts, second, row.toolResults), output2)
+  assert.equal(squaresIn([row]).length, 3)
+  const withoutSecondResult = projectActivityTimeline([
+    { ...blocks[0], parts: [second] }, blocks[3],
+  ])[0]
+  assert.equal(findPairedResult(withoutSecondResult.block.parts, second, withoutSecondResult.toolResults), undefined)
 })
 
 test("provider switches show once at attributed activity, including across a window boundary", () => {

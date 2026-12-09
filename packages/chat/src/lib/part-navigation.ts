@@ -2,12 +2,15 @@ import type { MessagePart } from "../types"
 import { findPairedResult } from "./background-work.ts"
 
 /** Compact results with no invocation still have their own addressable fields. */
-export function standaloneToolResults(parts: readonly MessagePart[]): ReadonlySet<MessagePart> {
+export function standaloneToolResults(
+  parts: readonly MessagePart[],
+  toolResults?: ReadonlyMap<MessagePart, MessagePart>,
+): ReadonlySet<MessagePart> {
   const results = new Set(parts.filter(part => part.type === "tool_result" && (part.toolInputRef || part.toolResultRef)))
   for (const part of parts) {
     if (!results.size) break
     if (part.type !== "tool_use") continue
-    const result = findPairedResult(parts, part)
+    const result = findPairedResult(parts, part, toolResults)
     if (result) results.delete(result)
   }
   return results
@@ -17,6 +20,7 @@ export function standaloneToolResults(parts: readonly MessagePart[]): ReadonlySe
 export interface SquareRow {
   id: string
   parts: readonly MessagePart[]
+  toolResults?: ReadonlyMap<MessagePart, MessagePart>
   /**
    * Jobs this row draws as twins, in order. `after` is the index in `parts` of
    * the tool call that launched the job: its twin sits right after that square
@@ -67,7 +71,7 @@ export function isInspectablePart(part: MessagePart, showStandaloneResult = fals
 export function squareSequence(rows: readonly SquareRow[]): SquareRef[] {
   const sequence: SquareRef[] = []
   for (const row of rows) {
-    const standalone = standaloneToolResults(row.parts)
+    const standalone = standaloneToolResults(row.parts, row.toolResults)
     const jobs = row.jobs ?? []
     const placed = new Set<string>()
     const twinsAfter = (index: number) => jobs.forEach((job, order) => {

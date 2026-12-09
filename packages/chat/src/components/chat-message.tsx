@@ -192,6 +192,7 @@ interface ChatMessageProps extends ToolDetailProps {
   showActions?: boolean
   /** Turn-origin circles drawn inside this activity row's frieze. */
   turnOrigins?: readonly ActivityTurnOrigin[]
+  toolResults?: ReadonlyMap<MessagePart, MessagePart>
   /**
    * This row shows a refusal or an error and the conversation can be rewound past it: the message
    * to rewind to. A visible button, because a person who just hit a refusal has to find it without
@@ -248,6 +249,7 @@ export const ChatMessage = memo(function ChatMessage({
   compactAfter = false,
   showActions = true,
   turnOrigins,
+  toolResults,
   errorRewindTarget,
   onRewind,
   jobs,
@@ -495,6 +497,7 @@ export const ChatMessage = memo(function ChatMessage({
 
   const askQuestionPart = block.parts.find(p => p.type === "tool_use" && p.toolName === "AskUserQuestion")
   const questionCard = resolveQuestionCardContent(pendingQuestion, askQuestionPart)
+  const questionResult = askQuestionPart ? findPairedResult(block.parts, askQuestionPart, toolResults) : undefined
   const turnOrigin = turnOriginOf(block)
   const approvals = approvalsOnParts(block.parts, permissionApprovals)
   const approvalCard = (approval: PermissionApproval) => (
@@ -570,7 +573,7 @@ export const ChatMessage = memo(function ChatMessage({
             </div>
           ) : (
             <div key={i} className="msg-enter-ai">
-              <PartFrieze blockId={block.id} parts={group.parts} allParts={block.parts} turnOrigins={turnOrigins} isLive={group.isLive} awaitingApproval={approvals}
+              <PartFrieze blockId={block.id} parts={group.parts} allParts={block.parts} toolResults={toolResults} turnOrigins={turnOrigins} isLive={group.isLive} awaitingApproval={approvals}
                 density={friezeDensity} eventOnly={friezeDensity === "minimal" && isEventBlock(block)}
                 {...(twins ? { rowJobs: twins, drawsJobs: i === lastFrieze, onStopJob } : {})} resolveFileLink={resolveFileLink} resolveImageSrc={resolveImageSrc} resolveEventLink={resolveEventLink} resolveAgentNote={resolveAgentNote} renderEventDetails={renderEventDetails} resolveEventQueueStatus={resolveEventQueueStatus} resolveAgentInfo={resolveAgentInfo} loadTranscriptPayload={loadTranscriptPayload} getTranscriptPayloadDownloadUrl={getTranscriptPayloadDownloadUrl}
                 loadToolField={loadToolField} getToolFieldDownloadUrl={getToolFieldDownloadUrl} downloadToolField={downloadToolField} toolDetailScopeKey={toolDetailScopeKey} />
@@ -592,11 +595,11 @@ export const ChatMessage = memo(function ChatMessage({
             key={pendingQuestion?.requestId ?? askQuestionPart?.toolUseId ?? askQuestionPart?.messageId}
             question={questionCard.question}
             questions={questionCard.questions}
-            status={questionCardStatus(!!pendingQuestion, questionOutcome, askQuestionPart, block.parts)}
+            status={questionCardStatus(!!pendingQuestion, questionOutcome, questionResult)}
             onAnswer={onAnswerQuestion}
             declinable={!!pendingQuestion?.requestId}
             resolveImageSrc={resolveImageSrc}
-            loadSettledAnswer={askQuestionPart ? settledAnswerLoader(findPairedResult(block.parts, askQuestionPart), loadTranscriptPayload) : undefined}
+            loadSettledAnswer={settledAnswerLoader(questionResult, loadTranscriptPayload)}
           />
         )}
         {unanchoredApprovals?.map(approvalCard)}
@@ -682,10 +685,11 @@ function partLabel(part: MessagePart): string {
 
 type FriezeSelection = { part?: MessagePart; result?: MessagePart; rowId: string; index: number; jobId?: string }
 
-function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "detailed", eventOnly = false, awaitingApproval, rowJobs, drawsJobs = false, onStopJob, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl, ...toolDetails }: ToolDetailProps & {
+function PartFrieze({ blockId, parts, allParts, toolResults, turnOrigins, isLive, density = "detailed", eventOnly = false, awaitingApproval, rowJobs, drawsJobs = false, onStopJob, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl, ...toolDetails }: ToolDetailProps & {
   blockId: string
   parts: MessagePart[]
   allParts: MessagePart[]
+  toolResults?: ReadonlyMap<MessagePart, MessagePart>
   density?: FriezeDensity
   eventOnly?: boolean
   /** Positions index `allParts`; an origin past the last part trails the frieze. */
@@ -731,18 +735,19 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
   // neighbouring activity rows. This row always reads its own current parts.
   const getActivityRows = useContext(ActivityRowsContext)
   // Where each twin sits: after its launching call's square, or -1 for the end of the row.
-  const launchAt = new Map((rowJobs ?? []).map(job => [job.id, jobLaunchIndex(job, allParts)] as const))
-  const ownRow = (): SquareRow => rowJobs?.length
-    ? { id: blockId, parts: allParts, jobs: rowJobs.map(job => ({ id: job.id, after: launchAt.get(job.id) ?? -1 })) }
-    : { id: blockId, parts: allParts }
+  const launchAt = new Map((rowJobs ?? []).map(job => [job.id, jobLaunchIndex(job, allParts, toolResults)] as const))
+  const ownRow = (): SquareRow => ({
+    id: blockId, parts: allParts, toolResults,
+    jobs: rowJobs?.map(job => ({ id: job.id, after: launchAt.get(job.id) ?? -1 })),
+  })
   const squareRows = (): readonly SquareRow[] => {
     const rows = getActivityRows?.() ?? []
     return rows.some(row => row.id === blockId)
       ? rows.map(row => row.id === blockId ? ownRow() : row)
       : [ownRow()]
   }
-  const rowParts = (rowId: string): readonly MessagePart[] =>
-    rowId === blockId ? allParts : squareRows().find(row => row.id === rowId)?.parts ?? []
+  const rowFor = (rowId: string): SquareRow | undefined =>
+    rowId === blockId ? ownRow() : getActivityRows?.().find(row => row.id === rowId)
 
   // Follow new durable references on the same square, including settlement
   // of a pending preview. Legacy tools keep their existing click snapshot.
@@ -751,7 +756,8 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
   const isCompact = (part: MessagePart | undefined) => !!(part?.toolInputRef || part?.toolResultRef || part?.toolActivity)
   let detailGone = false
   if (savedSelection && savedPart) {
-    const row = rowParts(savedSelection.rowId)
+    const selectedRow = rowFor(savedSelection.rowId)
+    const row = selectedRow?.parts ?? []
     const toolId = savedPart.toolUseId
     const recordId = savedPart.toolInputRef?.recordId ?? savedPart.toolResultRef?.recordId
     const atIndex = row[savedSelection.index]
@@ -762,8 +768,8 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
     if (current?.type === "thinking" && savedPart.type === "thinking" && current.messageId === savedPart.messageId) {
       modalSelection = { ...savedSelection, part: current }
     } else if (current && (toolId || recordId !== undefined || current === savedPart) && (current.type === "tool_use" || current.type === "tool_result")) {
-      const result = current.type === "tool_use" ? findPairedResult(row, current) : undefined
-      if (isCompact(savedPart) || isCompact(savedSelection.result) || isCompact(current) || isCompact(result)) {
+      const result = current.type === "tool_use" ? findPairedResult(row, current, selectedRow?.toolResults) : undefined
+      if ((selectedRow?.toolResults && savedSelection.result !== result) || isCompact(savedPart) || isCompact(savedSelection.result) || isCompact(current) || isCompact(result)) {
         modalSelection = { ...savedSelection, part: current, result, index: row.indexOf(current) }
       }
     } else {
@@ -774,9 +780,11 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
 
   const select = ({ rowId, index, jobId }: SquareRef) => {
     if (jobId !== undefined) { setSelected({ rowId, index, jobId }); return }
-    const parts = rowParts(rowId)
-    const part = parts[index]
-    setSelected({ part, result: part.type === "tool_use" ? findPairedResult(parts, part) : undefined, rowId, index })
+    const row = rowFor(rowId)
+    const part = row?.parts[index]
+    if (!row || !part) return
+    const result = part.type === "tool_use" ? findPairedResult(row.parts, part, row.toolResults) : undefined
+    setSelected({ part, result, rowId, index })
   }
   const handleClick = (part: MessagePart) => {
     setMinHeight(0)
@@ -819,7 +827,7 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
 
   // Origins interleave by canonical position: each is drawn before the first
   // square at or after it, and any left over trail the row.
-  const standalone = standaloneToolResults(allParts)
+  const standalone = standaloneToolResults(allParts, toolResults)
   const squares = parts.filter(p => p.type !== "tool_result" || standalone.has(p))
   const positions = squares.map(part => allParts.indexOf(part))
   const quiet = density === "quiet"
@@ -828,13 +836,11 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
   const twinOf = (job: ChatJob) => collapsed && job.state !== "needs-you" ? null
     : <JobTwin key={`job:${job.id}`} job={job} quiet={quiet} onOpen={() => openJob(job)} />
   const trailingJobs = drawsJobs ? rowJobs?.filter(job => (launchAt.get(job.id) ?? -1) === -1) ?? [] : []
-  const hasTypedResult = allParts.some(part => part.type === "tool_result" && part.toolActivity)
   const markers = squares.map(part => {
     // Persisted history omits transient partial flags. An unresolved
     // compaction in an active turn still animates after reconnect.
     const compaction = part.type === "tool_use" && part.toolName === CONTEXT_COMPACTION_TOOL_NAME
-    const result = part.type === "tool_use" && (compaction || density !== "detailed" || hasTypedResult)
-      ? findPairedResult(allParts, part) : undefined
+    const result = part.type === "tool_use" ? findPairedResult(allParts, part, toolResults) : undefined
     const turnActive = !!isLive && (!!part.isPartial || (compaction && !result))
     const backgroundActive = isBackgroundRunning(part)
     const queueStatus = resolveEventQueueStatus?.(part)
@@ -870,7 +876,7 @@ function PartFrieze({ blockId, parts, allParts, turnOrigins, isLive, density = "
     const index = Number(square.getAttribute("data-part-index"))
     const part = allParts[index]
     if (!part) return null
-    const result = part.type === "tool_use" ? findPairedResult(allParts, part) : undefined
+    const result = part.type === "tool_use" ? findPairedResult(allParts, part, toolResults) : undefined
     const file = resolveFileLink ? extractToolFile(part) ?? result?.toolActivity?.target : null
     return partActionEntries({
       openDetails: () => { setMinHeight(0); select({ rowId: blockId, index }) },
@@ -1610,12 +1616,10 @@ function PlanCard({ onExecute, permissionMode, planText, resolveImageSrc }: {
 function questionCardStatus(
   isPending: boolean,
   outcome: QuestionOutcome | null | undefined,
-  askPart: MessagePart | undefined,
-  allParts: MessagePart[],
+  result: MessagePart | undefined,
 ): QuestionCardStatus {
   if (isPending) return "pending"
   if (outcome) return outcome
-  const result = askPart ? findPairedResult(allParts, askPart) : undefined
   if (!result) return "unresolved"
   return /^\s*<error>/.test(result.content) ? "unresolved" : "answered"
 }

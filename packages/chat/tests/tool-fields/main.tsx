@@ -38,15 +38,17 @@ const load: ToolFieldLoader = (field, range, signal) => {
 
 function Fixture() {
   const [pending, setPending] = useState(ref(3, "pending"))
+  const [late, setLate] = useState(false)
   const [stale, setStale] = useState(ref(7))
   const [scope, setScope] = useState("discussion-a/epoch-1")
   Object.assign(window, { fixture: {
     reads, aborts, openedFiles, downloads, deliverLate: () => deliverLate?.(),
-    ready: () => setPending(ref(30)), replace: () => setStale(ref(8)), resetLate: () => setStale(ref(7)), setScope,
+    arrive: () => setLate(true), ready: () => setPending(ref(30)), replace: () => setStale(ref(8)), resetLate: () => setStale(ref(7)), setScope,
   } })
   const parts: MessagePart[] = [
     { ...call("FilePair", "file", ref(1)),
       toolActivity: { category: "mutating", target: { path: "demo.txt", line: 4 } } },
+    { type: "text", content: "Checking the file.", phase: "commentary" },
     { type: "tool_result", content: "", toolUseId: "file", toolActivity: { outcome: "failed" },
       toolResultRef: { ...ref(2), field: "result" }, toolInputRef: ref(4) },
     call("Pending", "pending", pending),
@@ -60,6 +62,10 @@ function Fixture() {
       children: [call("Read", "child", ref(11))] },
     { type: "tool_result", toolName: "Orphan", toolUseId: "unpaired", content: "", toolResultRef: { ...ref(13), field: "result" } },
     call("Name only", "name-only"),
+    call("Late result", "late"),
+    { type: "text", content: "Still waiting.", phase: "commentary" },
+    ...(late ? [{ type: "tool_result", content: "", toolUseId: "late",
+      toolResultRef: { ...ref(14), field: "result" } } satisfies MessagePart] : []),
     ...bulk, done,
   ]
   return (

@@ -304,8 +304,15 @@ export function findLaunchingSquare(messages: readonly MessageBlock[], toolUseId
  * carry it (children interleave, so position is no longer reliable) and falls
  * back to the legacy "next result before the next call" rule.
  */
-export function findPairedResult(allParts: readonly MessagePart[], toolUsePart: MessagePart): MessagePart | undefined {
-  if (toolUsePart.toolUseId) {
+export function findPairedResult(
+  allParts: readonly MessagePart[],
+  toolUsePart: MessagePart,
+  namedResults?: ReadonlyMap<MessagePart, MessagePart>,
+): MessagePart | undefined {
+  if (namedResults) {
+    const exact = namedResults.get(toolUsePart)
+    if (exact) return exact
+  } else if (toolUsePart.toolUseId) {
     const byId = allParts.find(part => part.type === "tool_result" && part.toolUseId === toolUsePart.toolUseId)
     if (byId) return byId
   }
@@ -314,7 +321,8 @@ export function findPairedResult(allParts: readonly MessagePart[], toolUsePart: 
   for (let j = idx + 1; j < allParts.length; j++) {
     if (allParts[j].type === "tool_result") {
       // A result that names a different call answers that call, not this one.
-      if (toolUsePart.toolUseId && allParts[j].toolUseId && allParts[j].toolUseId !== toolUsePart.toolUseId) continue
+      const resultId = allParts[j].toolUseId
+      if (resultId && (namedResults || (toolUsePart.toolUseId && resultId !== toolUsePart.toolUseId))) continue
       return allParts[j]
     }
     if (allParts[j].type === "tool_use") return undefined

@@ -374,13 +374,20 @@ function callAnswered(parts: readonly MessagePart[], resultIndex: number): numbe
 }
 
 /** Index in `parts` of the call whose result names `jobId`, or -1. */
-function namedLaunch(jobId: string, parts: readonly MessagePart[]): number {
+function namedLaunch(
+  jobId: string,
+  parts: readonly MessagePart[],
+  toolResults?: ReadonlyMap<MessagePart, MessagePart>,
+): number {
   const id = jobId.toLowerCase()
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index]
     const namesJob = part.toolActivity?.jobId?.toLowerCase() === id
-    if (part.type === "tool_use" && namesJob) return index
-    if (part.type !== "tool_result" || (!namesJob && !idsNamedBy(part).has(id))) continue
+    if (part.type === "tool_use") {
+      const result = toolResults?.get(part)
+      if (namesJob || (result && (result.toolActivity?.jobId?.toLowerCase() === id || idsNamedBy(result).has(id)))) return index
+    }
+    if (part.type !== "tool_result" || (toolResults && part.toolUseId) || (!namesJob && !idsNamedBy(part).has(id))) continue
     const call = callAnswered(parts, index)
     if (call !== -1) return call
   }
@@ -407,14 +414,18 @@ function startedBy(queuedAt: string | null | undefined, parts: readonly MessageP
  * (results are often payloads the browser hasn't fetched, and a synchronous
  * launch is the call running when the job is queued).
  */
-export function jobLaunchIndex(job: Pick<ChatJob, "id" | "queuedAt">, parts: readonly MessagePart[]): number {
-  const named = namedLaunch(job.id, parts)
+export function jobLaunchIndex(
+  job: Pick<ChatJob, "id" | "queuedAt">,
+  parts: readonly MessagePart[],
+  toolResults?: ReadonlyMap<MessagePart, MessagePart>,
+): number {
+  const named = namedLaunch(job.id, parts, toolResults)
   return named !== -1 ? named : startedBy(job.queuedAt, parts)
 }
 
 /** Whether a loaded result in `parts` names `jobId`. */
-export function namesJob(jobId: string, parts: readonly MessagePart[]): boolean {
-  return namedLaunch(jobId, parts) !== -1
+export function namesJob(jobId: string, parts: readonly MessagePart[], toolResults?: ReadonlyMap<MessagePart, MessagePart>): boolean {
+  return namedLaunch(jobId, parts, toolResults) !== -1
 }
 
 /** The block holding the tool call that launched `jobId`, or -1. */
@@ -477,8 +488,8 @@ export function jobsByTimelineRow(
       const holds = (row: ActivityTimelineRow) => row.sourceIndices.includes(blockIndex)
       // The row drawing the launching square, when one does; a block can project to several rows.
       const drawn = (candidate: ActivityTimelineRow) => candidate.kind !== "event-row" && holds(candidate)
-      const row = rows.find(candidate => drawn(candidate) && namesJob(job.id, candidate.block.parts))
-        ?? lastOf(rows, candidate => drawn(candidate) && jobLaunchIndex(job, candidate.block.parts) !== -1)
+      const row = rows.find(candidate => drawn(candidate) && namesJob(job.id, candidate.block.parts, candidate.toolResults))
+        ?? lastOf(rows, candidate => drawn(candidate) && jobLaunchIndex(job, candidate.block.parts, candidate.toolResults) !== -1)
         ?? lastOf(rows, candidate => candidate.kind === "activity" && holds(candidate))
         ?? lastOf(rows, candidate => candidate.kind === "message" && holds(candidate))
         ?? rows.find(candidate => candidate.kind !== "event-row" && candidate.sourceIndices.some(sameTurn))

@@ -898,7 +898,7 @@ export function ChatPanel(props: ChatPanelProps) {
   const visibleMessages = startIndex > 0 ? messages.slice(startIndex) : messages
   const previousProvider = activityProviderBefore(messages, startIndex)
   const waitingMarkers = eventPlacement ? [...eventPlacement.waitingMarkers.values()] : undefined
-  const timelineRows = projectActivityTimeline(visibleMessages, startIndex, props.eventRows?.isRow, isMarkerShown, previousProvider, waitingMarkers)
+  const timelineRows = projectActivityTimeline(visibleMessages, startIndex, props.eventRows?.isRow, isMarkerShown, previousProvider, waitingMarkers, messages)
   timelineRowsRef.current = timelineRows
   // A job is a twin right after the square of the tool call that launched it; one no loaded
   // result names sits at the end of its block's last frieze row (a row with none gets one). Not rendered: not shown. A row's list keeps its reference while its
@@ -917,9 +917,10 @@ export function ChatPanel(props: ChatPanelProps) {
     .filter(row => row.kind === "activity" || rowJobs.has(row.key))
     .map(row => {
       const twins = rowJobs.get(row.key)
-      return twins
-        ? { id: row.block.id, parts: row.block.parts, jobs: twins.map(job => ({ id: job.id, after: jobLaunchIndex(job, row.block.parts) })) }
-        : { id: row.block.id, parts: row.block.parts }
+      return {
+        id: row.block.id, parts: row.block.parts, toolResults: row.toolResults,
+        jobs: twins?.map(job => ({ id: job.id, after: jobLaunchIndex(job, row.block.parts, row.toolResults) })),
+      }
     })
   const inlineOutgoing = visibleOutgoing.filter(item => !eventPlacement?.waiting.has(item.id)
     && (item.appearance === "message" || item.remoteState === "delivered"))
@@ -1078,6 +1079,7 @@ export function ChatPanel(props: ChatPanelProps) {
                     compactAfter={row.compactAfter}
                     showActions={row.ownsActions}
                     turnOrigins={row.turnOrigins}
+                    toolResults={row.toolResults}
                     errorRewindTarget={rollbackAvailable && hasErrorPart(block)
                       ? rollbackTargetBefore(messages, index) ?? undefined
                       : undefined}
