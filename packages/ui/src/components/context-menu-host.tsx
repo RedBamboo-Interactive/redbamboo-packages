@@ -315,7 +315,19 @@ function ContextMenuPopup({ menu, onClose }: { menu: OpenMenu; onClose: () => vo
   }))
 
   return (
-    <DropdownMenu open modal={false} onOpenChange={(open) => { if (!open) onClose() }}>
+    <DropdownMenu
+      open
+      modal={false}
+      onOpenChange={(open, details) => {
+        if (open) return
+        // The context menu was explicitly invoked, even though it has no trigger element.
+        if (details.reason === "trigger-hover") {
+          details.cancel()
+          return
+        }
+        onClose()
+      }}
+    >
       <DropdownMenuContent
         anchor={anchor}
         side="bottom"
