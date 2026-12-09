@@ -218,6 +218,13 @@ async function main() {
     assert.deepEqual((await readIds()).slice(terminalReads), [65, 66])
     await close()
 
+    await page.evaluate(() => window.fixture.setMonitorLoaded(false))
+    await open("Terminal input")
+    await dialog.getByRole("button", { name: "Open terminal command" }).click()
+    await dialog.getByRole("status").getByText("The command is outside the loaded history.").waitFor()
+    await close()
+    await page.evaluate(() => window.fixture.setMonitorLoaded(true))
+
     for (const scope of ["discussion-a/epoch-2", "discussion-b/epoch-2"]) {
       await page.evaluate(() => window.fixture.resetLate())
       await open("Stale")

@@ -15,7 +15,7 @@ export interface BackgroundWorkContextValue {
   /** Present only when the host can stop a task (the capability). */
   onStopBackgroundTask?: (taskId: string) => Promise<void> | void
   /** Ask the row that owns a launching square to open its details. */
-  requestOpen: (toolUseId: string) => void
+  requestOpen: (toolUseId: string) => boolean
   /** The latest open request; rows react when it names one of their squares. */
   openRequest: { toolUseId: string; nonce: number } | null
   /** Task id -> launching part, for labels that only know a task id. */
@@ -25,7 +25,7 @@ export interface BackgroundWorkContextValue {
 }
 
 export const BackgroundWorkContext = createContext<BackgroundWorkContextValue>({
-  requestOpen: () => {},
+  requestOpen: () => false,
   openRequest: null,
   tasks: new Map(),
   live: new Map(),

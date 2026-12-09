@@ -39,11 +39,12 @@ const load: ToolFieldLoader = (field, range, signal) => {
 function Fixture() {
   const [pending, setPending] = useState(ref(3, "pending"))
   const [late, setLate] = useState(false)
+  const [monitorLoaded, setMonitorLoaded] = useState(true)
   const [stale, setStale] = useState(ref(7))
   const [scope, setScope] = useState("discussion-a/epoch-1")
   Object.assign(window, { fixture: {
     reads, aborts, openedFiles, downloads, deliverLate: () => deliverLate?.(),
-    arrive: () => setLate(true), ready: () => setPending(ref(30)), replace: () => setStale(ref(8)), resetLate: () => setStale(ref(7)), setScope,
+    arrive: () => setLate(true), ready: () => setPending(ref(30)), replace: () => setStale(ref(8)), resetLate: () => setStale(ref(7)), setScope, setMonitorLoaded,
   } })
   const parts: MessagePart[] = [
     { ...call("FilePair", "file", ref(1)),
@@ -61,7 +62,7 @@ function Fixture() {
     { ...call("Agent", "agent"),
       children: [call("Read", "child", ref(11))] },
     { type: "tool_result", toolName: "Orphan", toolUseId: "unpaired", content: "", toolResultRef: { ...ref(13), field: "result" } },
-    { ...call("Bash", "monitor"),
+    ...(monitorLoaded ? [{ ...call("Bash", "monitor"),
       children: Array.from({ length: 57 }, (_, index) => [
         call("TerminalPoll", "poll-" + index),
         ...(index % 6 === 5 && index < 54
@@ -69,7 +70,7 @@ function Fixture() {
             toolResultRef: { ...ref(65), field: "result" } } satisfies MessagePart]
           : []),
       ]).flat() },
-    { type: "tool_result", toolUseId: "monitor", content: "Process completed normally." },
+    { type: "tool_result", toolUseId: "monitor", content: "Process completed normally." } satisfies MessagePart] : []),
     call("TerminalInput", "terminal-input", ref(66)),
     call("Name only", "name-only"),
     call("Late result", "late"),

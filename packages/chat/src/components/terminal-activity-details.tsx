@@ -8,14 +8,21 @@ export const TERMINAL_INPUT_TOOL_NAME = "TerminalInput"
 
 export function TerminalInputDetails({ input, onClose }: { input: string; onClose: () => void }) {
   const { requestOpen } = useBackgroundWork()
+  const [unavailable, setUnavailable] = useState(false)
   let commandId: unknown
   try { commandId = JSON.parse(input)?.commandId } catch { return null }
   if (typeof commandId !== "string" || !commandId) return null
   return (
-    <button type="button" onClick={() => { onClose(); requestOpen(commandId) }}
-      className="rounded-md bg-overlay-6 px-2 py-1 text-xs text-text-muted hover:text-contrast">
-      Open terminal command
-    </button>
+    <div className="space-y-2">
+      <button type="button" onClick={() => {
+        if (requestOpen(commandId)) onClose()
+        else setUnavailable(true)
+      }}
+        className="rounded-md bg-overlay-6 px-2 py-1 text-xs text-text-muted hover:text-contrast">
+        Open terminal command
+      </button>
+      {unavailable && <p role="status" className="text-xs text-text-muted">The command is outside the loaded history.</p>}
+    </div>
   )
 }
 
