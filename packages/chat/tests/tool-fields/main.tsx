@@ -61,6 +61,16 @@ function Fixture() {
     { ...call("Agent", "agent"),
       children: [call("Read", "child", ref(11))] },
     { type: "tool_result", toolName: "Orphan", toolUseId: "unpaired", content: "", toolResultRef: { ...ref(13), field: "result" } },
+    { ...call("Bash", "monitor"),
+      children: Array.from({ length: 57 }, (_, index) => [
+        call("TerminalPoll", "poll-" + index),
+        ...(index % 6 === 5 && index < 54
+          ? [{ type: "tool_result", toolName: "TerminalPoll", content: "", toolUseId: "poll-" + index,
+            toolResultRef: { ...ref(65), field: "result" } } satisfies MessagePart]
+          : []),
+      ]).flat() },
+    { type: "tool_result", toolUseId: "monitor", content: "Process completed normally." },
+    call("TerminalInput", "terminal-input", ref(66)),
     call("Name only", "name-only"),
     call("Late result", "late"),
     { type: "text", content: "Still waiting.", phase: "commentary" },

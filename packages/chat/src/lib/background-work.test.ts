@@ -412,3 +412,22 @@ test("activity row: work left running after the turn ended never reads like prog
   // Host work keeps its own wording and animation.
   assert.deepEqual(summarizeBackgroundActivity([], { label: "1 delegation running…" }), { source: "host", label: "1 delegation running…" })
 })
+
+
+test("terminal input stays gold and poll results stay on their command across live and reopen", () => {
+  const records: PersistedMessage[] = [
+    { id: 1, role: "assistant", eventType: "tool_use", toolName: "Bash", messageId: "exec-monitor", messageUid: "first", timestamp: ts },
+    { id: 2, role: "assistant", eventType: "tool_use", toolName: "TerminalPoll", messageId: "poll-1", parentToolUseId: "exec-monitor", messageUid: "second", timestamp: ts },
+    { id: 3, role: "assistant", eventType: "tool_result", toolName: "TerminalPoll", messageId: "poll-1", parentToolUseId: "exec-monitor", messageUid: "second", timestamp: ts, toolResult: "Checkpoint" },
+    { id: 4, role: "assistant", eventType: "tool_use", toolName: "TerminalInput", messageId: "input-1", messageUid: "second", timestamp: ts },
+  ].map((item, index) => ({ ...item, provider: "codex", epoch: "one", sequence: index + 1 }))
+  for (const blocks of [replayLive(records).messages, rebuildBlocks(records)]) {
+    assert.equal(blocks.flatMap(block => block.parts).some(part => part.toolName === "TerminalPoll"), false)
+    const monitor = square(blocks, "exec-monitor")
+    assert.equal(monitor.children?.length, 2)
+    const poll = monitor.children?.find(part => part.type === "tool_use")
+    assert.ok(poll && monitor.children)
+    assert.equal(findPairedResult(monitor.children, poll)?.content, "Checkpoint")
+    assert.equal(getPartColor(square(blocks, "input-1")), PART_COLOR.shell)
+  }
+})

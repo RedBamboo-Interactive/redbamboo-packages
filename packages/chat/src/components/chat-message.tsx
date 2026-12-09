@@ -33,6 +33,7 @@ import { ToolInputView } from "./tool-input-view"
 import { ToolOutputView } from "./tool-output"
 import { LazyToolOutput } from "./lazy-tool-output"
 import { ToolFieldDetails, type ToolFieldSection } from "./tool-field-details"
+import { TERMINAL_INPUT_TOOL_NAME, TERMINAL_POLL_TOOL_NAME, TerminalInputDetails, TerminalPollDetails } from "./terminal-activity-details"
 import { agentNoteTime, parseEventPart, EventView, type ParsedEvent, type RenderEventDetails, type ResolveAgentNote } from "./event-view"
 import { isEventBlock, isEventPart, usesSquareEventMarker } from "../lib/event-parts"
 import { getPartToolName, getPartToolCategory } from "../lib/tool-semantics"
@@ -673,7 +674,9 @@ function partLabel(part: MessagePart): string {
     case "provider_switch": return "Provider switched"
     case "thinking": return "Thinking"
     case "question_activity": return "Answered question"
-    case "tool_use": return part.toolName === CONTEXT_COMPACTION_TOOL_NAME
+    case "tool_use":
+      if (part.toolName === TERMINAL_INPUT_TOOL_NAME) return "Terminal input"
+      return part.toolName === CONTEXT_COMPACTION_TOOL_NAME
       ? "Context compaction"
       : part.toolName?.startsWith("event:") ? parseEventPart(part)?.label ?? part.toolName.slice(6) : getPartToolName(part) || "Tool"
     case "tool_result": return (part.toolInputRef || part.toolResultRef ? getPartToolName(part) : undefined) || "Result"
@@ -1142,10 +1145,15 @@ export function PartModal(props: PartModalProps) {
     </nav>
   ) : undefined
 
-  const background = current.task || current.children?.length ? (
+  const children = current.children ?? []
+  const visibleChildren = children.filter(child => child.toolName !== TERMINAL_POLL_TOOL_NAME)
+  const background = current.task || children.length ? (
     <>
       {current.task && <BackgroundTaskPanel part={current} />}
-      {!!current.children?.length && <ChildFrieze parts={current.children} onSelect={enter} />}
+      {!!children.length && <TerminalPollDetails parts={children}
+        loadToolField={props.loadToolField} getToolFieldDownloadUrl={props.getToolFieldDownloadUrl}
+        downloadToolField={props.downloadToolField} />}
+      {!!visibleChildren.length && <ChildFrieze parts={visibleChildren} onSelect={enter} />}
     </>
   ) : undefined
 
@@ -1205,6 +1213,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
     fields.push({
       label, ref,
       renderComplete: text => {
+        if (part.toolName === TERMINAL_INPUT_TOOL_NAME) return <TerminalInputDetails input={text} onClose={onClose} />
         const file = toolFile ?? extractToolFile({ ...part, toolInput: text })
         const open = file ? resolveFileLink?.(file.path, { line: file.line }) : undefined
         return <ToolInputView toolName={part.toolName || "Unknown"} toolInput={text} boundedPreview
@@ -1423,7 +1432,9 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
               ))}
             </dl>
           )}
-          {isToolUse && part.toolInput && !part.toolInputRef && (
+          {isToolUse && part.toolName === TERMINAL_INPUT_TOOL_NAME && part.toolInput && !part.toolInputRef &&
+            <TerminalInputDetails input={part.toolInput} onClose={onClose} />}
+          {isToolUse && part.toolName !== TERMINAL_INPUT_TOOL_NAME && part.toolInput && !part.toolInputRef && (
             <div className="mb-3">
               <div className="text-[10px] uppercase text-text-muted mb-1.5 font-semibold">Input</div>
               <ToolInputView

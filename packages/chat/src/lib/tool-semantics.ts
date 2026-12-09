@@ -55,7 +55,7 @@ export function getToolActivityCategory(toolName?: string, toolInput?: string): 
   if (name.startsWith("agent:") || agentTools.has(name)) return "agent"
   if (readOnlyTools.has(name) || /(?:^|_)(?:read|search|list)$/.test(name)) return "read-only"
   if (mutatingTools.has(name) || /(?:^|_)(?:create|update|edit|delete|post|generate|upsert)$/.test(name)) return "mutating"
-  if (name === "bash" || name === "powershell") return "shell"
+  if (name === "bash" || name === "powershell" || name === "terminalinput") return "shell"
   return null
 }
 

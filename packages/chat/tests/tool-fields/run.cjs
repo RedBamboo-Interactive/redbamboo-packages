@@ -9,7 +9,7 @@ const large = Buffer.from("x".repeat(limit - 1) + "🌿" + "y".repeat(160 * 1024
 const values = new Map([
   [1, large], [2, "Error from demo"], [4, "Recorded result-specific arguments"],
   [6, "Retry succeeded"], [8, "Current bytes"], [11, JSON.stringify({ file_path: "child.txt", offset: 2 })],
-  [13, "Unpaired output"], [14, "Exact late output"], [30, "Durable arguments"],
+  [13, "Unpaired output"], [14, "Exact late output"], [30, "Durable arguments"], [65, "36 of 41 producers complete"], [66, JSON.stringify({ commandId: "monitor" })],
 ])
 
 async function main() {
@@ -200,6 +200,24 @@ async function main() {
     await dialog.getByText("Unpaired output").waitFor()
     await close()
 
+    const terminalInput = marker("Terminal input")
+    assert.match(await terminalInput.locator(".activity-marker-visual").getAttribute("style"), /--color-accent-gold/)
+    assert.equal(await marker("TerminalPoll").count(), 0)
+    const terminalReads = (await readIds()).length
+    await open("Bash")
+    await dialog.getByText("57 polls · 9 output updates", { exact: true }).waitFor()
+    await dialog.getByText("Process completed normally.", { exact: true }).waitFor()
+    assert.equal((await readIds()).length, terminalReads)
+    await dialog.getByRole("button", { name: "Output at poll 6", exact: true }).click()
+    await dialog.getByText("36 of 41 producers complete", { exact: true }).waitFor()
+    assert.deepEqual((await readIds()).slice(terminalReads), [65])
+    await close()
+    await open("Terminal input")
+    await dialog.getByRole("button", { name: "Open terminal command" }).click()
+    await dialog.getByRole("heading", { name: "Bash", exact: true }).waitFor()
+    assert.deepEqual((await readIds()).slice(terminalReads), [65, 66])
+    await close()
+
     for (const scope of ["discussion-a/epoch-2", "discussion-b/epoch-2"]) {
       await page.evaluate(() => window.fixture.resetLate())
       await open("Stale")
@@ -214,6 +232,11 @@ async function main() {
     }
 
     await page.setViewportSize({ width: 390, height: 760 })
+    await open("Bash")
+    await dialog.getByText("57 polls · 9 output updates", { exact: true }).waitFor()
+    const bounds = await dialog.boundingBox()
+    assert.ok(bounds && bounds.width <= 390)
+    await close()
     await open("FilePair")
     await preview.waitFor()
     await dialog.getByRole("button", { name: "Result", exact: true }).click()
