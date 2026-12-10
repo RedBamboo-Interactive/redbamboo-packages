@@ -263,7 +263,7 @@ function AttachedRow({ item, busy, onDetach }: { item: ResolvedAttachment; busy:
   )
 }
 
-function OwnTile({ item }: { item: ResolvedSkill }) {
+function OwnTile({ item, source }: { item: ResolvedSkill; source?: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-overlay-6" title={item.description ?? undefined}
       data-slot="session-info-skill" data-kind={item.kind ?? "skill"} data-skill={item.slug ?? item.name}>
@@ -276,6 +276,7 @@ function OwnTile({ item }: { item: ResolvedSkill }) {
           {item.used ? <span className="shrink-0 text-[11px] tabular-nums text-accent-teal">{item.used}×</span> : null}
         </div>
         {item.description && <div className="truncate text-[11px] text-text-muted">{item.description}</div>}
+        {source && <div className="text-[11px] text-text-muted">{source}</div>}
       </div>
     </div>
   )
@@ -302,12 +303,17 @@ export function CapabilitiesPanel({ skills, usedSkills, usedMcp, agentName, hist
     || [item.name, item.description, item.detail].some(text => text?.toLowerCase().includes(needle))
   const usedShown = resolved.used.filter(matches)
   const attachedShown = resolved.attached.filter(matches)
-  const ownShown = resolved.own.filter(matches)
+  const collections = skills.collections ?? []
+  const collectionNames = new Map(collections.map(collection => [collection.id, collection.name]))
+  const ownShown = resolved.own.filter(item => matches(item)
+    || item.collectionIds?.some(id => collectionNames.get(id)?.toLowerCase().includes(needle)))
+  const collectionsShown = collections.filter(collection => !needle || collection.name.toLowerCase().includes(needle)
+    || ownShown.some(item => item.collectionIds?.includes(collection.id)))
   const name = agentName?.trim()
   const agent = name || "the agent"
   const requests = skills.onDecide ? skills.requests ?? [] : []
   const attachable = !!skills.onAttach || (skills.attached?.length ?? 0) > 0
-  const nothingMatches = !!needle && usedShown.length + attachedShown.length + ownShown.length === 0
+  const nothingMatches = !!needle && usedShown.length + attachedShown.length + ownShown.length + collectionsShown.length === 0
 
   const detach = async (attachment: SessionInfoAttachment) => {
     if (!skills.onDetach) return
@@ -384,15 +390,31 @@ export function CapabilitiesPanel({ skills, usedSkills, usedMcp, agentName, hist
         </div>
       )}
 
-      {ownShown.length > 0 && (
+      {(ownShown.length > 0 || collectionsShown.length > 0) && (
         <div data-slot="session-info-own">
           <SectionLabel trailing={skills.manageHref ? (
             <a href={skills.manageHref} onClick={onNavigate} className="text-[11px] text-primary hover:underline">{skills.manageLabel ?? "Manage"}</a>
           ) : undefined}>
-            {`${name ? `${name}'s own` : "Own"} · ${ownCapabilitiesLabel(skills.items)}`}
+            {`${name ? `${name}'s own` : "Own"}${skills.items.length ? " · " + ownCapabilitiesLabel(skills.items) : ""}`}
           </SectionLabel>
+          {collectionsShown.map(collection => {
+            const count = resolved.own.filter(item => item.collectionIds?.includes(collection.id)).length
+            return <a key={collection.id} href={collection.href} onClick={onNavigate}
+              className="mb-2 flex items-center gap-2.5 rounded-md border border-border px-2.5 py-2 text-xs text-contrast hover:bg-overlay-6">
+              <i aria-hidden="true" className="ph-bold ph-stack text-primary" />
+              <span className="flex-1">{collection.name}</span>
+              <span className="text-text-muted">{plural(count, "active skill", "active skills")}</span>
+              <i aria-hidden="true" className="ph-bold ph-caret-right text-text-muted" />
+            </a>
+          })}
           <div className="grid grid-cols-1 gap-x-2 gap-y-0.5 min-[480px]:grid-cols-2">
-            {ownShown.map(item => <OwnTile key={item.id} item={item} />)}
+            {ownShown.map(item => {
+              const inherited = (item.collectionIds ?? []).flatMap(id => collectionNames.get(id) ?? [])
+              const source = inherited.length
+                ? [item.direct ? "Directly" : null, ...inherited.map(name => "Via " + name)].filter(Boolean).join(" · ")
+                : undefined
+              return <OwnTile key={item.id} item={item} source={source} />
+            })}
           </div>
         </div>
       )}

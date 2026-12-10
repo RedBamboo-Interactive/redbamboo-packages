@@ -551,6 +551,9 @@ export interface SessionInfoSkill {
   /** A Phosphor class, for example `ph-bold ph-waveform`. */
   icon?: string | null
   description?: string | null
+  /** Sources in the Agent's default selection, when the host supplies them. */
+  direct?: boolean
+  collectionIds?: readonly string[]
   /** `mcp` for an MCP server the agent always has. A Skill when absent. */
   kind?: SessionInfoCapabilityKind
 }
@@ -584,6 +587,7 @@ export interface SessionInfoSkills {
   /** Where the host manages the skills (the agent entity). The "Manage" link shows only with it. */
   manageHref?: string | null
   manageLabel?: string
+  collections?: readonly { id: string; name: string; href: string }[]
   /** Attached to this conversation only. Absent: the host has no per-conversation attachments. */
   attached?: SessionInfoAttachment[]
   /** The agent's pending requests. Drawn only with `onDecide`. */
