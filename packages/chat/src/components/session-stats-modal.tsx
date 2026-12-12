@@ -33,12 +33,14 @@ import { formatProviderEffort } from "../lib/provider-effort"
 import { deriveOpenedMemory, deriveUsedMcpServers, deriveUsedSkills, formatPromptCacheCounts, withoutPaths } from "../lib/session-info-usage"
 import { ACCESS_LEVEL_LABELS, accessLevelChoices, isAccessLevel, type AccessLevelChoice } from "../lib/access-level"
 
-interface Props extends Omit<SessionInfoButtonProps, "loadProviderUsage" | "open" | "onOpenChange" | "stats"> {
+interface Props extends Omit<SessionInfoButtonProps, "loadProviderUsage" | "resetProviderUsage" | "open" | "onOpenChange" | "stats"> {
   open: boolean
   onOpenChange: (open: boolean) => void
   stats: SessionStats | null
   providerUsage?: ProviderUsageSnapshot | null
   providerUsageLoading?: boolean
+  onResetUsage?: () => Promise<void>
+  resetting?: boolean
 }
 
 const DEFAULT_MAX_CONTEXT = 200_000
@@ -135,7 +137,62 @@ function PromptCacheBlock({ usage }: { usage?: PromptCacheUsage | null }) {
   )
 }
 
-function ProviderUsageBlock({ usage, loading }: { usage?: ProviderUsageSnapshot | null; loading?: boolean }) {
+function formatExpiry(iso: string) {
+  const date = new Date(iso)
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    : null
+}
+
+function FullResets({ usage, onResetUsage, resetting }: Pick<Props, "onResetUsage" | "resetting"> & { usage: ProviderUsageSnapshot }) {
+  const [confirming, setConfirming] = useState(false)
+  const confirmation = useRef<HTMLDivElement>(null)
+  const count = usage.resetCreditsAvailable ?? 0
+  const expirations = usage.resetCreditExpirations ?? []
+  const first = expirations[0]
+  const canReset = onResetUsage && (first === null || (first && Date.parse(first) > Date.now()))
+  useLayoutEffect(() => {
+    // At phone width this row can be right at the bottom of the scrollable Usage tab.
+    if (confirming) {
+      confirmation.current?.querySelector("button")?.focus({ preventScroll: true })
+      confirmation.current?.scrollIntoView({ block: "nearest" })
+    }
+  }, [confirming])
+  return (
+    <div data-slot="full-resets" className="space-y-1 py-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-text-muted">Full resets available <strong className="ml-1 font-medium text-contrast">{count}</strong></span>
+        {canReset && !confirming && (
+          <Button type="button" size="xs" variant="secondary" disabled={resetting} onClick={() => setConfirming(true)}>
+            {resetting ? "Resetting…" : "Use a reset"}
+          </Button>
+        )}
+      </div>
+      <div className="space-y-0.5 text-[11px] tabular-nums text-text-muted">
+        {expirations.map((expiry, index) => {
+          const date = expiry && formatExpiry(expiry)
+          return <div key={index}>{expiry === null ? "No expiry" : date ? "Expires " + date : "Expiry unavailable"}</div>
+        })}
+        {count > expirations.length && <div>{expirations.length ? "Other expiry dates unavailable" : "Expiry unavailable"}</div>}
+      </div>
+      {confirming && canReset && (
+        <div ref={confirmation} role="group" aria-label="Confirm full reset" className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <p className="text-xs text-contrast" role="alert">
+            Reset usage for the entire {usage.displayName} account? This uses {first ? "the reset expiring " + formatExpiry(first) : "one full reset"}.
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" size="xs" variant="ghost" disabled={resetting} onClick={() => setConfirming(false)}>Cancel</Button>
+            <Button type="button" size="xs" disabled={resetting} onClick={() => void onResetUsage()}>
+              {resetting ? "Resetting…" : "Confirm reset"}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ProviderUsageBlock({ usage, loading, onResetUsage, resetting }: Pick<Props, "onResetUsage" | "resetting"> & { usage?: ProviderUsageSnapshot | null; loading?: boolean }) {
   if (!usage && !loading) return null
 
   return (
@@ -184,7 +241,7 @@ function ProviderUsageBlock({ usage, loading }: { usage?: ProviderUsageSnapshot 
       }))}
 
       {usage?.resetCreditsAvailable != null && usage.resetCreditsAvailable > 0 && (
-        <StatRow label="Full resets available" value={String(usage.resetCreditsAvailable)} />
+        <FullResets key={usage.resetOffer ?? usage.provider} usage={usage} onResetUsage={onResetUsage} resetting={resetting} />
       )}
     </div>
   )
@@ -694,7 +751,7 @@ const EMPTY: never[] = []
 
 export function SessionStatsModal({
   open, onOpenChange, stats, messages, agent, modelOptions, effortOptions, qualityTierOptions, providerOptions,
-  providerUsage, providerUsageLoading, onConfigChange, onAccessLevelChange, onAccessCapRaise, inferenceSettingsClient, nodeSettingsClient, subscribeInferenceSettings, fullAccessEnabled, fullAccessSettingsHref,
+  providerUsage, providerUsageLoading, onResetUsage, resetting, onConfigChange, onAccessLevelChange, onAccessCapRaise, inferenceSettingsClient, nodeSettingsClient, subscribeInferenceSettings, fullAccessEnabled, fullAccessSettingsHref,
   children, behaviourSummary, subtitle, skills, node, workspace, memory, instructions, workingOn, nodeExtra, workspaceExtra, primaryLink,
   initialTab = "overview", historyPartial, titleLeading, group, usageCost, overviewUsageCost,
 }: Props) {
@@ -953,7 +1010,7 @@ export function SessionStatsModal({
       </div>
       {open && activeTab === "usage" && usageCost}
       <PromptCacheBlock usage={s.promptCache} />
-      <ProviderUsageBlock usage={providerUsage} loading={providerUsageLoading} />
+      <ProviderUsageBlock usage={providerUsage} loading={providerUsageLoading} onResetUsage={onResetUsage} resetting={resetting} />
     </div>
   )
 

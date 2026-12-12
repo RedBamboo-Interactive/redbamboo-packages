@@ -3,6 +3,7 @@ import test from "node:test"
 import type { ProviderUsageSnapshot } from "../types.ts"
 import {
   claimProviderUsageAlerts,
+  createProviderUsageReset,
   formatProviderUsageWindow,
   remainingProviderUsage,
   usageToneColor,
@@ -22,6 +23,18 @@ function snapshot(usedPercent: number, resetsAt = "2026-09-07T02:25:33Z"): Provi
     }],
   }
 }
+
+test("reset sends the confirmed offer and an attempt key via the host transport", async () => {
+  const reset = createProviderUsageReset({
+    async postWithHeaders<T>(path: string, body: unknown, headers: Record<string, string>) {
+      assert.equal(path, "/ai-session/providers/codex%2Fpersonal/usage/reset")
+      assert.deepEqual(body, { resetOffer: "offer" })
+      assert.deepEqual(headers, { "X-Idempotency-Key": "attempt" })
+      return { outcome: "offerChanged" } as T
+    },
+  })
+  assert.equal(await reset("codex/personal", "offer", "attempt"), "offerChanged")
+})
 
 function storage() {
   const values = new Map<string, string>()

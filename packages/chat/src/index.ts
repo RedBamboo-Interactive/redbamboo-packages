@@ -80,6 +80,8 @@ export type {
   ProviderUsageBucket,
   ProviderUsageSnapshot,
   ProviderUsageLoader,
+  ProviderUsageReset,
+  ProviderResetOutcome,
   ContextIndicatorProps,
   SessionInfoButtonProps,
   SessionInfoAttachment,
@@ -125,6 +127,7 @@ export type { MemoryAccess, OpenedMemoryFile, UsedSkill } from "./lib/session-in
 export { sessionInfoNodeFrom } from "./lib/session-info-sources"
 export {
   claimProviderUsageAlerts,
+  createProviderUsageReset,
   formatProviderUsageWindow,
   remainingProviderUsage,
   usageToneColor,

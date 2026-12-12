@@ -104,10 +104,29 @@ const nodeSettingsClient: SessionNodeSettingsClient = {
   receipt: async (_session, id) => ({ id, state: nodeMoveSettled ? "delivered" : "pending" }),
 }
 
+// Only the local test transport is used, even when the fixture is opened manually.
+let redeemed = false
+const usageFixture = async () => ({
+  provider: "codex", displayName: "Codex", planType: "pro", fetchedAt: stamp,
+  buckets: [{ id: "codex", name: "Codex", windows: [
+    { id: "primary", usedPercent: redeemed ? 0 : 22, windowDurationMinutes: 10080, resetsAt: "2099-12-19T04:00:00Z" },
+  ] }],
+  resetCreditsAvailable: redeemed ? 1 : 2,
+  resetCreditExpirations: params.has("countOnly") ? null
+    : redeemed ? ["2099-12-26T06:18:13Z"] : ["2099-12-12T22:43:20Z", "2099-12-26T06:18:13Z"],
+  resetOffer: params.has("countOnly") ? null : redeemed ? "second" : "first",
+})
+const resetFixture = async (provider: string, offer: string, key: string) => {
+  document.body.dataset.attempts = String(Number(document.body.dataset.attempts ?? 0) + 1)
+  if (provider !== "codex" || offer !== "first" || !key || params.has("resetFailure")) throw new Error("unconfirmed")
+  redeemed = true
+  return "reset" as const
+}
+
 function ModalFixture() {
   const [stats, setStats] = useState<SessionStats>({
     sessionId: "session-1",
-    provider: "claude-code",
+    provider: params.has("resets") ? "codex" : "claude-code",
     model: "claude-opus-5-5",
     status: "active",
     qualityTier: "high",
@@ -125,6 +144,8 @@ function ModalFixture() {
     <div className="flex items-center justify-end gap-2 border-b border-overlay-10 p-2">
       <SessionInfoButton
         stats={stats}
+        loadProviderUsage={params.has("resets") ? usageFixture : undefined}
+        resetProviderUsage={params.has("resets") ? resetFixture : undefined}
         messages={[]}
         inferenceSettingsClient={params.get("inference") === "1" ? inferenceSettingsClient : undefined}
         nodeSettingsClient={params.get("nodeMove") === "1" ? nodeSettingsClient : undefined}

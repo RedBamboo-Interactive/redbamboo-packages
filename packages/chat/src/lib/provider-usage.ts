@@ -1,4 +1,4 @@
-import type { ProviderUsageSnapshot, ProviderUsageWindow } from "../types"
+import type { ProviderResetOutcome, ProviderUsageReset, ProviderUsageSnapshot, ProviderUsageWindow } from "../types"
 
 export const PROVIDER_USAGE_ALERTS_STORAGE_KEY = "redbamboo:chat:provider-usage-alerts:v1"
 
@@ -13,6 +13,27 @@ export interface ProviderUsageThresholdAlert {
 }
 
 const inMemoryClaims = new Set<string>()
+
+export function createProviderUsageReset(transport: {
+  postWithHeaders<T>(path: string, body: unknown, headers: Record<string, string>): Promise<T>
+}): ProviderUsageReset {
+  return async (provider, resetOffer, key) => {
+    const response = await transport.postWithHeaders<{ outcome: ProviderResetOutcome }>(
+      `/ai-session/providers/${encodeURIComponent(provider)}/usage/reset`,
+      { resetOffer },
+      { "X-Idempotency-Key": key },
+    )
+    return response.outcome
+  }
+}
+
+export const resetMessages: Record<ProviderResetOutcome, string> = {
+  reset: "Usage limits reset",
+  nothingToReset: "Nothing to reset. No reset was used.",
+  noCredit: "No full resets available",
+  alreadyRedeemed: "That reset was already used",
+  offerChanged: "That reset is no longer available. No other reset was used.",
+}
 
 export function formatProviderUsageWindow(minutes: number): string {
   if (minutes === 60 * 24) return "Daily"

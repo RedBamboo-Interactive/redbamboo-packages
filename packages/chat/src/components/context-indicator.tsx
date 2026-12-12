@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useToast } from "@redbamboo/ui"
 import type { SessionInfoButtonProps } from "../types"
 import type { ProviderUsageSnapshot } from "../types"
-import { claimProviderUsageAlerts } from "../lib/provider-usage"
+import { claimProviderUsageAlerts, resetMessages } from "../lib/provider-usage"
 import { SessionStatsModal } from "./session-stats-modal"
 
 function alertStorage(): Storage | null {
@@ -21,12 +21,15 @@ function formatResetForToast(value?: string | null): string | undefined {
   }).format(date)
 }
 
-export function SessionInfoButton({ stats, loadProviderUsage, open: controlledOpen, onOpenChange, children, ...modalProps }: SessionInfoButtonProps) {
+export function SessionInfoButton({ stats, loadProviderUsage, resetProviderUsage, open: controlledOpen, onOpenChange, children, ...modalProps }: SessionInfoButtonProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const open = controlledOpen ?? uncontrolledOpen
   const [providerUsage, setProviderUsage] = useState<ProviderUsageSnapshot | null>(null)
   const [providerUsageLoading, setProviderUsageLoading] = useState(false)
   const providerUsageRequest = useRef(0)
+  const [loadedFor, setLoadedFor] = useState<string>()
+  const [resetting, setResetting] = useState(false)
+  const resetPending = useRef(false)
   const { toast } = useToast()
   const providerId = stats?.provider ?? stats?.providerEntity
   const setOpen = useCallback((nextOpen: boolean) => {
@@ -45,6 +48,7 @@ export function SessionInfoButton({ stats, loadProviderUsage, open: controlledOp
     try {
       const usage = await loadProviderUsage(providerId, forceRefresh)
       if (request !== providerUsageRequest.current) return
+      setLoadedFor(providerId)
       setProviderUsage(usage)
       if (!usage) return
 
@@ -79,6 +83,43 @@ export function SessionInfoButton({ stats, loadProviderUsage, open: controlledOp
     if (open) void refreshProviderUsage(true)
   }, [open, refreshProviderUsage])
 
+  const usage = loadedFor === providerId ? providerUsage : null
+  const expiry = usage?.resetCreditExpirations?.[0]
+  useEffect(() => {
+    if (!open || !expiry) return
+    const deadline = Date.parse(expiry)
+    if (!Number.isFinite(deadline)) return
+    let timer: ReturnType<typeof setTimeout>
+    const check = () => {
+      const delay = deadline - Date.now()
+      if (delay <= 0) void refreshProviderUsage(true)
+      else timer = setTimeout(check, Math.min(delay, 2_147_483_647))
+    }
+    check()
+    return () => clearTimeout(timer)
+  }, [open, expiry, refreshProviderUsage])
+
+  // A response can arrive after switching sessions. Refresh only the current provider.
+  const refreshCurrent = useRef(refreshProviderUsage)
+  useEffect(() => { refreshCurrent.current = refreshProviderUsage }, [refreshProviderUsage])
+  const resetUsage = resetProviderUsage && providerId && usage?.resetOffer ? async () => {
+    if (!usage.resetOffer || resetPending.current) return
+    resetPending.current = true
+    setResetting(true)
+    try {
+      const outcome = await resetProviderUsage(providerId, usage.resetOffer, crypto.randomUUID())
+      if (!Object.hasOwn(resetMessages, outcome)) throw new Error("Unrecognized usage reset outcome")
+      toast({ title: resetMessages[outcome], variant: outcome === "reset" ? "success" : "default" })
+    } catch {
+      toast({ title: "Couldn’t confirm the reset", description: "Check usage before trying again.", variant: "error" })
+    } finally {
+      setProviderUsage(null)
+      await refreshCurrent.current(true)
+      resetPending.current = false
+      setResetting(false)
+    }
+  } : undefined
+
   // Full access runs everything without asking: the button says so wherever the chat is open.
   const fullAccess = stats?.accessLevel === "full"
 
@@ -106,7 +147,9 @@ export function SessionInfoButton({ stats, loadProviderUsage, open: controlledOp
         open={open}
         onOpenChange={setOpen}
         stats={stats}
-        providerUsage={providerUsage}
+        providerUsage={usage}
+        onResetUsage={resetUsage}
+        resetting={resetting}
         providerUsageLoading={providerUsageLoading}
       >
         {children}

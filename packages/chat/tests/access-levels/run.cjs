@@ -82,6 +82,54 @@ async function main() {
       await row(page).waitFor()
     }
 
+    for (const phone of [true, false]) {
+      const { page, errors, close } = await open("resets", { phone })
+      await trigger(page).click()
+      await page.getByRole("tab", { name: "Usage" }).click()
+      const section = page.locator('[data-slot="full-resets"]')
+      const use = section.getByRole("button", { name: "Use a reset" })
+      await use.waitFor()
+      await section.scrollIntoViewIfNeeded()
+      assert.equal(await section.getByText(/^Expires /).count(), 2)
+      assert.ok(await section.evaluate(el => el.scrollWidth <= el.clientWidth))
+      await shot(page, phone ? "resets-phone" : "resets-desktop")
+      await use.click()
+      const confirmation = section.getByRole("group", { name: "Confirm full reset" })
+      assert.ok((await confirmation.innerText()).includes("entire Codex account"))
+      await confirmation.getByRole("button", { name: "Cancel" }).click()
+      assert.equal(await page.locator("body").getAttribute("data-attempts"), null)
+      await use.click()
+      assert.ok(await confirmation.getByRole("button", { name: "Cancel" }).evaluate(el => el === document.activeElement))
+      assert.ok(await confirmation.evaluate(el => el.getBoundingClientRect().bottom <= window.innerHeight))
+      await shot(page, phone ? "confirm-phone" : "confirm-desktop")
+      await confirmation.getByRole("button", { name: "Confirm reset" }).click()
+      await page.getByText("100% left", { exact: true }).first().waitFor()
+      assert.equal(await section.getByText(/^Expires /).count(), 1)
+      assert.equal(await page.locator("body").getAttribute("data-attempts"), "1")
+      assert.deepEqual(errors, [])
+      await close()
+      check("account reset requires confirmation and reloads usage and credits")
+    }
+    for (const scenario of ["countOnly", "resetFailure"]) {
+      const { page, errors, close } = await open("resets&" + scenario)
+      await trigger(page).click()
+      await page.getByRole("tab", { name: "Usage" }).click()
+      const use = page.getByRole("button", { name: "Use a reset" })
+      if (scenario === "countOnly") {
+        await page.getByText("Expiry unavailable").waitFor()
+        assert.equal(await use.count(), 0)
+      } else {
+        await use.click()
+        await page.getByRole("button", { name: "Confirm reset" }).click()
+        await page.getByText("Couldn’t confirm the reset").first().waitFor()
+        await use.waitFor()
+        assert.equal(await page.locator("body").getAttribute("data-attempts"), "1")
+      }
+      assert.deepEqual(errors, [])
+      await close()
+      check("account reset: " + scenario)
+    }
+
     for (const label of [null, "Google sign-in", "Gemini API key", "Google Cloud"]) {
       const query = new URLSearchParams({ view: "modal", host: "level-only", inference: "1" })
       if (label) query.set("credential", label)

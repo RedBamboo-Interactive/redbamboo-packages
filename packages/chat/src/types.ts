@@ -494,7 +494,14 @@ export interface ProviderUsageSnapshot {
   fetchedAt: string
   buckets: ProviderUsageBucket[]
   resetCreditsAvailable?: number | null
+  /** Earliest first. Null entries never expire. The provider may return fewer details than credits. */
+  resetCreditExpirations?: (string | null)[] | null
+  /** Confirms only the first listed credit, available to interactive administrators. */
+  resetOffer?: string | null
 }
+
+export type ProviderResetOutcome = "reset" | "nothingToReset" | "noCredit" | "alreadyRedeemed" | "offerChanged"
+export type ProviderUsageReset = (provider: string, offer: string, attempt: string) => Promise<ProviderResetOutcome>
 
 export type ProviderUsageLoader = (
   provider: string,
@@ -747,6 +754,7 @@ export interface SessionInfoButtonProps {
   qualityTierOptions?: SessionConfigOption[]
   providerOptions?: SessionConfigOption[]
   loadProviderUsage?: ProviderUsageLoader
+  resetProviderUsage?: ProviderUsageReset
   /** Replaces the session cost tile for hosts that show a discussion cost breakdown. */
   usageCost?: React.ReactNode
   /** Additional cost shown below the session's own value on the Usage overview tile. */
