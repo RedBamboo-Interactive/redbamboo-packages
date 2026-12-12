@@ -131,7 +131,9 @@ export {
   usageToneColor,
 } from "./lib/provider-usage"
 export type { ProviderUsageThresholdAlert } from "./lib/provider-usage"
-export { ChatStatusLine, StreamingStatusLine } from "./components/streaming-status-line"
+export { ChatStatusLine, ProviderRetryStatusLine, StreamingStatusLine, useSecondClock } from "./components/streaming-status-line"
+export { formatProviderRetry, readProviderRetry, PROVIDER_RETRY_COLOR, PROVIDER_RETRY_ICON } from "./lib/provider-retry"
+export type { ProviderRetryPresentation, ProviderRetryStatus } from "./lib/provider-retry"
 export { CONTEXT_COMPACTION_TOOL_NAME, isContextCompactionActive } from "./lib/chat-status"
 export { ProviderAuthenticationRecovery } from "./components/provider-authentication-recovery"
 export { projectProviderAuthenticationRecovery } from "./lib/provider-authentication-recovery"

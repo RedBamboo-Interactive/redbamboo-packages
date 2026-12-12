@@ -1,10 +1,12 @@
 import type { MessageBlock } from "../types"
 import { isEventBlock } from "./event-parts.ts"
+import { formatProviderRetry, PROVIDER_RETRY_COLOR, PROVIDER_RETRY_ICON, type ProviderRetryStatus } from "./provider-retry.ts"
 
 export interface ChatStatusPresentation {
   color: string
   icon?: string
   label: string
+  title?: string
 }
 
 export const CONTEXT_COMPACTION_TOOL_NAME = "ContextCompaction"
@@ -43,11 +45,16 @@ export function getChatStatusPresentation({
   isReconnecting,
   streamingColor,
   isCompacting = false,
+  providerRetry = null,
+  now = Date.now(),
 }: {
   isStreaming: boolean
   isReconnecting: boolean
   streamingColor: string
   isCompacting?: boolean
+  /** The provider is waiting to retry a failed request: it replaces "Responding..." until it clears. */
+  providerRetry?: ProviderRetryStatus | null
+  now?: number
 }): ChatStatusPresentation | null {
   if (isReconnecting) {
     return {
@@ -58,6 +65,11 @@ export function getChatStatusPresentation({
   }
 
   if (!isStreaming) return null
+
+  if (providerRetry) {
+    const { label, title } = formatProviderRetry(providerRetry, now)
+    return { color: PROVIDER_RETRY_COLOR, icon: PROVIDER_RETRY_ICON, label, title }
+  }
 
   if (isCompacting) {
     return {

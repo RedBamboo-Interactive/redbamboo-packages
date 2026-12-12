@@ -76,7 +76,7 @@ export function ChatPanel(props: ChatPanelProps) {
 
   const {
     sessionId, autoFocusMode, queueTransport, persistQueue = true, disabled = false, hideComposer = false, onResume,
-    isReconnecting = false,
+    isReconnecting = false, providerRetry = null,
     maintenanceStatus, maintenanceStatusUnavailable = false, hasServerSession = Boolean(sessionId),
     hasEarlierMessages = false, onLoadEarlier, isLoadingEarlier = false,
     focusMessageRequest, onFocusMessageResult,
@@ -800,8 +800,8 @@ export function ChatPanel(props: ChatPanelProps) {
 
   const sessionLine = isStreaming || isReconnecting
     ? renderStatusLine
-      ? renderStatusLine({ isStreaming, isReconnecting, messages, pendingQuestion: pendingQuestion ?? null })
-      : <StreamingStatusLine isStreaming={isStreaming} isReconnecting={isReconnecting} messages={messages} />
+      ? renderStatusLine({ isStreaming, isReconnecting, messages, pendingQuestion: pendingQuestion ?? null, providerRetry })
+      : <StreamingStatusLine isStreaming={isStreaming} isReconnecting={isReconnecting} messages={messages} providerRetry={providerRetry} />
     : pendingQuestion && !renderStatusLine
       ? <PendingQuestionLine kind={isPermissionQuestion(pendingQuestion) ? "permission" : "question"} />
       : null

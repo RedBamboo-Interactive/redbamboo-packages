@@ -1,6 +1,7 @@
-import { useMemo, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import type { MessageBlock } from "../types"
 import { getChatStatusPresentation, isContextCompactionActive } from "../lib/chat-status"
+import { formatProviderRetry, PROVIDER_RETRY_COLOR, PROVIDER_RETRY_ICON, type ProviderRetryStatus } from "../lib/provider-retry"
 import { getSpinnerColor } from "./chat-message"
 import { MorphSpinner } from "./morph-spinner"
 import { ActivityNote, ActivityText, useActivityShapes } from "./activity-status-row"
@@ -36,16 +37,44 @@ export function ChatStatusLine({ color, paused = false, spinner = true, icon, la
   )
 }
 
-export function StreamingStatusLine({ isStreaming, isReconnecting = false, messages }: {
+/** The current time, ticking once a second while <paramref name="active"/> holds, so a countdown moves. */
+export function useSecondClock(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [active])
+  return now
+}
+
+/**
+ * The provider is waiting to retry a failed request: "OpenAI busy (429), retry 2/5 in 5:46".
+ * The words carry the state; the amber still spinner and hourglass only repeat it.
+ */
+export function ProviderRetryStatusLine({ retry }: { retry: ProviderRetryStatus }) {
+  const now = useSecondClock(true)
+  const { label, title } = formatProviderRetry(retry, now)
+  return (
+    <div data-slot="provider-retry-status" data-reason={retry.reason} className="contents">
+      <ChatStatusLine color={PROVIDER_RETRY_COLOR} paused icon={PROVIDER_RETRY_ICON} label={label} title={title} />
+    </div>
+  )
+}
+
+export function StreamingStatusLine({ isStreaming, isReconnecting = false, messages, providerRetry = null }: {
   isStreaming: boolean
   isReconnecting?: boolean
   messages: MessageBlock[]
+  providerRetry?: ProviderRetryStatus | null
 }) {
   const spinnerColor = useMemo(() => getSpinnerColor(messages), [messages])
   const isCompacting = useMemo(() => isContextCompactionActive(messages), [messages])
   const status = getChatStatusPresentation({ isStreaming, isReconnecting, streamingColor: spinnerColor, isCompacting })
 
   if (!status) return null
+  if (providerRetry && !isReconnecting) return <ProviderRetryStatusLine retry={providerRetry} />
 
-  return <ChatStatusLine color={status.color} icon={status.icon} label={status.label} />
+  return <ChatStatusLine color={status.color} icon={status.icon} label={status.label} title={status.title} />
 }

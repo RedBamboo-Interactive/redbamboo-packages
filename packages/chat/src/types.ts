@@ -1053,6 +1053,11 @@ export interface ChatPanelProps extends ToolDetailProps {
   onStopJob?: (job: import("./lib/chat-jobs").ChatJob) => Promise<void> | void
   /** The upstream AI event connection is temporarily unavailable and retrying. */
   isReconnecting?: boolean
+  /**
+   * The session's provider is waiting to retry a failed model request (RedCompute `providerRetry`).
+   * While the session streams it replaces "Responding..." with the reason and the countdown.
+   */
+  providerRetry?: import("./lib/provider-retry").ProviderRetryStatus | null
   maintenanceStatus?: ChatMaintenanceStatus | null
   maintenanceStatusUnavailable?: boolean
   /** Separate from the product discussion ID used as the browser outbox key. */
@@ -1219,6 +1224,7 @@ export interface ChatPanelProps extends ToolDetailProps {
     isReconnecting: boolean
     messages: MessageBlock[]
     pendingQuestion: PendingQuestion | null
+    providerRetry: import("./lib/provider-retry").ProviderRetryStatus | null
   }) => React.ReactNode
   renderComposerInlineAction?: (state: {
     value: string
