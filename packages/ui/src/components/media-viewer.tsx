@@ -1,4 +1,5 @@
 import * as React from "react"
+import { Dialog } from "./dialog"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "../utils"
@@ -340,7 +341,7 @@ export function MediaViewer<T extends MediaViewerItem>({
   const showActionRow = narrow ? Boolean(mobileActions || mobileDetails) : Boolean(desktopPanel)
 
   return (
-    <DialogPrimitive.Root open modal onOpenChange={(open) => { if (!open) onClose() }}>
+    <Dialog open modal onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogPrimitive.Portal container={environment.portalContainer}>
         <DialogPrimitive.Backdrop
           data-slot="media-viewer-overlay"
@@ -533,6 +534,6 @@ export function MediaViewer<T extends MediaViewerItem>({
           ) : null}
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    </Dialog>
   )
 }

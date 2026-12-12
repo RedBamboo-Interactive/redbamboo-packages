@@ -1,4 +1,5 @@
 import * as React from "react"
+import { Dialog } from "./dialog"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cva, type VariantProps } from "class-variance-authority"
 
@@ -83,7 +84,7 @@ export function Sheet({
   }, [environment.window, onHeightChange, open, panel])
 
   return (
-    <DialogPrimitive.Root
+    <Dialog
       open={open}
       modal={modal}
       disablePointerDismissal={!closeOnOutsidePress}
@@ -131,7 +132,7 @@ export function Sheet({
           </div>
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    </Dialog>
   )
 }
 

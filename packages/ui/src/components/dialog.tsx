@@ -1,13 +1,32 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { MobileBack } from "../mobile-back"
 import { cn } from "../utils"
 import { Button } from "./button"
 import { useUiEnvironment } from "../ui-environment"
 
 export type DialogMotion = "composed" | "snappy"
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+function Dialog({ actionsRef, onOpenChange, ...props }: DialogPrimitive.Root.Props) {
+  const localActions = React.useRef<DialogPrimitive.Root.Actions>(null)
+  const actions = actionsRef ?? localActions
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(props.defaultOpen ?? false)
+  const open = props.open ?? uncontrolledOpen
+
+  return (
+    <>
+      {open && <MobileBack kind="overlay" close={() => actions.current?.close()} />}
+      <DialogPrimitive.Root
+        data-slot="dialog"
+        {...props}
+        actionsRef={actions}
+        onOpenChange={(next, details) => {
+          onOpenChange?.(next, details)
+          if (props.open === undefined && !details.isCanceled) setUncontrolledOpen(next)
+        }}
+      />
+    </>
+  )
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {

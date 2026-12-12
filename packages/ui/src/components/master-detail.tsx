@@ -4,6 +4,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "./tabs"
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "./resizable"
 import { useDockPanel } from "./dock/dock"
 import { HostSlot, useStableHost } from "./dock/host-slot"
+import { MobileBack, MobileBackContext, MobileBackProvider } from "../mobile-back"
 import { cn } from "../utils"
 
 interface MasterDetailLayoutProps {
@@ -16,6 +17,8 @@ interface MasterDetailLayoutProps {
   sidebarMax?: number
   mobileLabels?: [string, string]
   mobileTab?: number
+  /** Use false when browser history already leads to the list. */
+  mobileBack?: false | (() => void)
   onMobileTabChange?: (tab: number) => void
   header?: ReactNode
   className?: string
@@ -45,6 +48,7 @@ function MasterDetailLayout({
   sidebarMax = 560,
   mobileLabels = ["List", "Detail"],
   mobileTab: controlledTab,
+  mobileBack,
   onMobileTabChange,
   header,
   className,
@@ -55,6 +59,7 @@ function MasterDetailLayout({
   const tab = controlledTab ?? internalTab
   const setTab = onMobileTabChange ?? setInternalTab
   const nested = useContext(MasterDetailNesting)
+  const registerBack = useContext(MobileBackContext)
   // Responsive layouts switch between desktop and tabs at 768px and between
   // docked and inline at the shell breakpoint. The detail renders into a stable
   // host that moves between those slots (and is detached while the mobile list
@@ -169,6 +174,9 @@ function MasterDetailLayout({
       data-docked={docked ? "" : undefined}
       className={cn("flex flex-col h-full w-full overflow-hidden", className)}
     >
+      {stableDetail && !isDesktop && tab === 1 && mobileBack !== false && (
+        <MobileBack kind="detail" close={mobileBack ?? (() => setTab(0))} />
+      )}
       {header}
 
       <MasterDetailNesting.Provider value>
@@ -258,7 +266,9 @@ function MasterDetailLayout({
       </MasterDetailNesting.Provider>
       {list.element}
       {stableDetail && detailMounted && createPortal(
-        <MasterDetailNesting.Provider value>{detail}</MasterDetailNesting.Provider>,
+        <MobileBackProvider value={slotVisible ? registerBack : null}>
+          <MasterDetailNesting.Provider value>{detail}</MasterDetailNesting.Provider>
+        </MobileBackProvider>,
         detailHost,
       )}
     </div>
