@@ -21,8 +21,67 @@ async function main() {
   try {
     await server.listen()
     const origin = server.resolvedUrls.local[0]
-    browser = await chromium.launch({ headless: true })
+    browser = await chromium.launch({ headless: true, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] })
     for (const width of [1440, 390]) {
+      for (const scenario of ["active", "turn-ended", "unsupported", "session-switched"]) {
+        const page = await browser.newPage({ viewport: { width, height: 850 }, hasTouch: width === 390 })
+        const errors = []
+        page.on("pageerror", error => errors.push(error.message))
+        const query = scenario === "unsupported" ? "&unsupported" : ""
+        await page.goto(origin + "?voice" + query)
+        await page.waitForFunction(() => queueTest.requests.length === 1)
+        await page.evaluate(() => queueTest.requests.shift()({ items: [], queue: { depth: 0, state: "empty" } }))
+        const mic = page.getByTitle("Hold to talk")
+        await mic.waitFor()
+        if (scenario === "active" && width === 390) {
+          const touch = await page.context().newCDPSession(page)
+          const { x, y, width: buttonWidth, height: buttonHeight } = await mic.boundingBox()
+          await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + buttonWidth / 2, y: y + buttonHeight / 2 }] })
+          await mic.getByText("Recording", { exact: true }).waitFor()
+          await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+        } else if (scenario === "active") {
+          await mic.hover()
+          await page.mouse.down()
+          await mic.getByText("Recording", { exact: true }).waitFor()
+          await page.mouse.up()
+        } else if (scenario === "turn-ended") {
+          await page.keyboard.down("F8")
+          await mic.getByText("Recording", { exact: true }).waitFor()
+          await page.keyboard.up("F8")
+        } else {
+          await page.evaluate(() => queueTest.globalPress(true))
+          await mic.getByText("Recording", { exact: true }).waitFor()
+          await page.evaluate(() => queueTest.globalPress(false))
+        }
+        await page.waitForFunction(() => queueTest.recordings.length === 1)
+        assert(await page.evaluate(() => queueTest.recordings[0].bytes > 0), "the microphone produced audio")
+        if (scenario === "turn-ended") {
+          await page.evaluate(() => queueTest.settleTurn())
+          await page.getByRole("button", { name: /Interrupt \(Escape\)/ }).waitFor({ state: "detached" })
+        }
+        if (scenario === "session-switched") {
+          await page.evaluate(() => queueTest.switchSession())
+          await page.waitForFunction(() => queueTest.recordings[0].signal.aborted)
+        }
+        await page.evaluate(() => queueTest.recordings[0].resolve("Spoken follow-up"))
+        if (scenario === "session-switched") {
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
+          assert.equal(await page.evaluate(() => queueTest.submissions.length), 0, "transcription cannot send to the new discussion")
+        } else {
+          await page.waitForFunction(() => queueTest.submissions.length === 1)
+          const { text, options } = await page.evaluate(() => queueTest.submissions[0])
+          assert.equal(text, "Spoken follow-up")
+          assert.equal(options.inputMethod, "voice")
+          assert.equal(options.delivery, scenario === "active" ? "steer-current" : "after-current")
+          assert.match(options.messageUid, /^[a-f0-9]{32}$/)
+          assert.equal(options.idempotencyKey, "q-" + options.messageUid)
+          await page.evaluate(() => queueTest.submissions[0].resolve({ disposition: "queued" }))
+        }
+        assert.equal(await page.evaluate(() => queueTest.stopCount), 0)
+        assert.deepEqual(errors, [])
+        results.push({ scenario: "voice-" + scenario, width, passed: true })
+        await page.close()
+      }
       for (const scenario of ["waiting-ack", "maintenance-refresh", "idle-ready"]) {
         const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 900 } })
         const errors = []; page.on("pageerror", error => errors.push(error.message))

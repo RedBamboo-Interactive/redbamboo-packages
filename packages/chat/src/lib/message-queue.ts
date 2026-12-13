@@ -22,6 +22,7 @@ export interface QueuedMessage {
   remoteState?: "pending" | "delivering" | "failed" | "delivered"
   /** Human presentation. Idle submissions look like messages; genuinely waiting work looks queued. */
   appearance?: "message" | "queue"
+  inputMethod?: SendOptions["inputMethod"]
   delivery?: "after-current" | "steer-current" | "interrupt-current"
   /** The server demoted a steer that raced an unavailable active turn. */
   steerUnavailable?: boolean
@@ -58,6 +59,7 @@ export function remoteSubmissionOptions(
   options?: SendOptions,
 ): SendOptions {
   return {
+    ...(entry.inputMethod ? { inputMethod: entry.inputMethod } : {}),
     ...options,
     delivery: options?.delivery ?? entry.delivery ?? "after-current",
     idempotencyKey: entry.id,

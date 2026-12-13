@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react"
+import { composerDelivery } from "../lib/composer-delivery"
 import type { ActivityStatusItem, BackgroundTaskInfo, ChatInputPart, ChatPanelProps, ImageAttachment, MessageBlock as MessageBlockType, MessagePart, OutgoingMessageDraft, SendOptions, UploadedAttachment } from "../types"
 import { useChatStream } from "../hooks/use-chat-stream"
 import { useVoiceInput } from "../hooks/use-voice-input"
@@ -111,17 +112,6 @@ export function ChatPanel(props: ChatPanelProps) {
     return Promise.resolve(sendMessage(message.content, message.images, options))
   }, [sendInput, sendMessage])
 
-  const voice = useVoiceInput(speechBackend ? {
-    speech: speechBackend,
-    messages: sourceMessages,
-    onSend: (content, opts) => deliverMessage(prepareMessage({ content }), opts),
-    onAnswerQuestion,
-    pendingQuestion: !!answerable,
-    disabled,
-    pushToTalkKey,
-    globalPushToTalk,
-  } : null)
-
   const composerRef = useRef<ComposerHandle>(null)
   const drainMessage = useCallback((text: string, images?: ImageAttachment[], attachments?: UploadedAttachment[], options?: SendOptions) => (
     deliverMessage({ content: text, images, attachments }, options)
@@ -219,6 +209,22 @@ export function ChatPanel(props: ChatPanelProps) {
     if (prepared.attachments?.length) messageQueue.addInput(prepared.content, prepared.attachments, prepared.images, options)
     else messageQueue.add(prepared.content, prepared.images, options)
   }, [messageQueue, prepareMessage])
+
+  const voice = useVoiceInput(speechBackend ? {
+    speech: speechBackend,
+    messages: sourceMessages,
+    onSend: (content, options) => {
+      const sendOptions = { ...options, delivery: composerDelivery({ isStreaming, supportsSteering }) }
+      if (messageQueue.remote) enqueueMessage(content, undefined, sendOptions)
+      else void deliverMessage(prepareMessage({ content }), sendOptions)
+    },
+    onAnswerQuestion,
+    pendingQuestion: !!answerable,
+    disabled: disabled || hideComposer,
+    scopeKey: sessionId,
+    pushToTalkKey,
+    globalPushToTalk,
+  } : null)
 
   const handleEditQueued = useCallback((id: string) => {
     const item = messageQueue.pullback(id)
@@ -610,10 +616,10 @@ export function ChatPanel(props: ChatPanelProps) {
   }, [])
 
   const defaultVoiceAction = !speechBackend ? null : (
-    { value, isStreaming: streaming, hasImages }: { value: string; isStreaming: boolean; disabled: boolean; hasImages: boolean },
+    { value, hasImages }: { value: string; hasImages: boolean },
   ) => {
-    if (value.trim() || hasImages || streaming) return null
     const isActive = voice.state !== "idle"
+    if (!isActive && (value.trim() || hasImages)) return null
     const voiceLabel = voice.state === "recording"
       ? "Recording"
       : voice.state === "processing"

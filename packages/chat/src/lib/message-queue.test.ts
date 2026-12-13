@@ -61,6 +61,13 @@ test("remote optimistic messages have their canonical identity before admission"
   )
 })
 
+test("outbox recovery preserves voice input and steering", () => {
+  const entry: QueuedMessage = { id: "q-voice", text: "Spoken follow-up", messageUid: "voice", inputMethod: "voice", delivery: "steer-current" }
+  assert.deepEqual(remoteSubmissionOptions(entry), {
+    inputMethod: "voice", delivery: "steer-current", idempotencyKey: "q-voice", messageUid: "voice", displayContent: "Spoken follow-up",
+  })
+})
+
 test("outbox recovery resubmits the original canonical identity", () => {
   assert.deepEqual(remoteSubmissionOptions({
     id: "q-625ae27acaf24d6bab4c89c97838a077",

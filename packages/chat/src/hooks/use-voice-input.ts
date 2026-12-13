@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react"
+import { useState, useRef, useCallback, useEffect, useLayoutEffect } from "react"
 import type { MessageBlock, SpeechBackend, VoiceInputState, VoiceInputHandle, SendOptions } from "../types"
 import { AudioRecorder } from "../lib/audio-recorder"
 import { filterConversation } from "../lib/conversation-filter"
@@ -12,6 +12,7 @@ export interface VoiceInputParams {
   onAnswerQuestion?: (answer: string, payload?: import("../types").QuestionAnswerPayload) => void
   pendingQuestion?: boolean
   disabled?: boolean
+  scopeKey?: string | null
   pushToTalkKey?: string
   globalPushToTalk?: boolean
 }
@@ -34,6 +35,7 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
   const onAnswerQuestion = params?.onAnswerQuestion
   const pendingQuestion = params?.pendingQuestion
   const disabled = params?.disabled ?? !params
+  const scopeKey = params?.scopeKey
   const pushToTalkKey = params?.pushToTalkKey ?? "F13"
   const globalPushToTalk = params?.globalPushToTalk ?? false
   const [state, setState] = useState<VoiceInputState>("idle")
@@ -65,15 +67,16 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
   }, [])
 
   const startRecording = useCallback(async () => {
-    if (stateRef.current !== "idle" || disabled || !activeRef.current) return
+    if (stateRef.current !== "idle" || recorderRef.current || disabled || !activeRef.current) return
 
-    if (!recorderRef.current) {
-      recorderRef.current = new AudioRecorder()
-    }
-
+    const recorder = new AudioRecorder()
+    recorderRef.current = recorder
     try {
-      await recorderRef.current.start()
+      await recorder.start()
     } catch {
+      recorder.dispose()
+      if (recorderRef.current !== recorder) return
+      recorderRef.current = null
       setError("Microphone access denied")
       syncState("error")
       setTimeout(() => {
@@ -82,6 +85,10 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
       return
     }
 
+    if (recorderRef.current !== recorder) {
+      recorder.dispose()
+      return
+    }
     setError(null)
     setTranscript(null)
     setInterimTranscript(null)
@@ -89,14 +96,16 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
   }, [disabled, syncState])
 
   const stopRecording = useCallback(async () => {
-    if (stateRef.current !== "recording" || !recorderRef.current) return
+    const recorder = recorderRef.current
+    if (stateRef.current !== "recording" || !recorder) return
 
-    const audioBlob = await recorderRef.current.stop()
     syncState("processing")
     const abort = new AbortController()
     abortRef.current = abort
 
     try {
+      const audioBlob = await recorder.stop()
+      if (abort.signal.aborted) return
       const rawText = await speechRef.current!.transcribe(audioBlob, abort.signal)
       if (abort.signal.aborted) return
 
@@ -137,20 +146,26 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
       setTimeout(() => {
         if (stateRef.current === "error") syncState("idle")
       }, 5000)
+    } finally {
+      if (recorderRef.current === recorder) recorderRef.current = null
+      if (abortRef.current === abort) abortRef.current = null
     }
   }, [syncState])
 
+  const discardRecording = useCallback(() => {
+    abortRef.current?.abort()
+    // Let the recorder fire its stop event when the blob is already being finalized.
+    if (stateRef.current !== "processing") recorderRef.current?.dispose()
+    recorderRef.current = null
+    pushToTalkPressedRef.current = false
+  }, [])
+
   const cancelRecording = useCallback(() => {
-    if (stateRef.current === "recording") {
-      recorderRef.current?.cancel()
-    }
-    if (stateRef.current === "processing") {
-      abortRef.current?.abort()
-    }
+    discardRecording()
     setError(null)
     setInterimTranscript(null)
     syncState("idle")
-  }, [syncState])
+  }, [discardRecording, syncState])
 
   const pressPushToTalk = useCallback(() => {
     if (pushToTalkPressedRef.current) return
@@ -167,11 +182,11 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
     if (stateRef.current === "recording") void stopRecording()
   }, [stopRecording])
 
-  useEffect(() => {
-    if (disabled && (stateRef.current === "recording" || stateRef.current === "processing")) {
-      cancelRecording()
-    }
-  }, [disabled, cancelRecording])
+  const previousScope = useRef(scopeKey)
+  useLayoutEffect(() => {
+    if (disabled || previousScope.current !== scopeKey) cancelRecording()
+    previousScope.current = scopeKey
+  }, [scopeKey, disabled, cancelRecording])
 
   useEffect(() => {
     if (disabled) return
@@ -210,14 +225,7 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
     }
   }, [disabled, environment.document, globalPushToTalk, pressPushToTalk, pushToTalkKey, releasePushToTalk])
 
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort()
-      pushToTalkPressedRef.current = false
-      recorderRef.current?.dispose()
-      recorderRef.current = null
-    }
-  }, [])
+  useLayoutEffect(() => discardRecording, [discardRecording])
 
   if (!params) return NOOP_HANDLE
   return { state, error, transcript, interimTranscript, startRecording, stopRecording, cancelRecording }

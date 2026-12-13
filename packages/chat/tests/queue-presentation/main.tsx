@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { StreamingText } from "../../src/components/streaming-text"
+import { dispatchGlobalPushToTalk } from "../../src/lib/global-push-to-talk"
 import { ChatPanel } from "../../src/components/chat-panel"
 import { rebuildBlocks } from "../../src/lib/rebuild-blocks"
 import { getRemoteMessageQueueStore } from "../../src/lib/remote-message-queue-store"
-import type { ChatQueueSnapshot, ChatQueueTransport, MessageBlock, SendOptions, ChatQueuedItem } from "../../src/types"
+import type { ChatQueueSnapshot, ChatQueueTransport, MessageBlock, SendOptions, ChatQueuedItem, SpeechBackend } from "../../src/types"
 
 const stamp = "2026-09-12T22:00:00Z"
 const test = {
@@ -21,16 +22,31 @@ const test = {
     })), queue: { depth: state === "delivered" ? 0 : this.submissions.length, state } }
   },
   read: () => getRemoteMessageQueueStore("queue-test").getSnapshot().queue,
+  recordings: [] as { bytes: number; signal?: AbortSignal; resolve: (text: string) => void }[],
+  stopCount: 0,
+  settleTurn: () => {},
+  switchSession: () => {},
+  globalPress: (pressed: boolean) => dispatchGlobalPushToTalk(document, { key: "F8", pressed }),
   canonical: (_count?: number) => {},
   remount: () => {},
 }
 ;(window as unknown as { queueTest: typeof test }).queueTest = test
 
+const speechBackend: SpeechBackend = {
+  transcribe: (audio, signal) => new Promise(resolve => test.recordings.push({ bytes: audio.size, signal, resolve })),
+  speak: async () => new ArrayBuffer(0),
+}
+
 function App() {
   const [messages, setMessages] = useState<MessageBlock[]>([])
   const [mount, setMount] = useState(0)
-  const [isStreaming, setIsStreaming] = useState(false)
-  const rich = new URLSearchParams(location.search).has("rich")
+  const query = new URLSearchParams(location.search)
+  const voice = query.has("voice")
+  const [isStreaming, setIsStreaming] = useState(voice)
+  const [sessionId, setSessionId] = useState("queue-test")
+  const rich = query.has("rich")
+  test.settleTurn = () => setIsStreaming(false)
+  test.switchSession = () => setSessionId("other-session")
   const transport = useMemo<ChatQueueTransport>(() => ({
     list: () => new Promise(resolve => test.requests.push(resolve)),
     cancel: async () => { throw new Error("unused") },
@@ -57,7 +73,10 @@ function App() {
       content: `<nova-context input="typed">captured</nova-context>${message.content}`,
       attachments: [{ id: "file", name: "notes.txt", kind: "file", mediaType: "text/plain", size: 5, downloadUrl: "data:text/plain,notes" }],
     }) : undefined}
-    onInterrupt={() => {}} sessionId="queue-test" queueTransport={transport} persistQueue={false}/></div>
+    speechBackend={voice ? speechBackend : undefined}
+    supportsSteering={voice && !query.has("unsupported")}
+    pushToTalkKey="F8" globalPushToTalk={voice}
+    onInterrupt={() => { test.stopCount++ }} sessionId={sessionId} queueTransport={transport} persistQueue={false}/></div>
 }
 function LinkProbe() {
   return <StreamingText content={'[Audit](</L:/Workspaces/Nova/memory/projects/Double Message Audit 2026-09-13.md>)\n\n[Source](/T:/Projects/file.cs:12:4)\n\n[Journal](/apps/nova/journal/memory/note.md)'}
