@@ -12,7 +12,6 @@ export interface VoiceInputParams {
   onAnswerQuestion?: (answer: string, payload?: import("../types").QuestionAnswerPayload) => void
   pendingQuestion?: boolean
   disabled?: boolean
-  handsFreeEnabled?: boolean
   pushToTalkKey?: string
   globalPushToTalk?: boolean
 }
@@ -35,7 +34,6 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
   const onAnswerQuestion = params?.onAnswerQuestion
   const pendingQuestion = params?.pendingQuestion
   const disabled = params?.disabled ?? !params
-  const handsFreeEnabled = params?.handsFreeEnabled
   const pushToTalkKey = params?.pushToTalkKey ?? "F13"
   const globalPushToTalk = params?.globalPushToTalk ?? false
   const [state, setState] = useState<VoiceInputState>("idle")
@@ -176,7 +174,7 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
   }, [disabled, cancelRecording])
 
   useEffect(() => {
-    if (handsFreeEnabled || disabled) return
+    if (disabled) return
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== pushToTalkKey || e.repeat || e.shiftKey) return
@@ -195,10 +193,10 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
       environment.window.removeEventListener("keydown", onKeyDown)
       environment.window.removeEventListener("keyup", onKeyUp)
     }
-  }, [handsFreeEnabled, disabled, pressPushToTalk, releasePushToTalk, pushToTalkKey, environment.window])
+  }, [disabled, pressPushToTalk, releasePushToTalk, pushToTalkKey, environment.window])
 
   useEffect(() => {
-    if (!globalPushToTalk || handsFreeEnabled || disabled) return
+    if (!globalPushToTalk || disabled) return
     const onGlobalPushToTalk = (event: Event) => {
       const detail = parseGlobalPushToTalkDetail((event as CustomEvent<unknown>).detail)
       if (!detail || detail.key !== pushToTalkKey) return
@@ -210,7 +208,7 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
       environment.document.removeEventListener(GLOBAL_PUSH_TO_TALK_EVENT, onGlobalPushToTalk)
       releasePushToTalk()
     }
-  }, [disabled, environment.document, globalPushToTalk, handsFreeEnabled, pressPushToTalk, pushToTalkKey, releasePushToTalk])
+  }, [disabled, environment.document, globalPushToTalk, pressPushToTalk, pushToTalkKey, releasePushToTalk])
 
   useEffect(() => {
     return () => {

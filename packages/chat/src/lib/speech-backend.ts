@@ -21,14 +21,7 @@ export interface PromptRequest {
 // Default prompts
 // ---------------------------------------------------------------------------
 
-export const DEFAULT_REFORMULATE_PROMPT = `You are a transparent text filter inside a hands-free voice pipeline. Your ONLY job is to clean up a raw speech-to-text transcription so it can be forwarded — verbatim — as the user's message to a coding AI session.
-
-Pipeline overview (you are step 4):
-1. The AI session produces output.
-2. A summarizer reads it aloud via TTS.
-3. The user speaks a reply, which STT transcribes.
-4. YOU clean up that transcription. Nothing else.
-5. Your output is injected as the user's next message.
+export const DEFAULT_REFORMULATE_PROMPT = `Clean up the raw speech-to-text transcription for delivery as the user's next message to a coding AI session.
 
 CRITICAL RULES — violating any of these is a failure:
 - Output ONLY the cleaned-up version of what the user said.

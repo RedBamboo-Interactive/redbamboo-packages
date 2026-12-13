@@ -389,34 +389,6 @@ export interface VoiceInputHandle {
   cancelRecording: () => void
 }
 
-export type ExchangeState =
-  | "idle"
-  | "summarizing"
-  | "speaking"
-  | "waiting"
-  | "listening"
-  | "processing"
-  | "sending"
-  | "error"
-
-export interface HandsFreeContextValue {
-  enabled: boolean
-  exchangeState: ExchangeState
-  currentSessionId: string | null
-  currentSessionTitle: string | null
-  queueLength: number
-  lastSummary: string | null
-  lastTranscript: string | null
-  error: string | null
-  sessionCount: number
-  enable: () => Promise<void>
-  disable: () => void
-  skip: () => void
-  startListening: () => Promise<void>
-  stopListening: () => Promise<void>
-  cancelListening: () => void
-}
-
 // --- Session stats / context indicator ---
 
 export interface PromptCacheCounts {
@@ -1206,7 +1178,6 @@ export interface ChatPanelProps extends ToolDetailProps {
 
   // Voice integration
   speechBackend?: SpeechBackend
-  handsFreeEnabled?: boolean
   pushToTalkKey?: string
   /** Accept leased native press/release signals dispatched into this UI document. */
   globalPushToTalk?: boolean

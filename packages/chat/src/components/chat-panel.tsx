@@ -84,7 +84,7 @@ export function ChatPanel(props: ChatPanelProps) {
     permissionMode, onTogglePlanMode, onExecutePlan,
     enableImageAttachments, enableFileAttachments, attachmentTransport, draftStorageKey,
     prepareOutgoingMessage,
-    speechBackend, handsFreeEnabled, pushToTalkKey, globalPushToTalk,
+    speechBackend, pushToTalkKey, globalPushToTalk,
     renderStatusLine, renderComposerInlineAction, renderComposerAttachments, renderAttachmentActions, renderMessageExtra, renderSideActions, getMessageActions,
     backgroundTasks, onStopBackgroundTask, hostActivity: hostWork, jobs, onStopJob,
   } = props
@@ -118,7 +118,6 @@ export function ChatPanel(props: ChatPanelProps) {
     onAnswerQuestion,
     pendingQuestion: !!answerable,
     disabled,
-    handsFreeEnabled,
     pushToTalkKey,
     globalPushToTalk,
   } : null)

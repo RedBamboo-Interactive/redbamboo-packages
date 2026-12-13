@@ -58,8 +58,6 @@ export type {
   ConversationEntry,
   VoiceInputState,
   VoiceInputHandle,
-  ExchangeState,
-  HandsFreeContextValue,
   SessionStats,
   SessionConfigChange,
   SessionInferenceSettingsClient,
@@ -158,14 +156,10 @@ export {
 } from "./lib/permission-approval"
 export { ACCESS_LEVELS, ACCESS_LEVEL_DESCRIPTIONS, ACCESS_LEVEL_LABELS, accessLevelChoices, isAccessLevel } from "./lib/access-level"
 export type { AccessLevelChoice } from "./lib/access-level"
-export { HandsFreeStatusLine } from "./components/hands-free-status-line"
 export { VoiceInputButton } from "./components/voice-input-button"
 export { useChatStream } from "./hooks/use-chat-stream"
 export { useVoiceInput } from "./hooks/use-voice-input"
 export type { VoiceInputParams } from "./hooks/use-voice-input"
-export { useGlobalHandsFree } from "./hooks/use-hands-free"
-export type { HandsFreeParams } from "./hooks/use-hands-free"
-export { HandsFreeContext, useHandsFree } from "./contexts/hands-free"
 export { AudioRecorder } from "./lib/audio-recorder"
 export { AudioPlayer } from "./lib/audio-player"
 export {
