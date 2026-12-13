@@ -114,17 +114,20 @@ function DropdownMenuRadioItem({
     <MenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
       className={cn(
-        "relative flex cursor-pointer select-none items-center gap-2 rounded-md py-1.5 pr-2 pl-8 text-sm outline-none transition-colors focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "relative flex cursor-pointer select-none items-center gap-2 rounded-md py-1.5 ps-2 pe-8 text-sm outline-hidden transition-colors",
+        "focus:bg-accent focus:text-accent-foreground data-checked:bg-primary/15 data-checked:focus:bg-primary/15",
+        "focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-disabled:pointer-events-none data-disabled:opacity-50",
         className
       )}
       {...props}
     >
-      <span className="pointer-events-none absolute left-2 flex size-4 items-center justify-center">
-        <MenuPrimitive.RadioItemIndicator>
-          <i className="ph-bold ph-circle size-2" />
-        </MenuPrimitive.RadioItemIndicator>
-      </span>
       {children}
+      <MenuPrimitive.RadioItemIndicator
+        aria-hidden="true"
+        className="pointer-events-none absolute end-2 flex size-4 items-center justify-center text-primary"
+      >
+        <i className="ph-bold ph-check" />
+      </MenuPrimitive.RadioItemIndicator>
     </MenuPrimitive.RadioItem>
   )
 }
