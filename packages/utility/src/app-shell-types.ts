@@ -85,8 +85,18 @@ export interface AppShellProps {
    * switcherApps in place.
    */
   appSwitcherStyle?: "modal" | "dropdown"
-  /** Called when the user reorders apps via drag-and-drop in the dropdown switcher. */
+  /** Called when the user reorders apps via drag-and-drop in the dropdown switcher (within a group). */
   onReorder?: (ids: string[]) => void
+  /** Pinned app ids, in pin order: an icon row in the dropdown switcher and icon buttons on the header bar. */
+  pinnedAppIds?: string[]
+  /** Enables pinning in the dropdown switcher; receives the new pin list. */
+  onPinnedAppsChange?: (ids: string[]) => void
+  /** Dropdown switcher group ids the user folded. */
+  collapsedAppGroups?: string[]
+  /** Enables folding dropdown switcher groups; receives the folded group ids. */
+  onCollapsedAppGroupsChange?: (ids: string[]) => void
+  /** Show pinned apps on the header bar (default true). Hosts turn it off on narrow layouts, where pins stay in the dropdown. */
+  headerPins?: boolean
   /** Custom banner rendered at the top of the About dialog (e.g. animated hero). */
   aboutBanner?: ReactNode
 }

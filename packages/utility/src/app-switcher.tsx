@@ -83,6 +83,22 @@ export interface SwitcherApp {
   badge?: number
   /** Tooltip for the badge pill (e.g. recent notification titles). */
   badgeTooltip?: string
+  /**
+   * Dropdown switcher group: "core", "create", "life" or "run". Missing or
+   * unknown values list under "More".
+   */
+  group?: string
+  /** The app's sections, which the dropdown switcher's search can open directly. */
+  sections?: SwitcherAppSection[]
+}
+
+/** One section of a host-supplied app, reachable from the dropdown switcher's search. */
+export interface SwitcherAppSection {
+  id: string
+  name: string
+  /** Phosphor class; the app's icon stands in when absent. */
+  icon?: string
+  onSelect: () => void
 }
 
 export interface AppSwitcherProps {

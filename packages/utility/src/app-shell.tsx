@@ -12,7 +12,7 @@ import {
 } from "@redbamboo/ui"
 import { AuthProvider, useAuth } from "./auth-provider"
 import { AppHeader, AppHeaderBrand } from "./app-header"
-import { AppMenu } from "./app-menu"
+import { AppMenu, AppHeaderPins } from "./app-menu"
 import { AboutDialog } from "./about-dialog"
 import { CommandProvider } from "./command-provider"
 import { CommandPalette, openCommandPalette } from "./command-palette"
@@ -187,6 +187,11 @@ function AppShellInner({
   activeApp,
   appSwitcherStyle,
   onReorder,
+  pinnedAppIds,
+  onPinnedAppsChange,
+  collapsedAppGroups,
+  onCollapsedAppGroupsChange,
+  headerPins = true,
   aboutBanner,
 }: AppShellProps) {
   const { user } = useAuth()
@@ -245,9 +250,23 @@ function AppShellInner({
           brand={brand}
           brandSlot={
             appSwitcherEnabled && dropdownSwitcher ? (
-              <AppMenu apps={switcherApps ?? []} open={appMenuOpen} onOpenChange={setAppMenuOpen} onReorder={onReorder}>
-                <AppHeaderBrand {...brand} caret />
-              </AppMenu>
+              <>
+                <AppMenu
+                  apps={switcherApps ?? []}
+                  open={appMenuOpen}
+                  onOpenChange={setAppMenuOpen}
+                  onReorder={onReorder}
+                  pinnedIds={pinnedAppIds}
+                  onPinnedChange={onPinnedAppsChange}
+                  collapsedGroups={collapsedAppGroups}
+                  onCollapsedGroupsChange={onCollapsedAppGroupsChange}
+                >
+                  <AppHeaderBrand {...brand} caret />
+                </AppMenu>
+                {headerPins && pinnedAppIds && (
+                  <AppHeaderPins apps={switcherApps ?? []} pinnedIds={pinnedAppIds} onPinnedChange={onPinnedAppsChange} />
+                )}
+              </>
             ) : undefined
           }
           breadcrumb={breadcrumb}

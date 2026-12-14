@@ -1,0 +1,31 @@
+/* ── Dropdown app switcher ──────────────────────────────────────────── */
+
+/* A row's pin toggle shows on hover, keyboard highlight or focus; a pinned
+   app keeps its pin visible. Touch has no hover, so there it stays visible. */
+.app-menu-pin-toggle {
+  opacity: 0;
+}
+
+.app-menu-row:hover .app-menu-pin-toggle,
+.app-menu-row[data-highlighted] .app-menu-pin-toggle,
+.app-menu-pin-toggle:focus-visible,
+.app-menu-pin-toggle[data-pinned] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .app-menu-pin-toggle {
+    opacity: 0.6;
+  }
+
+  .app-menu-pin-toggle[data-pinned] {
+    opacity: 1;
+  }
+}
+
+/* Pinned app buttons (dropdown pin row and header bar): the tile's own tint
+   deepens on hover and for the open app, instead of an outline. */
+.app-pin:not(:disabled):hover .app-menu-tile__bg,
+.app-pin[data-active] .app-menu-tile__bg {
+  opacity: 0.3;
+}
