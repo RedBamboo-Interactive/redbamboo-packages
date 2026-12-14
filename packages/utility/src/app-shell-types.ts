@@ -97,6 +97,11 @@ export interface AppShellProps {
   onCollapsedAppGroupsChange?: (ids: string[]) => void
   /** Show pinned apps on the header bar (default true). Hosts turn it off on narrow layouts, where pins stay in the dropdown. */
   headerPins?: boolean
+  /**
+   * Called when the dropdown switcher opens or closes, however it was opened (brand click or the
+   * switch-app command). Hosts fetch live app statuses (`SwitcherApp.liveStatus`) while it is open.
+   */
+  onAppMenuOpenChange?: (open: boolean) => void
   /** Custom banner rendered at the top of the About dialog (e.g. animated hero). */
   aboutBanner?: ReactNode
 }

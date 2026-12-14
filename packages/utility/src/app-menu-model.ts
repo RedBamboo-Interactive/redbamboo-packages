@@ -249,14 +249,8 @@ export function stepHighlight(
   return -1
 }
 
-/**
- * The short hint at the right edge of a list row: the app's sections, when it has at least two.
- * A section named like the app itself adds nothing and is left out.
- */
-export function rowHint(app: { name: string; sections?: readonly { name: string }[] }): string | undefined {
-  const appName = app.name.trim().toLowerCase()
-  const names = (app.sections ?? [])
-    .map((section) => section.name.trim())
-    .filter((name) => name && name.toLowerCase() !== appName)
-  return names.length >= 2 ? names.join(", ") : undefined
+/** A pin's tooltip: the app's name, then its live status when it has one. */
+export function pinTitle(app: { name: string; liveStatus?: { text: string } }): string {
+  const status = app.liveStatus?.text.trim()
+  return status ? `${app.name} · ${status}` : app.name
 }

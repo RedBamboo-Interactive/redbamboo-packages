@@ -61,6 +61,15 @@ export interface SwitcherAppStatus {
   color?: string
 }
 
+/** How a live app status reads: muted, active (a live dot before it), or attention (warning colour). */
+export type SwitcherAppLiveStatusTone = "neutral" | "active" | "attention"
+
+/** What is happening in an app right now, e.g. "2 running" or "Nightly failed". */
+export interface SwitcherAppLiveStatus {
+  text: string
+  tone?: SwitcherAppLiveStatusTone
+}
+
 /**
  * An app entry supplied by the host instead of Red Suite port discovery.
  * Used by Leaf, where apps are plugin routes on the same origin.
@@ -75,6 +84,11 @@ export interface SwitcherApp {
   description?: string
   /** Status badge shown next to the name (e.g. tripped/mismatch). */
   status?: SwitcherAppStatus
+  /**
+   * The app's live status, at the right edge of its dropdown row and in its header pin's
+   * tooltip. Unrelated to `status`, the tripped/mismatch badge.
+   */
+  liveStatus?: SwitcherAppLiveStatus
   /** Grayed out and not selectable (like an offline suite app). */
   disabled?: boolean
   active?: boolean

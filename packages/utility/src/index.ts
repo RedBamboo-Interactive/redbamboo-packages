@@ -33,7 +33,14 @@ export { ShellLayerOutlet, ShellLayerProvider, useShellLayerTargetApp } from "./
 export type { ShellLayerRenderer } from "./shell-layer"
 export { AppShell } from "./app-shell"
 export { AppSwitcher } from "./app-switcher"
-export type { AppSwitcherProps, SwitcherApp, SwitcherAppSection, SwitcherAppStatus } from "./app-switcher"
+export type {
+  AppSwitcherProps,
+  SwitcherApp,
+  SwitcherAppLiveStatus,
+  SwitcherAppLiveStatusTone,
+  SwitcherAppSection,
+  SwitcherAppStatus,
+} from "./app-switcher"
 export { AppMenu, AppHeaderPins } from "./app-menu"
 export type { AppMenuProps, AppHeaderPinsProps } from "./app-menu"
 export { APP_GROUPS, FALLBACK_APP_GROUP, appGroupId, groupApps } from "./app-menu-model"

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react"
+import { useState, useCallback, useEffect, useRef } from "react"
 import {
   Button,
   DropdownMenu,
@@ -192,11 +192,17 @@ function AppShellInner({
   collapsedAppGroups,
   onCollapsedAppGroupsChange,
   headerPins = true,
+  onAppMenuOpenChange,
   aboutBanner,
 }: AppShellProps) {
   const { user } = useAuth()
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const [appMenuOpen, setAppMenuOpen] = useState(false)
+  const onAppMenuOpenChangeRef = useRef(onAppMenuOpenChange)
+  onAppMenuOpenChangeRef.current = onAppMenuOpenChange
+  useEffect(() => {
+    onAppMenuOpenChangeRef.current?.(appMenuOpen)
+  }, [appMenuOpen])
   const [aboutOpen, setAboutOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const { canInstall, install } = useInstallPrompt()

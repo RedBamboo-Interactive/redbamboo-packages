@@ -7,7 +7,7 @@ import {
   PopoverTrigger,
   useContextTarget,
 } from "@redbamboo/ui"
-import type { SwitcherApp, SwitcherAppSection } from "./app-switcher"
+import type { SwitcherApp, SwitcherAppLiveStatus, SwitcherAppSection } from "./app-switcher"
 import {
   appGroupId,
   groupApps,
@@ -22,7 +22,7 @@ import {
   APP_GROUPS,
   FALLBACK_APP_GROUP,
   type TextMatch,
-  rowHint,
+  pinTitle,
 } from "./app-menu-model"
 import "./app-menu.css"
 
@@ -127,7 +127,7 @@ function PinnedAppButton({
       data-active={app.active || undefined}
       aria-label={app.active ? `${app.name} (open)` : `Open ${app.name}`}
       aria-current={app.active ? "page" : undefined}
-      title={app.name}
+      title={pinTitle(app)}
       disabled={app.disabled}
       onClick={onSelect}
       className="app-pin relative shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
@@ -135,6 +135,27 @@ function PinnedAppButton({
       <AppTile icon={app.icon} color={app.color} size={size} />
       <BadgePill app={app} floating />
     </button>
+  )
+}
+
+/**
+ * An app's live status at the right edge of its row: muted text, a live dot before it when work is
+ * in progress, the warning colour when it needs the person.
+ */
+function LiveStatus({ status }: { status: SwitcherAppLiveStatus }) {
+  const tone = status.tone ?? "neutral"
+  return (
+    <span
+      data-slot="app-menu-live-status"
+      data-tone={tone}
+      className={cn(
+        "inline-flex max-w-full items-center justify-end gap-1.5",
+        tone === "attention" ? "text-accent-gold" : "text-muted-foreground",
+      )}
+    >
+      {tone === "active" && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-status-live" />}
+      <span className="min-w-0 truncate">{status.text}</span>
+    </span>
   )
 }
 
@@ -183,8 +204,8 @@ function AppRow({
 }: {
   app: SwitcherApp
   nameMatch?: TextMatch | null
-  /** Short muted text at the right edge: the app's sections in the list, the group in search results. */
-  trailing?: string
+  /** At the right edge: the app's live status in the list, its group in search results. */
+  trailing?: React.ReactNode
   pinned: boolean
   onTogglePin?: () => void
   drag?: {
@@ -268,7 +289,7 @@ function AppRow({
             {app.status.label}
           </span>
         )}
-        <span data-slot="app-menu-row-description" className="ml-auto min-w-0 truncate pl-3 text-right text-xs text-muted-foreground">
+        <span data-slot="app-menu-row-trailing" className="ml-auto min-w-0 truncate pl-3 text-right text-xs text-muted-foreground">
           {trailing}
         </span>
       </button>
@@ -562,7 +583,7 @@ function AppMenu({
     <AppRow
       key={app.id}
       app={app}
-      trailing={rowHint(app)}
+      trailing={app.liveStatus?.text.trim() ? <LiveStatus status={app.liveStatus} /> : undefined}
       pinned={pinnedSet.has(app.id)}
       onTogglePin={onPinnedChange ? () => togglePin(app.id) : undefined}
       drag={dragFor(app, groupId)}
@@ -594,7 +615,7 @@ function AppMenu({
         data-slot="app-menu-content"
         aria-label="Switch app"
         initialFocus={(openType) => (prefersFieldFocus(openType) ? inputRef.current : popupRef.current)}
-        className="app-menu w-80 max-w-[calc(100vw-1rem)] max-h-[min(36rem,var(--available-height))] gap-1.5 overflow-hidden p-1.5"
+        className="app-menu w-[21rem] max-w-[calc(100vw-1rem)] max-h-[min(36rem,var(--available-height))] gap-1.5 overflow-hidden p-1.5"
       >
         <DialogSearchField className="shrink-0">
           <input
