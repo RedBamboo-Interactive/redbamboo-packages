@@ -22,6 +22,7 @@ import {
   APP_GROUPS,
   FALLBACK_APP_GROUP,
   type TextMatch,
+  rowHint,
 } from "./app-menu-model"
 import "./app-menu.css"
 
@@ -182,7 +183,7 @@ function AppRow({
 }: {
   app: SwitcherApp
   nameMatch?: TextMatch | null
-  /** Muted text on the right: the description in the list, the group in search results. */
+  /** Short muted text at the right edge: the app's sections in the list, the group in search results. */
   trailing?: string
   pinned: boolean
   onTogglePin?: () => void
@@ -244,6 +245,7 @@ function AppRow({
         tabIndex={-1}
         disabled={app.disabled}
         aria-current={app.active ? "page" : undefined}
+        title={app.description}
         onClick={handlers.onActivate}
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left outline-none after:absolute after:inset-0 after:rounded-md disabled:cursor-default"
       >
@@ -266,7 +268,7 @@ function AppRow({
             {app.status.label}
           </span>
         )}
-        <span data-slot="app-menu-row-description" className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">
+        <span data-slot="app-menu-row-description" className="ml-auto min-w-0 truncate pl-3 text-right text-xs text-muted-foreground">
           {trailing}
         </span>
       </button>
@@ -560,7 +562,7 @@ function AppMenu({
     <AppRow
       key={app.id}
       app={app}
-      trailing={app.description}
+      trailing={rowHint(app)}
       pinned={pinnedSet.has(app.id)}
       onTogglePin={onPinnedChange ? () => togglePin(app.id) : undefined}
       drag={dragFor(app, groupId)}

@@ -7,6 +7,7 @@ import {
   matchText,
   reorderWithinGroup,
   resolvePinnedApps,
+  rowHint,
   searchSwitcher,
   splitAtMatch,
   stepHighlight,
@@ -142,4 +143,15 @@ test("arrow keys wrap and skip rows that can't be opened", () => {
   assert.equal(stepHighlight(0, 1, 3, (index) => index === 1), 2)
   assert.equal(stepHighlight(0, 1, 2, () => true), -1)
   assert.equal(stepHighlight(0, 1, 0), -1)
+})
+
+test("rowHint lists an app's sections only when there are at least two", () => {
+  assert.equal(rowHint({ name: "TuneSmith", sections: [{ name: "Cues" }, { name: "Settings" }] }), "Cues, Settings")
+  assert.equal(rowHint({ name: "Alpha", sections: [{ name: "Chat" }] }), undefined)
+  assert.equal(rowHint({ name: "Beta" }), undefined)
+  assert.equal(
+    rowHint({ name: "Glow", sections: [{ name: "Today" }, { name: "glow" }, { name: "Themes" }] }),
+    "Today, Themes",
+  )
+  assert.equal(rowHint({ name: "Glow", sections: [{ name: "Glow" }, { name: "Today" }] }), undefined)
 })
