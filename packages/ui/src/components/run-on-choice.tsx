@@ -7,10 +7,12 @@ import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, Sele
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 import {
   parseRunOnNodes,
+  RUN_ON_AI_SESSION,
   RUN_ON_AUTOMATIC,
   RUN_ON_NODES_PATH,
   RUN_ON_SINGLE_HINT,
   runOnCompactLabel,
+  runOnSessionDefaultNodeId,
   runOnView,
   type RunOnCapability,
   type RunOnNode,
@@ -29,7 +31,7 @@ export async function fetchRunOnNodes(signal: AbortSignal, path: string = RUN_ON
 
 type LoadState =
   | { state: "loading" }
-  | { state: "ready"; nodes: RunOnNode[] }
+  | { state: "ready"; nodes: RunOnNode[]; sessionDefaultNodeId: string | null }
   | { state: "failed"; message: string }
 
 /** The node list, read once when the control mounts. */
@@ -40,7 +42,11 @@ function useRunOnNodes(load: (signal: AbortSignal) => Promise<unknown>): LoadSta
   React.useEffect(() => {
     const controller = new AbortController()
     loader.current(controller.signal)
-      .then(body => { if (!controller.signal.aborted) setResult({ state: "ready", nodes: parseRunOnNodes(body) }) })
+      .then(body => {
+        if (controller.signal.aborted) return
+        const nodes = parseRunOnNodes(body)
+        setResult({ state: "ready", nodes, sessionDefaultNodeId: runOnSessionDefaultNodeId(body, nodes) })
+      })
       .catch(error => {
         if (controller.signal.aborted) return
         setResult({ state: "failed", message: error instanceof Error ? error.message : "The node list could not be read" })
@@ -51,7 +57,7 @@ function useRunOnNodes(load: (signal: AbortSignal) => Promise<unknown>): LoadSta
 }
 
 export interface RunOnChoiceProps {
-  /** The chosen node id; null is Automatic (nothing is sent, the server places the work). */
+  /** The chosen node id. Null displays the server default for sessions or Automatic for jobs. */
   value: string | null
   onChange: (nodeId: string | null) => void
   /** The capability the work needs: nodes without it are disabled with "No <name> here". */
@@ -120,23 +126,27 @@ function optionLabel(option: RunOnOption): string {
 }
 
 /**
- * "Run on": where a job, a session or a discussion's sessions run. One node that can run the work is a
- * read-only "Runs on <name>" row; from two up it is a picker with "Automatic" first, and nodes that are
- * offline, not eligible, unconfirmed, revoked or lack the capability are listed disabled with why.
+ * "Run on": jobs can offer Automatic and sessions display their default node.
+ * The list includes unavailable machines and their reasons.
  * `compact` draws the same choice as an icon for a toolbar line.
  */
 export function RunOnChoice({ value, onChange, capability, loadNodes, disabled, className, id, compact }: RunOnChoiceProps) {
   const loaded = useRunOnNodes(loadNodes ?? (signal => fetchRunOnNodes(signal)))
 
+  const session = capability?.slug === RUN_ON_AI_SESSION.slug
+  const selected = session && (value === null || value === RUN_ON_AUTOMATIC)
+    ? loaded.state === "ready" ? loaded.sessionDefaultNodeId : null
+    : value
+
   if (compact)
-    return <CompactRunOnChoice loaded={loaded} value={value} onChange={onChange} capability={capability}
+    return <CompactRunOnChoice loaded={loaded} value={selected} onChange={onChange} capability={capability}
       disabled={disabled} className={className} id={id} />
 
   if (loaded.state === "loading") return <Row mode="loading" className={className}>Finding nodes…</Row>
   if (loaded.state === "failed")
-    return <Row mode="unavailable" className={className} title={loaded.message}>Runs automatically (the node list could not be read)</Row>
+    return <Row mode="unavailable" className={className} title={loaded.message}>{session ? "The node list could not be read" : "Runs automatically (the node list could not be read)"}</Row>
 
-  const view = runOnView(loaded.nodes, capability, value)
+  const view = runOnView(loaded.nodes, capability, selected)
   if (view.mode === "none") return <Row mode="none" className={className}>{view.message}</Row>
   if (view.mode === "single")
     return (
@@ -161,14 +171,14 @@ export function RunOnChoice({ value, onChange, capability, loadNodes, disabled, 
     <div data-slot="run-on-choice" data-mode="picker" className={cn("flex items-center", className)}>
       <Select
         items={selectItems(view)}
-        value={value ?? RUN_ON_AUTOMATIC}
+        value={selected ?? (view.automaticLabel ? RUN_ON_AUTOMATIC : null)}
         onValueChange={next => onChange(next === null || next === RUN_ON_AUTOMATIC ? null : String(next))}
         disabled={disabled}
       >
         <SelectTrigger id={id} aria-label="Run on" data-slot="run-on-choice-trigger" className="min-w-56 max-w-full">
           <span className="flex min-w-0 items-center gap-2">
-            <ChosenIcon view={view} value={value} />
-            <span className="truncate"><SelectValue /></span>
+            <ChosenIcon view={view} value={selected} />
+            <span className="truncate"><SelectValue placeholder="Choose a node" /></span>
           </span>
         </SelectTrigger>
         <SelectContent data-slot="run-on-choice-list">
@@ -181,7 +191,7 @@ export function RunOnChoice({ value, onChange, capability, loadNodes, disabled, 
 
 function selectItems(view: Extract<RunOnView, { mode: "picker" }>) {
   return [
-    { value: RUN_ON_AUTOMATIC, label: view.automaticLabel },
+    ...(view.automaticLabel ? [{ value: RUN_ON_AUTOMATIC, label: view.automaticLabel }] : []),
     ...view.options.map(o => ({ value: o.id, label: optionLabel(o) })),
   ]
 }
@@ -195,26 +205,29 @@ function OptionIcon({ option, muted, className }: { option: RunOnOption; muted?:
 function ChosenIcon({ view, value, className }: { view: RunOnView; value: string | null; className?: string }) {
   if (view.mode === "single") return <OptionIcon option={view.node} className={className} />
   const chosen = view.mode === "picker" && value !== null ? view.options.find(o => o.id === value) : undefined
-  return chosen ? <OptionIcon option={chosen} className={className} /> : <AutomaticIcon className={className} />
+  if (chosen) return <OptionIcon option={chosen} muted={!chosen.selectable} className={className} />
+  return view.mode === "picker" && view.automaticLabel ? <AutomaticIcon className={className} /> : <NodeIcon className={className} />
 }
 
 /** The list: Automatic first, the nodes that can run the work, then the others disabled with why. */
 function RunOnItems({ automaticLabel, selectable, unavailable }: {
-  automaticLabel: string
+  automaticLabel: string | null
   selectable: RunOnOption[]
   unavailable: RunOnOption[]
 }) {
   return (
     <>
-      <SelectItem value={RUN_ON_AUTOMATIC} data-node-id="">
-        <span className="flex items-center gap-2"><AutomaticIcon />{automaticLabel}</span>
-      </SelectItem>
+      {automaticLabel && (
+        <SelectItem value={RUN_ON_AUTOMATIC} data-node-id="">
+          <span className="flex items-center gap-2"><AutomaticIcon />{automaticLabel}</span>
+        </SelectItem>
+      )}
       {selectable.map(o => (
         <SelectItem key={o.id} value={o.id} data-node-id={o.id}>
           <span className="flex items-center gap-2"><OptionIcon option={o} />{o.name}</span>
         </SelectItem>
       ))}
-      {unavailable.length > 0 && <SelectSeparator />}
+      {unavailable.length > 0 && (automaticLabel || selectable.length > 0) && <SelectSeparator />}
       {unavailable.map(o => (
         <SelectItem key={o.id} value={o.id} disabled data-node-id={o.id} data-reason={o.reason ?? undefined}>
           <span className="flex items-center gap-2">
@@ -273,23 +286,24 @@ function CompactRunOnChoice({ loaded, value, onChange, capability, disabled, cla
   className?: string
   id?: string
 }) {
+  const session = capability?.slug === RUN_ON_AI_SESSION.slug
   if (loaded.state === "loading")
     return (
       <CompactStatic mode="loading" label="Finding nodes…" className={className}>
-        <AutomaticIcon className="opacity-50" />
+        {session ? <NodeIcon muted /> : <AutomaticIcon className="opacity-50" />}
       </CompactStatic>
     )
   if (loaded.state === "failed")
     return (
-      <CompactStatic mode="unavailable" label="Runs automatically" hint={`The node list could not be read (${loaded.message})`}
+      <CompactStatic mode="unavailable" label={session ? "Node list unavailable" : "Runs automatically"} hint={`The node list could not be read (${loaded.message})`}
         className={className}>
-        <AutomaticIcon />
+        {session ? <NodeIcon muted /> : <AutomaticIcon />}
       </CompactStatic>
     )
   const view = runOnView(loaded.nodes, capability, value)
   const label = runOnCompactLabel(view, value)
   if (view.mode === "none")
-    return <CompactStatic mode="none" label={label} className={className}><AutomaticIcon /></CompactStatic>
+    return <CompactStatic mode="none" label={label} className={className}>{session ? <NodeIcon muted /> : <AutomaticIcon />}</CompactStatic>
   if (view.mode === "single")
     return (
       <CompactStatic mode="single" label={label} hint={RUN_ON_SINGLE_HINT} className={className} nodeId={view.node.id}>
@@ -303,7 +317,7 @@ function CompactRunOnChoice({ loaded, value, onChange, capability, disabled, cla
     <span data-slot="run-on-choice" data-mode="picker" data-compact="" className={cn("inline-flex", className)}>
       <Select
         items={selectItems(view)}
-        value={value ?? RUN_ON_AUTOMATIC}
+        value={value ?? (view.automaticLabel ? RUN_ON_AUTOMATIC : null)}
         onValueChange={next => onChange(next === null || next === RUN_ON_AUTOMATIC ? null : String(next))}
         disabled={disabled}
       >

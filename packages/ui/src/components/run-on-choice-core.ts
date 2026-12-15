@@ -14,8 +14,10 @@ export interface RunOnNode {
   confirmed?: boolean
   /** Whether work may be placed on the node, and the reason code when it may not. */
   placement?: { eligible: boolean; reason?: string | null }
+  /** The caller’s ability to start a persistent AI session on this machine. */
+  sessionPlacement?: { eligible: boolean; reason?: string | null }
   /** What the node runs (node zero: every configured capability). */
-  capabilities?: ReadonlyArray<{ slug: string }>
+  capabilities?: ReadonlyArray<{ slug: string; available?: boolean }>
   /** Its look (see node-identity): absent from an older kernel or RedCompute. */
   icon?: string | null
   color?: string | null
@@ -52,14 +54,17 @@ export type RunOnView =
   | { mode: "none"; message: string }
   /** One node can run it: a read-only row, never a dropdown. */
   | { mode: "single"; node: RunOnOption }
-  /** Two or more can: "Automatic" first, then the nodes, the ones that cannot run it disabled with why. */
-  | { mode: "picker"; automaticLabel: string; options: RunOnOption[] }
+  /** Available nodes, followed by unavailable nodes with their reasons. Jobs also offer Automatic. */
+  | { mode: "picker"; automaticLabel: string | null; options: RunOnOption[] }
 
 /** The default node list: the kernel's proxy to RedCompute, read as the signed-in person. */
 export const RUN_ON_NODES_PATH = "/compute/nodes"
 
 /** The Select value that stands for "Automatic" (node ids are `node_<ulid>` or `local`). */
 export const RUN_ON_AUTOMATIC = "automatic"
+
+export const RUN_ON_AI_SESSION = { slug: "ai-session", name: "AI sessions" }
+const MANAGED_SESSION_START = "ai-session.typed-start.v1"
 
 /** The tooltip on the read-only row. */
 export const RUN_ON_SINGLE_HINT = "Work runs on this computer."
@@ -84,6 +89,8 @@ const REASON_WORDS: Record<string, string> = {
   needs_update: "Needs an update",
   offline: "Offline",
   remote_execution_not_available: "Cannot run work yet",
+  session_requires_node_owner: "Only the node owner can start sessions here",
+  session_runtime_unavailable: "No AI session runtime available",
 }
 
 function words(code: string): string {
@@ -104,18 +111,16 @@ export function parseRunOnNodes(body: unknown): RunOnNode[] {
   const nodes: RunOnNode[] = []
   for (const item of items) {
     if (!isRecord(item) || typeof item.id !== "string" || !item.id) continue
-    const placement = isRecord(item.placement) && typeof item.placement.eligible === "boolean"
-      ? { eligible: item.placement.eligible, reason: typeof item.placement.reason === "string" ? item.placement.reason : null }
-      : undefined
     nodes.push({
       id: item.id,
       name: typeof item.name === "string" && item.name ? item.name : item.id,
       isLocal: item.isLocal === true,
       status: typeof item.status === "string" ? item.status : "online",
       confirmed: typeof item.confirmed === "boolean" ? item.confirmed : undefined,
-      placement,
+      placement: parsePlacement(item.placement),
+      sessionPlacement: parsePlacement(item.sessionPlacement),
       capabilities: Array.isArray(item.capabilities)
-        ? item.capabilities.filter(isRecord).filter(c => typeof c.slug === "string").map(c => ({ slug: c.slug as string }))
+        ? item.capabilities.filter(isRecord).filter(c => typeof c.slug === "string").map(c => ({ slug: c.slug as string, ...(c.available === false && { available: false }) }))
         : undefined,
       icon: typeof item.icon === "string" ? item.icon : null,
       color: typeof item.color === "string" ? item.color : null,
@@ -124,6 +129,17 @@ export function parseRunOnNodes(body: unknown): RunOnNode[] {
     })
   }
   return nodes
+}
+
+function parsePlacement(value: unknown): RunOnNode["placement"] {
+  if (!isRecord(value) || typeof value.eligible !== "boolean") return undefined
+  return { eligible: value.eligible, reason: typeof value.reason === "string" ? value.reason : null }
+}
+
+/** Resolve the default supplied by Compute, with node zero for older node-list responses. */
+export function runOnSessionDefaultNodeId(body: unknown, nodes = parseRunOnNodes(body)): string | null {
+  const reported = isRecord(body) ? body.sessionDefaultNodeId : null
+  return nodes.find(node => node.id === reported)?.id ?? nodes.find(node => node.isLocal)?.id ?? null
 }
 
 /**
@@ -137,17 +153,19 @@ export function runOnUnavailableReason(node: RunOnNode, capability?: RunOnCapabi
   if (node.status === "needs-update") return REASON_WORDS.needs_update!
   if (node.status === "offline") return REASON_WORDS.offline!
   if (node.placement && !node.placement.eligible) return words(node.placement.reason ?? "")
-  if (capability && node.capabilities && !node.capabilities.some(c => c.slug === capability.slug))
+  if (capability?.slug === RUN_ON_AI_SESSION.slug && node.sessionPlacement)
+    return node.sessionPlacement.eligible ? null : words(node.sessionPlacement.reason ?? "")
+  if (capability && node.capabilities && !node.capabilities.some(c => c.slug === capability.slug
+    || (capability.slug === RUN_ON_AI_SESSION.slug && c.slug === MANAGED_SESSION_START && c.available !== false)))
     return `No ${capability.name || capability.slug} here`
   return null
 }
 
 /**
- * What the control shows for these nodes. With one node that can run the work it is a read-only row;
- * with two or more, a picker: selectable nodes first (node zero leading, then by name), then the
- * others in server order, disabled with why.
+ * Selectable nodes come first (node zero leading, then by name), followed by disabled nodes.
+ * The session picker shows every machine even if only one can run sessions.
  *
- * `value` is the node already chosen (null: Automatic). A chosen node that can no longer run the work
+ * `value` is the displayed node id, or null for Automatic on jobs. A node that can no longer run the work
  * is never dropped silently: the picker shows it, disabled with why, so the person can see it and
  * switch, and a stored choice is not overwritten just by looking at it.
  */
@@ -164,12 +182,14 @@ export function runOnView(nodes: readonly RunOnNode[], capability?: RunOnCapabil
   const selectable = options.filter(o => o.selectable)
     .sort((a, b) => Number(b.isLocal) - Number(a.isLocal) || a.name.localeCompare(b.name))
   const strandedChoice = value !== null && !selectable.some(o => o.id === value)
-  if (selectable.length === 0 && !strandedChoice)
+  const session = capability?.slug === RUN_ON_AI_SESSION.slug
+  if (selectable.length === 0 && !strandedChoice && !(session && options.length > 0))
     return { mode: "none", message: capability ? `No node can run ${capability.name || capability.slug} right now` : "No node can run work right now" }
-  if (selectable.length === 1 && !strandedChoice) return { mode: "single", node: selectable[0]! }
+  if (selectable.length === 1 && !strandedChoice && (!session || options.length === 1))
+    return { mode: "single", node: selectable[0]! }
   return {
     mode: "picker",
-    automaticLabel: selectable[0] ? `Automatic (${selectable[0].name})` : "Automatic",
+    automaticLabel: session ? null : selectable[0] ? `Automatic (${selectable[0].name})` : "Automatic",
     options: [...selectable, ...options.filter(o => !o.selectable)],
   }
 }
@@ -187,5 +207,6 @@ export function runOnCompactLabel(view: RunOnView, value: string | null): string
   }
   if (view.mode === "single") return `Runs on ${described(view.node)}`
   const chosen = value === null ? null : view.options.find(o => o.id === value)
-  return `Run on: ${chosen ? described(chosen) : view.automaticLabel}`
+  const label = chosen ? described(chosen) : view.automaticLabel
+  return label ? `Run on: ${label}` : "Choose a node"
 }

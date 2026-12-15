@@ -115,6 +115,8 @@ export {
   RUN_ON_NODES_PATH,
   RUN_ON_SINGLE_HINT,
   runOnCompactLabel,
+  RUN_ON_AI_SESSION,
+  runOnSessionDefaultNodeId,
   runOnStatusWords,
   runOnUnavailableReason,
   runOnView,

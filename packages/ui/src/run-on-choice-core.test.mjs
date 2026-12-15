@@ -5,6 +5,7 @@ import {
   RUN_ON_AUTOMATIC,
   runOnCompactLabel,
   runOnStatusWords,
+  runOnSessionDefaultNodeId,
   runOnUnavailableReason,
   runOnView,
 } from "./components/run-on-choice-core.ts"
@@ -73,10 +74,35 @@ test("a node without the capability is disabled with No <name> here", () => {
   const nodes = parseRunOnNodes({ nodes: [zero, studio] })
   assert.equal(runOnView(nodes, { slug: "tts", name: "Text to speech" }).mode, "picker")
   const view = runOnView(nodes, { slug: "ai-session", name: "Claude Code" })
-  assert.equal(view.mode, "single", "only node zero runs it, so there is nothing to choose")
+  assert.equal(view.mode, "picker")
+  assert.equal(view.automaticLabel, null)
+  assert.equal(view.options[1].reason, "No Claude Code here")
   assert.equal(runOnUnavailableReason(nodes[1], { slug: "ai-session", name: "Claude Code" }), "No Claude Code here")
   assert.equal(runOnUnavailableReason(nodes[1], { slug: "stt" }), "No stt here")
-  assert.equal(runOnView([nodes[1]], { slug: "ai-session" }).mode, "none")
+  assert.equal(runOnView([nodes[1]], { slug: "ai-session" }).mode, "picker")
+})
+
+test("sessions name the configured default or node zero and show unavailable machines", () => {
+  const worker = { ...studio, capabilities: [{ slug: "ai-session.typed-start.v1", available: true }] }
+  const body = { nodes: [zero, worker, laptop], sessionDefaultNodeId: worker.id }
+  const nodes = parseRunOnNodes(body)
+  const selected = runOnSessionDefaultNodeId(body, nodes)
+  const view = runOnView(nodes, { slug: "ai-session" }, selected)
+  assert.equal(view.automaticLabel, null)
+  assert.equal(runOnCompactLabel(view, selected), "Run on: STUDIO (Online)")
+  assert.equal(view.options.at(-1).reason, "Offline")
+  assert.equal(runOnSessionDefaultNodeId({ ...body, sessionDefaultNodeId: "missing" }, nodes), zero.id)
+  assert.equal(runOnSessionDefaultNodeId(nodes), zero.id)
+})
+
+test("session eligibility from Compute does not disable job placement", () => {
+  const [node] = parseRunOnNodes({ nodes: [{
+    ...studio,
+    capabilities: [{ slug: "tts" }, { slug: "ai-session.typed-start.v1" }],
+    sessionPlacement: { eligible: false, reason: "session_requires_node_owner" },
+  }] })
+  assert.equal(runOnUnavailableReason(node, { slug: "tts" }), null)
+  assert.equal(runOnUnavailableReason(node, { slug: "ai-session" }), "Only the node owner can start sessions here")
 })
 
 test("no runnable node says so instead of offering a choice", () => {
