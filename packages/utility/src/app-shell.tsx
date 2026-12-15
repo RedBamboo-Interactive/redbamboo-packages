@@ -264,6 +264,7 @@ function AppShellInner({
                   onReorder={onReorder}
                   pinnedIds={pinnedAppIds}
                   onPinnedChange={onPinnedAppsChange}
+                  showPinRow={!headerPins}
                   collapsedGroups={collapsedAppGroups}
                   onCollapsedGroupsChange={onCollapsedAppGroupsChange}
                 >

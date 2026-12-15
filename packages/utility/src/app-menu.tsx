@@ -38,6 +38,11 @@ export interface AppMenuProps {
   pinnedIds?: string[]
   /** When provided, rows get a pin toggle and the callback receives the new pin list. */
   onPinnedChange?: (ids: string[]) => void
+  /**
+   * Show the pinned apps as an icon row under the search field. Off when the header bar already
+   * shows them (desktop), on where it doesn't (narrow layouts). Defaults to true.
+   */
+  showPinRow?: boolean
   /** Group ids the user folded. */
   collapsedGroups?: string[]
   /** When provided, group headers fold and unfold and the callback receives the folded ids. */
@@ -244,7 +249,9 @@ function AppRow({
       onDragEnd={drag?.onDragEnd}
       onMouseMove={handlers.onHighlight}
       className={cn(
-        "group/row app-menu-row relative flex select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+        "group/row app-menu-row relative flex select-none items-center gap-2 rounded-md py-1.5 pr-2 text-sm transition-colors",
+        // A draggable row leaves room for its grip, so the grip never touches the icon.
+        drag ? "pl-4" : "pl-2",
         app.active
           ? "bg-primary-a15"
           : handlers.highlighted && "bg-accent text-accent-foreground",
@@ -258,7 +265,7 @@ function AppRow({
       {drag && (
         <i
           aria-hidden
-          className="ph-bold ph-dots-six-vertical absolute left-0 top-1/2 -translate-y-1/2 cursor-grab text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100"
+          className="ph-bold ph-dots-six-vertical absolute left-1 top-1/2 -translate-y-1/2 cursor-grab text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100"
         />
       )}
       <button
@@ -405,6 +412,7 @@ function AppMenu({
   onOpenChange,
   onReorder,
   pinnedIds = [],
+  showPinRow = true,
   onPinnedChange,
   collapsedGroups = [],
   onCollapsedGroupsChange,
@@ -657,6 +665,7 @@ function AppMenu({
               {results.apps.length > 0 && (
                 <div role="group" aria-label="Apps" data-slot="app-menu-results-apps">
                   <GroupHeading label="Apps" />
+                  <div className="flex flex-col gap-0.5">
                   {results.apps.map(({ app, match }) => (
                     <AppRow
                       key={app.id}
@@ -668,11 +677,13 @@ function AppMenu({
                       handlers={rowHandlers(`app:${app.id}`, () => openApp(app))}
                     />
                   ))}
+                  </div>
                 </div>
               )}
               {results.sections.length > 0 && (
                 <div role="group" aria-label="Sections" data-slot="app-menu-results-sections">
                   <GroupHeading label="Sections" />
+                  <div className="flex flex-col gap-0.5">
                   {results.sections.map(({ app, section, appMatch, sectionMatch }) => {
                     const key = `section:${app.id}:${section.id}`
                     return (
@@ -686,6 +697,7 @@ function AppMenu({
                       />
                     )
                   })}
+                  </div>
                 </div>
               )}
               {navEntries.length === 0 && (
@@ -694,7 +706,7 @@ function AppMenu({
             </>
           ) : (
             <>
-              {pinnedApps.length > 0 && (
+              {showPinRow && pinnedApps.length > 0 && (
                 <div role="group" aria-label="Pinned apps" data-slot="app-menu-pins" className="flex flex-wrap gap-1.5 px-1 pt-1 pb-0.5">
                   {pinnedApps.map((app) => (
                     <PinnedAppButton
@@ -720,7 +732,9 @@ function AppMenu({
                         ? () => onCollapsedGroupsChange(toggleCollapsedGroup(collapsedGroups, group.id))
                         : undefined}
                     />
-                    {groupOpen && group.apps.map((app) => renderAppRow(app, group.id))}
+                    {groupOpen && (
+                      <div className="flex flex-col gap-0.5">{group.apps.map((app) => renderAppRow(app, group.id))}</div>
+                    )}
                   </div>
                 )
               })}
