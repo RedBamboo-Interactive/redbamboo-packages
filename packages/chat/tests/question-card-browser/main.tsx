@@ -1,5 +1,6 @@
 import React from "react"
 import { createRoot } from "react-dom/client"
+import { MediaLightbox } from "../../src/components/streaming-text"
 import { ChatMessage } from "../../src/components/chat-message"
 import { ChatPanel } from "../../src/components/chat-panel"
 import type { MessageBlock, MessagePart, PendingQuestion, QuestionAnswerPayload, StructuredQuestion, TranscriptPayloadLoader } from "../../src/types"
@@ -70,5 +71,6 @@ createRoot(document.getElementById("root")!).render(query.get("standalone") === 
   : <div data-fixture="panel" className="mx-auto max-w-3xl p-6">
       <ChatMessage block={block} animateEntrance={false} senderName="Nova" pendingQuestion={settled ? null : pending} onAnswerQuestion={onAnswer}
         loadTranscriptPayload={loadTranscriptPayload} />
+      <MediaLightbox />
     </div>,
 )

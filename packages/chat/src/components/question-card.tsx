@@ -3,7 +3,7 @@ import { Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input,
 import type { QuestionAnswerPayload, QuestionOutcome, StructuredQuestion } from "../types"
 import { questionImageOptions, settledQuestionAnswers } from "../lib/question-card"
 import { safeCardMediaSrc } from "../cards/card-values"
-import { IMAGE_OPTION_GRID, ImageOptionTile } from "../cards/primitives"
+import { IMAGE_OPTION_GRID, ImageOptionTile, openImageOptions } from "../cards/primitives"
 
 /** What the model is told when the person dismisses a question. */
 export const QUESTION_DECLINE_REASON = "The person dismissed the question without answering it."
@@ -229,10 +229,13 @@ export function QuestionCard({ question, questions, status, onAnswer, declinable
         )}
       </button>
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next, details) => {
+        // The image viewer opens over this dialog: its clicks, focus and Escape belong to it, not to dismissing the dialog.
+        if (!next && document.querySelector('[data-slot="chat-media-lightbox"]')) { details.cancel(); return }
+        setOpen(next)
+      }}>
         <DialogContent
           data-question-dialog=""
-          className="max-w-md sm:max-w-xl max-h-[80vh] flex flex-col p-0 gap-0"
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSubmit()) {
               e.preventDefault()
@@ -259,21 +262,25 @@ export function QuestionCard({ question, questions, status, onAnswer, declinable
                 <div role={q.multiSelect ? "group" : "radiogroup"} aria-label={q.header || q.question} className="space-y-1.5">
                   {(() => {
                     const images = questionImageOptions(q, isAllowedMedia)
-                    if (images) return (
+                    if (images) {
+                      const shown = q.options.map((opt, i) => ({ src: resolveImageSrc?.(images[i]!) ?? images[i], label: opt.label }))
+                      return (
                       <div data-slot="question-image-options" className={IMAGE_OPTION_GRID}>
                         {q.options.map((opt, optIdx) => (
                           <ImageOptionTile
                             key={optIdx}
-                            src={resolveImageSrc?.(images[optIdx]!) ?? images[optIdx]}
+                            src={shown[optIdx]!.src}
                             label={opt.label}
                             multi={!!q.multiSelect}
                             on={!!selections.get(qIdx)?.has(optIdx)}
                             disabled={!answerable}
                             onPick={() => toggleOption(qIdx, optIdx)}
+                            onExpand={opener => openImageOptions(shown, optIdx, opener)}
                           />
                         ))}
                       </div>
-                    )
+                      )
+                    }
                     return q.options.map((opt, optIdx) => (
                       <OptionRow
                         key={optIdx}

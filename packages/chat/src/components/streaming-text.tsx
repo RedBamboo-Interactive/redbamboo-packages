@@ -56,6 +56,10 @@ const activeElement = () => (typeof document === "undefined" ? null : (document.
 export function openMediaLightbox(src: string, type: "image" | "video", alt = "") {
   setLightbox({ type, items: [{ src, alt }], index: 0, opener: activeElement() })
 }
+/** Opens the lightbox on `items[index]` with the whole gallery to move through; `tiles` (parallel to `items`) get focus back on close. */
+export function openMediaGallery(items: LightboxItem[], index: number, opener: HTMLElement | null, tiles?: HTMLElement[]) {
+  if (items.length) setLightbox({ type: "image", items, index: Math.min(Math.max(0, index), items.length - 1), opener, tiles })
+}
 function subscribeLightbox(cb: () => void) { listeners.add(cb); return () => { listeners.delete(cb) } }
 function getLightbox() { return lightboxState }
 

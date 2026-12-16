@@ -34,11 +34,12 @@ import {
 } from "@redbamboo/ui"
 import { Suspense, lazy, useContext, useId, type ReactNode } from "react"
 import { z } from "zod/v4"
-import { CardMediaContext, CardSendContext, CardStatusContext, FieldLabel, ITEM_RESET, LIST_RESET, optionClass, str, useMediaSrc } from "./card-shared"
+import { CardMediaContext, CardSendContext, CardStatusContext, FieldLabel, ITEM_RESET, LIST_RESET, optionClass, str, useMediaResolver, useMediaSrc } from "./card-shared"
 import { progressRatio, sparklinePath, trendPoints } from "./chart-data"
 import { Calendar, DateField, ImageCompare, Rank } from "./interactive"
 import { MapCard } from "./map"
-import { IMAGE_OPTION_GRID, ImageOptionTile } from "./primitives"
+import { openMediaGallery } from "../components/streaming-text"
+import { IMAGE_OPTION_GRID, ImageOptionTile, openImageOptions } from "./primitives"
 
 /*
  * leaf-cards@1: the components an Agent may use in a card.
@@ -627,30 +628,42 @@ const ImageChoice = defineComponent({
   component: ({ props }) => {
     const field = useStateField(props.name, props.value)
     const streaming = useIsStreaming()
+    const resolve = useMediaResolver()
     const labels = props.labels ?? []
+    const options = (props.images ?? []).map((src, i) => ({ src: resolve(src), label: labels[i] ?? `Image ${i + 1}` }))
     return (
       <div role="radiogroup" data-slot="leaf-card-image-choice" className={IMAGE_OPTION_GRID}>
-        {(props.images ?? []).map((src, i) => (
-          <ImageOption key={`${i}:${src}`} src={src} label={labels[i] ?? `Image ${i + 1}`} on={field.value === (labels[i] ?? `Image ${i + 1}`)}
-            disabled={streaming} onPick={label => field.setValue(label)} />
+        {options.map((o, i) => (
+          <ImageOptionTile key={`${i}:${props.images?.[i]}`} src={o.src} label={o.label} on={field.value === o.label} disabled={streaming}
+            onPick={() => field.setValue(o.label)} onExpand={opener => openImageOptions(options, i, opener)} />
         ))}
       </div>
     )
   },
 })
 
-function ImageOption({ src, label, on, disabled, onPick }: { src: string; label: string; on: boolean; disabled: boolean; onPick: (label: string) => void }) {
-  return <ImageOptionTile src={useMediaSrc(src)} label={label} on={on} disabled={disabled} onPick={() => onPick(label)} />
-}
-
 // ── Media ──────────────────────────────────────────────────────────────────────────────
+
+/** An image opens the chat lightbox; inside a Gallery it opens with the whole gallery to move through. */
+function openCardImage(tile: HTMLElement) {
+  const gallery = tile.closest('[data-slot="leaf-card-gallery"]')
+  const tiles = gallery ? [...gallery.querySelectorAll<HTMLElement>('[data-slot="leaf-card-image-open"]')] : [tile]
+  openMediaGallery(tiles.map(t => ({ src: t.dataset.src!, alt: t.dataset.alt ?? "" })), tiles.indexOf(tile), tile, tiles)
+}
 
 function CardImage({ src, alt, caption }: { src: unknown; alt?: string; caption?: string }) {
   const resolved = useMediaSrc(src)
+  const label = alt ?? caption ?? ""
   return (
     <figure data-slot="leaf-card-image" className="flex flex-col gap-1.5">
       {resolved
-        ? <img src={resolved} alt={alt ?? caption ?? ""} loading="lazy" className="max-h-96 w-full rounded-lg object-contain ring-1 ring-foreground-a10" />
+        ? (
+          <button type="button" data-slot="leaf-card-image-open" data-src={resolved} data-alt={label} aria-label={label ? `View ${label} full size` : "View image full size"}
+            onClick={e => openCardImage(e.currentTarget)}
+            className="cursor-zoom-in rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring-a50">
+            <img src={resolved} alt={label} loading="lazy" className="max-h-96 w-full rounded-lg object-contain ring-1 ring-foreground-a10" />
+          </button>
+        )
         : <span className="h-24 rounded-lg bg-muted" />}
       {caption && <figcaption className="text-xs text-muted-foreground">{caption}</figcaption>}
     </figure>

@@ -9,11 +9,17 @@ export const CardSendContext = createContext(false)
 /** Resolves media URLs like the surrounding message does. */
 export const CardMediaContext = createContext<((src: string) => string | undefined) | undefined>(undefined)
 
-export function useMediaSrc(src: unknown): string | undefined {
+/** Resolves a card media source the way `useMediaSrc` does, for several at once. */
+export function useMediaResolver(): (src: unknown) => string | undefined {
   const resolve = useContext(CardMediaContext)
-  const safe = safeCardMediaSrc(typeof src === "string" ? src : "")
-  if (!safe) return undefined
-  return resolve?.(safe) ?? safe
+  return src => {
+    const safe = safeCardMediaSrc(typeof src === "string" ? src : "")
+    return safe ? resolve?.(safe) ?? safe : undefined
+  }
+}
+
+export function useMediaSrc(src: unknown): string | undefined {
+  return useMediaResolver()(src)
 }
 
 export const str = (value: unknown) => (value == null ? "" : String(value))

@@ -1,5 +1,6 @@
 import React from "react"
 import { createRoot } from "react-dom/client"
+import { MediaLightbox } from "../../src/components/streaming-text"
 import { ChatMessage } from "../../src/components/chat-message"
 import { CardHostProvider, type CardHost, type CardKey, type CardSendEvent, type CardStoredState } from "../../src/cards/host"
 import type { MessageBlock } from "../../src/types"
@@ -38,6 +39,17 @@ const INLINE = `Here is where the week went.
 root = Card("Where the week went", [chart, table], "", "none")
 chart = BarChart(["Cards", "S8", "Nightly"], [14, 9, 4], " h")
 table = Table(["Stream", "State"], [["Cards", Tag("live")], ["S8", Tag("M6", "secondary")]])
+\`\`\``
+
+// An image choice, a lone image and a gallery: each opens the chat lightbox.
+const PICTURES = `Pick one, or look closer.
+
+\`\`\`openui-lang
+root = Card("Pictures", [looks, shot, shots])
+$look = "Plum"
+looks = ImageChoice("look", ["${IMG(1)}", "${IMG(2)}", "${IMG(3)}"], ["Plum", "Cobalt", "Graphite"], $look)
+shot = Image("${IMG(4)}", "The studio", "Studio")
+shots = Gallery(["${IMG(5)}", "${IMG(6)}"], ["Five", "Six"])
 \`\`\``
 
 type Store = { entries: Map<string, CardStoredState>; listeners: Set<() => void>; saves: unknown[]; sends: CardSendEvent[]; opened: string[] }
@@ -84,12 +96,13 @@ Object.assign(window, {
   },
 })
 
-const block = { id: MESSAGE_KEY, role: "assistant", timestamp: "2026-12-08T09:00:00Z", parts: [{ type: "text", content: query.get("card") === "inline" ? INLINE : CARD }] } as MessageBlock
+const block = { id: MESSAGE_KEY, role: "assistant", timestamp: "2026-12-08T09:00:00Z", parts: [{ type: "text", content: query.get("card") === "inline" ? INLINE : query.get("card") === "pictures" ? PICTURES : CARD }] } as MessageBlock
 
 createRoot(document.getElementById("root")!).render(
   <div data-fixture="panel" className="mx-auto max-w-3xl p-6">
     <CardHostProvider host={host}>
       <ChatMessage block={block} animateEntrance={false} senderName="Nova" />
     </CardHostProvider>
+    <MediaLightbox />
   </div>,
 )

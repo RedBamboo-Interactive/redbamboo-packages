@@ -85,6 +85,17 @@ async function main() {
     step("image previews make the question an image choice")
     await dialog(page).locator('[data-slot="question-image-options"]').waitFor()
     assert.equal(await dialog(page).locator('[data-slot="image-option"] img').count(), 3)
+    step("expand opens the lightbox over the dialog without picking")
+    await dialog(page).getByRole("button", { name: "View Cobalt full size" }).click()
+    const box = page.locator('[data-slot="chat-media-lightbox"]')
+    await box.waitFor()
+    assert.match(await box.innerText(), /2 \/ 3/)
+    await box.getByRole("button", { name: "Next image" }).click()
+    assert.equal(await box.locator("img").first().getAttribute("alt"), await dialog(page).locator('[data-slot="image-option"]').nth(2).getAttribute("aria-label"))
+    await page.keyboard.press("Escape")
+    await box.waitFor({ state: "detached" })
+    await dialog(page).waitFor()
+    assert.equal(await dialog(page).locator('[data-slot="image-option"][aria-checked="true"]').count(), 0, "viewing picked nothing")
     await dialog(page).getByRole("radio", { name: "Cobalt" }).click()
     assert.equal(await dialog(page).getByRole("radio", { name: "Cobalt" }).getAttribute("aria-checked"), "true")
     await page.waitForTimeout(400) // the tile's ring animates in
@@ -150,6 +161,10 @@ async function main() {
     await dialog(page).getByRole("radio", { name: "Plum" }).click({ force: true })
     assert.equal(await dialog(page).getByRole("radio", { name: "Plum" }).getAttribute("aria-checked"), "false", "it cannot be changed")
     await page.waitForTimeout(400) // the dialog fades in
+    step("a settled (unpickable) card still opens the viewer")
+    await dialog(page).getByRole("button", { name: /^View .* full size$/ }).first().click()
+    await page.locator('[data-slot="chat-media-lightbox"]').waitFor()
+    await page.keyboard.press("Escape")
     await page.screenshot({ path: path.join(shots, "settled-images-dark.png") })
     await page.close()
 
