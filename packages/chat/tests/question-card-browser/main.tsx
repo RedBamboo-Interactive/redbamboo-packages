@@ -25,6 +25,8 @@ const CASES: Record<string, StructuredQuestion[] | null> = {
   preview: [{ question: "Which layout?", header: "Layout", multiSelect: false, options: [
     { label: "Sidebar", description: "Navigation on the left", preview: "+------+-----------+\n| nav  |  content  |\n+------+-----------+" },
     { label: "Tabs", description: "Navigation on top", preview: "+------------------+\n| tab | tab | tab |\n+------------------+\n|     content      |" }] }],
+  long: [{ question: "Which of these many options?", header: "Long", multiSelect: false,
+    options: Array.from({ length: 40 }, (_, i) => ({ label: `Option ${i + 1}`, description: "A fairly long description so each row takes real room in the dialog." })) }],
   unsafe: [{ question: "Which one?", header: "Pick", multiSelect: false, options: [
     { label: "Fine", preview: `![Fine](${IMG(1)})` }, { label: "Bad", preview: "![Bad](javascript:alert(1))" }] }],
 }

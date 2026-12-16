@@ -34,8 +34,8 @@ async function main() {
   const checks = []
   const step = name => checks.push(name)
   try {
-    async function open(query) {
-      const page = await browser.newPage({ viewport: { width: 900, height: 900 } })
+    async function open(query, viewport = { width: 900, height: 900 }) {
+      const page = await browser.newPage({ viewport })
       page.on("pageerror", error => { throw error })
       await page.route("**/*", route => {
         const url = new URL(route.request().url())
@@ -81,7 +81,7 @@ async function main() {
     await page.close()
 
     // Image options: tiles with the shared component, the picked label is the answer.
-    page = await open("case=images")
+    page = await open("case=images", { width: 390, height: 800 })
     step("image previews make the question an image choice")
     await dialog(page).locator('[data-slot="question-image-options"]').waitFor()
     assert.equal(await dialog(page).locator('[data-slot="image-option"] img').count(), 3)
@@ -92,6 +92,7 @@ async function main() {
     assert.match(await box.innerText(), /2 \/ 3/)
     await box.getByRole("button", { name: "Next image" }).click()
     assert.equal(await box.locator("img").first().getAttribute("alt"), await dialog(page).locator('[data-slot="image-option"]').nth(2).getAttribute("aria-label"))
+    await page.screenshot({ path: path.join(shots, "images-lightbox-over-dialog.png") })
     await page.keyboard.press("Escape")
     await box.waitFor({ state: "detached" })
     await dialog(page).waitFor()
@@ -104,6 +105,22 @@ async function main() {
     await page.screenshot({ path: path.join(shots, "images-dark.png") })
     await send(page).click()
     assert.deepEqual((await answers(page))[0].payload, { answers: ["Cobalt"] })
+    await page.close()
+
+    // A long question keeps the dialog capped and scrolls inside it.
+    page = await open("case=long")
+    step("a long question scrolls inside a capped dialog")
+    const fit = await dialog(page).evaluate(el => {
+      const body = [...el.querySelectorAll("*")].find(n => n.scrollHeight > n.clientHeight + 20 && getComputedStyle(n).overflowY !== "visible")
+      const before = body?.scrollTop
+      if (body) body.scrollTop = 200
+      return { height: el.getBoundingClientRect().height, width: el.getBoundingClientRect().width, view: innerHeight, display: getComputedStyle(el).display,
+        scrolls: !!body, moved: body ? body.scrollTop > before : false }
+    })
+    assert.ok(fit.height <= fit.view * 0.8 + 1, `dialog ${fit.height}px within 80vh of ${fit.view}px`)
+    assert.ok(fit.width <= 576 + 1, `dialog width ${fit.width}px capped`)
+    assert.equal(fit.display, "flex")
+    assert.ok(fit.scrolls && fit.moved, "the body scrolls inside the dialog")
     await page.close()
 
     // One unsafe source keeps every option a plain row; nothing unsafe reaches the DOM.

@@ -236,6 +236,7 @@ export function QuestionCard({ question, questions, status, onAnswer, declinable
       }}>
         <DialogContent
           data-question-dialog=""
+          className="max-w-md sm:max-w-xl max-h-[80vh] flex flex-col p-0 gap-0"
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSubmit()) {
               e.preventDefault()
