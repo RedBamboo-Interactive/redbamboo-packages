@@ -21,8 +21,7 @@ import { ActivityItemDialog, ActivityNoteProvider, ActivityShapes, ActivityShape
 import { backgroundStopWarning, describeAlsoRunning, findLaunchingSquare, indexBackgroundTasks, orderBackgroundActivity, runningBackgroundTasks as filterRunningTasks, summarizeBackgroundActivity, taskKindWord } from "../lib/background-work"
 import { PART_COLOR, getPartColor } from "../lib/part-colors"
 import { parseEventPart } from "./event-view"
-import { MaintenanceNotice } from "./maintenance-notice"
-import { OfflineSessionNotice } from "./offline-session-node"
+import type { SessionStatusInput } from "./session-health-pill"
 import { PendingQuestionLine } from "./pending-question-line"
 import { QuestionCard } from "./question-card"
 import { questionCardRowKey } from "../lib/question-card"
@@ -846,14 +845,17 @@ export function ChatPanel(props: ChatPanelProps) {
     </div>
   )
 
-  const maintenanceEl = hideComposer ? null : <MaintenanceNotice status={maintenanceStatus}
-    hasServerSession={hasServerSession} unavailable={maintenanceStatusUnavailable} />
-
-  const offlineSessionEl = !hideComposer && props.offlineSessionNode && (
-    <OfflineSessionNotice node={props.offlineSessionNode} queued={visibleOutgoing.filter(item =>
-      item.remoteState === "pending" && !item.optimistic && (!item.kind || item.kind === "message"),
-    ).length} />
-  )
+  // Maintenance, an offline node and provider sign-in show in the composer's status badge.
+  const offlineSessionNode = props.offlineSessionNode
+  const offlineQueued = useMemo(() => offlineSessionNode ? visibleOutgoing.filter(item =>
+    item.remoteState === "pending" && !item.optimistic && (!item.kind || item.kind === "message"),
+  ).length : 0, [offlineSessionNode, visibleOutgoing])
+  const providerAuthentication = props.providerAuthenticationRecovery ?? null
+  const composerStatus = useMemo((): SessionStatusInput => ({
+    maintenance: maintenanceStatus ? { status: maintenanceStatus, hasServerSession, unavailable: maintenanceStatusUnavailable } : null,
+    offlineNode: offlineSessionNode ? { name: offlineSessionNode.name, queued: offlineQueued } : null,
+    providerAuthentication,
+  }), [maintenanceStatus, hasServerSession, maintenanceStatusUnavailable, offlineSessionNode, offlineQueued, providerAuthentication])
 
   const composerEl = hideComposer ? null : (
     <Composer
@@ -884,6 +886,7 @@ export function ChatPanel(props: ChatPanelProps) {
       renderComposerAttachments={renderComposerAttachments}
       renderAttachmentActions={renderAttachmentActions}
       sessionHealth={props.sessionHealth}
+      status={composerStatus}
     />
   )
 
@@ -897,8 +900,6 @@ export function ChatPanel(props: ChatPanelProps) {
           </div>
         </div>
         {footer}
-        {maintenanceEl}
-        {offlineSessionEl}
         {composerEl}
       </div>
     )
@@ -1128,8 +1129,6 @@ export function ChatPanel(props: ChatPanelProps) {
       </div>
 
       {footer}
-      {maintenanceEl}
-      {offlineSessionEl}
       {composerEl}
       <RollbackDialog
         messageUid={rollbackTarget}

@@ -1,4 +1,7 @@
 {
   "warning": "Prefix of a warning shown in the conversation.",
-  "toolDetailIsPending": "Placeholder in the tool details panel while more information loads."
+  "toolDetailIsPending": "Placeholder in the tool details panel while more information loads.",
+  "composerStatus": "Heading of the composer's status popover: what to know before sending the next message.",
+  "statusBadgeLabel": "Accessible name of the composer's icon-only status badge. {title} is the most important signal's title; {more} counts the other signals.",
+  "opensInANewTab": "Screen-reader suffix of a link in the composer status popover."
 }

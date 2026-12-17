@@ -13,19 +13,3 @@ export function OfflineSessionNodeIcon({ node }: { node?: OfflineSessionNode | n
     </span>
   )
 }
-
-export function OfflineSessionNotice({ node, queued }: { node: OfflineSessionNode; queued: number }) {
-  return (
-    <div className="px-3 pt-2">
-      <div data-slot="offline-session-notice" role="status"
-        className="mx-auto flex max-w-3xl items-center gap-2 rounded-lg border border-overlay-10 bg-overlay-4 px-2.5 py-1.5 text-xs text-text-muted">
-        <i className={queued ? "ph-bold ph-clock-countdown" : "ph-bold ph-plugs"} aria-hidden="true" />
-        {queued ? (
-          <span><strong className="font-medium text-contrast">{queued} {queued === 1 ? "message" : "messages"} queued</strong> · Waiting for {node.name}</span>
-        ) : (
-          <span><strong className="font-medium text-contrast">{node.name} is offline.</strong> Text messages will queue until it reconnects.</span>
-        )}
-      </div>
-    </div>
-  )
-}

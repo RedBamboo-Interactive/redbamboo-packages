@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useState } from "react"
 import { Popover, PopoverContent, PopoverTrigger } from "@redbamboo/ui"
 import type { SessionHealthProps } from "../types"
 import { deriveSessionHealth } from "../lib/session-health"
-import type { SessionHealth, SessionHealthAction, SessionHealthSignal } from "../lib/session-health"
+import type { SessionHealth, SessionHealthAction, SessionHealthInput, SessionHealthSignal } from "../lib/session-health"
 import { formatModelName } from "../lib/model-name"
 
 /** setTimeout's ceiling; later changes are re-scheduled when this fires. */
@@ -11,20 +11,25 @@ const MAX_TIMER_MS = 2_147_483_647
 /** Fire just after the boundary so the derivation lands on the new side of it. */
 const TIMER_SLACK_MS = 25
 
+/** The signals that do not come from session stats: maintenance, an offline node, provider sign-in. */
+export type SessionStatusInput = Pick<SessionHealthInput, "maintenance" | "offlineNode" | "providerAuthentication">
+
 /**
  * Derives session health from the latest stats and re-derives it on its own when time alone
- * would change it (the next `nextChangeAt`), never on a fixed fast interval.
+ * would change it (the next `nextChangeAt`), never on a fixed fast interval. Pass a memoized
+ * `status` so a re-render with the same state does not re-derive.
  */
 export function useSessionHealth(
   stats: SessionHealthProps["stats"] | undefined,
   providerUsage?: SessionHealthProps["providerUsage"],
+  status?: SessionStatusInput | null,
 ): SessionHealth {
   const [tick, setTick] = useState(0)
   // Reading the clock here is deliberate: new stats must be judged against the present, not
   // against the time of the last scheduled tick.
   const health = useMemo(
-    () => deriveSessionHealth({ stats, providerUsage }, Date.now()),
-    [stats, providerUsage, tick],
+    () => deriveSessionHealth({ ...status, stats, providerUsage }, Date.now()),
+    [stats, providerUsage, status, tick],
   )
 
   useEffect(() => {
@@ -37,35 +42,39 @@ export function useSessionHealth(
   return health
 }
 
-const PILL_BASE = "absolute left-2 bottom-1.5 z-10 h-7 max-w-[calc(100%-3rem)] inline-flex items-center gap-1.5 px-2 rounded-md text-[11px] font-medium tabular-nums whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-const PILL_TONE = {
-  muted: "text-text-muted hover:bg-overlay-6 data-[popup-open]:bg-overlay-6",
+// Mirrors the voice button (absolute right-2 bottom-1.5, w-7 h-7) at the composer's top right.
+const BADGE_BASE = "absolute right-2 top-1.5 z-10 w-7 h-7 inline-flex items-center justify-center rounded-md transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+const BADGE_TONE = {
+  muted: "bg-overlay-10 text-text-muted hover:bg-overlay-15 data-[popup-open]:bg-overlay-15",
   amber: "bg-amber-500-a20 text-amber-400 hover:bg-amber-500-a30 data-[popup-open]:bg-amber-500-a30 data-[popup-open]:ring-1 data-[popup-open]:ring-amber-400/40",
+  red: "bg-red-500-a20 text-red-400 hover:bg-red-500-a30 data-[popup-open]:bg-red-500-a30 data-[popup-open]:ring-1 data-[popup-open]:ring-red-400/40",
 } as const
 const TILE_TONE = {
   muted: "bg-overlay-10 text-text-muted",
   amber: "bg-amber-500-a20 text-amber-400",
+  red: "bg-red-500-a20 text-red-400",
 } as const
 const BAR_TONE = {
   muted: "bg-text-muted",
   amber: "bg-amber-400",
+  red: "bg-red-400",
 } as const
 const ACTIONS: Record<SessionHealthAction, { label: string; icon: string }> = {
   "start-fresh": { get label() { return translateUi("startFreshWithHandoff") }, icon: "ph-arrow-bend-up-right" },
   compact: { get label() { return translateUi("compactNow") }, icon: "ph-arrows-in-line-vertical" },
 }
 
-interface SessionHealthPillProps extends Omit<SessionHealthProps, "stats" | "providerUsage"> {
+export interface SessionStatusBadgeProps extends Omit<SessionHealthProps, "stats" | "providerUsage"> {
   health: SessionHealth
   /** Shown at the popover's top right, e.g. "Claude · Sonnet 5.5". */
   sessionLabel?: string | null
 }
 
 /**
- * The composer's bottom-left session health pill: nothing when healthy, otherwise the top signal
- * with a +N count, opening a popover that lists every signal.
+ * The composer's top-right status badge: nothing when all is well, otherwise the top signal's
+ * icon in its tone (worst tone first), opening a popover that lists every signal.
  */
-export function SessionHealthPill({ health, sessionLabel, onOpenDetails, onStartFresh, onCompact }: SessionHealthPillProps) {
+export function SessionStatusBadge({ health, sessionLabel, onOpenDetails, onStartFresh, onCompact }: SessionStatusBadgeProps) {
   const { t: uiText } = useUiText()
   const [open, setOpen] = useState(false)
   const titleId = useId()
@@ -73,8 +82,7 @@ export function SessionHealthPill({ health, sessionLabel, onOpenDetails, onStart
   useEffect(() => { if (!top) setOpen(false) }, [top])
   if (!top) return null
 
-  const more = rest.length
-  const ariaLabel = `Session health: ${top.title}${more > 0 ? `, and ${more} more ${more === 1 ? "signal" : "signals"}` : ""}`
+  const ariaLabel = uiText("statusBadgeLabel", { title: top.title, more: rest.length })
   const handlers: Record<SessionHealthAction, (() => void) | undefined> = { "start-fresh": onStartFresh, compact: onCompact }
   const run = (callback: () => void) => {
     setOpen(false)
@@ -85,35 +93,25 @@ export function SessionHealthPill({ health, sessionLabel, onOpenDetails, onStart
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         type="button"
-        data-slot="session-health-pill"
+        data-slot="session-status-badge"
         data-tone={top.tone}
         data-signal={top.kind}
         aria-label={ariaLabel}
         title={top.title}
-        className={`${PILL_BASE} ${PILL_TONE[top.tone]}`}
+        className={`${BADGE_BASE} ${BADGE_TONE[top.tone]}`}
       >
-        <i className={`ph-bold ${top.icon} text-xs shrink-0`} aria-hidden="true" />
-        <span className="min-w-0 truncate">{top.label}</span>
-        {more > 0 && (
-          <span
-            data-slot="session-health-more"
-            aria-hidden="true"
-            className={`ml-0.5 shrink-0 px-1 rounded text-[10px] ${top.tone === "amber" ? "bg-amber-500-a20" : "bg-overlay-10"}`}
-          >
-            +{more}
-          </span>
-        )}
+        <i className={`ph-bold ${top.icon} text-xs`} aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent
         side="top"
-        align="start"
+        align="end"
         sideOffset={8}
         aria-labelledby={titleId}
         data-slot="session-health-popover"
         className="w-80 max-w-[calc(100vw-1rem)] motion-reduce:animate-none"
       >
         <div className="flex items-center justify-between gap-3 px-0.5">
-          <span id={titleId} className="text-xs font-medium text-foreground">{uiText("sessionHealth")}</span>
+          <span id={titleId} className="text-xs font-medium text-foreground">{uiText("composerStatus")}</span>
           {sessionLabel && <span className="min-w-0 truncate text-[11px] text-text-muted">{sessionLabel}</span>}
         </div>
         <ul className="flex flex-col gap-2.5" aria-label={uiText("activeSignals")}>
@@ -154,7 +152,7 @@ function SignalRow({ signal, onAction }: { signal: SessionHealthSignal; onAction
       </div>
       <div className="flex-1 min-w-0">
         <div className="text-xs font-medium text-foreground">
-          {signal.tone === "amber" && <span className="sr-only">{uiText("warning")} </span>}
+          {signal.tone !== "muted" && <span className="sr-only">{uiText("warning")} </span>}
           {signal.title}
         </div>
         <div className="text-[11px] leading-snug text-text-muted">{signal.detail}</div>
@@ -181,10 +179,26 @@ function SignalRow({ signal, onAction }: { signal: SessionHealthSignal; onAction
             {action.label}
           </button>
         )}
+        {signal.link && (
+          <a
+            data-slot="session-health-link"
+            href={signal.link.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1.5 inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium bg-overlay-10 hover:bg-overlay-15 text-foreground transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <i className="ph-bold ph-arrow-square-out text-[10px]" aria-hidden="true" />
+            {signal.link.label}
+            <span className="sr-only"> {uiText("opensInANewTab")}</span>
+          </a>
+        )}
       </div>
     </li>
   )
 }
+
+/** The earlier name of `SessionStatusBadge`, from when it was a bottom-left pill. */
+export const SessionHealthPill = SessionStatusBadge
 
 /** "Claude · Sonnet 5.5" from what the host already passes. */
 export function sessionHealthLabel(props: Pick<SessionHealthProps, "stats" | "providerUsage"> | null | undefined): string | null {

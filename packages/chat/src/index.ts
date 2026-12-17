@@ -136,19 +136,22 @@ export {
   usageToneColor,
 } from "./lib/provider-usage"
 export type { ProviderUsageThresholdAlert } from "./lib/provider-usage"
-export { SessionHealthPill, sessionHealthLabel, useSessionHealth } from "./components/session-health-pill"
+export { SessionHealthPill, SessionStatusBadge, sessionHealthLabel, useSessionHealth } from "./components/session-health-pill"
+export type { SessionStatusBadgeProps, SessionStatusInput } from "./components/session-health-pill"
 export {
   deriveSessionHealth,
   formatTokenCount,
   formatTtl,
   SESSION_HEALTH_PRIORITY,
   CACHE_MIN_CONTEXT_TOKENS,
+  CACHE_COLD_WARNING_TOKENS,
   CACHE_EXPIRING_MAX_WINDOW_MS,
   CACHE_EXPIRING_TTL_FRACTION,
   cacheExpiringWindowMs,
   COMPACTION_WARNING_COUNT,
   USAGE_NOTICE_PERCENT,
   USAGE_WARNING_PERCENT,
+  USAGE_BLOCKED_PERCENT,
   CONTEXT_NOTICE_RATIO,
   CONTEXT_WARNING_RATIO,
 } from "./lib/session-health"
@@ -156,6 +159,8 @@ export type {
   SessionHealth,
   SessionHealthAction,
   SessionHealthInput,
+  SessionHealthMaintenanceInput,
+  SessionHealthOfflineNodeInput,
   SessionHealthSignal,
   SessionHealthSignalKind,
   SessionHealthTone,

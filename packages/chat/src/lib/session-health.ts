@@ -1,13 +1,20 @@
-import type { PromptCacheInvalidation, ProviderUsageBucket, ProviderUsageSnapshot, ProviderUsageWindow, SessionStats } from "../types"
+import type { ChatMaintenanceStatus, PromptCacheInvalidation, ProviderUsageBucket, ProviderUsageSnapshot, ProviderUsageWindow, SessionStats } from "../types"
 import { formatProviderUsageWindow } from "./provider-usage.ts"
+import { maintenanceNotice } from "./maintenance-status.ts"
+import { projectProviderAuthenticationRecovery, type ProviderAuthenticationRecoveryProps } from "./provider-authentication-recovery.ts"
 
 /**
  * Session health: the few conditions worth telling a person before they send the next message.
- * Everything here is pure; the composer pill re-runs it at `nextChangeAt` and on new stats.
+ * Everything here is pure; the composer status badge re-runs it at `nextChangeAt` and on new data.
+ *
+ * The tone says what happens if the person sends right now: muted is worth knowing with nothing
+ * to do, amber means the next message costs something or waits, red means it is blocked or fails.
  */
 
 /** Below this much context, rewriting the cache costs too little to mention. */
 export const CACHE_MIN_CONTEXT_TOKENS = 20_000
+/** A cold cache is muted below this many tokens to rewrite and amber from here. */
+export const CACHE_COLD_WARNING_TOKENS = 100_000
 /**
  * "Cache expiring" shows only in the last part of the TTL: the last sixth of it, at most ten
  * minutes (1 h -> 10 min, 5 min -> 50 s), so a short TTL does not show it after every turn.
@@ -23,23 +30,39 @@ export function cacheExpiringWindowMs(ttlSeconds: number): number {
 export const COMPACTION_WARNING_COUNT = 3
 /** Provider usage, percent of the most used window: muted from here... */
 export const USAGE_NOTICE_PERCENT = 75
-/** ...and amber from here. */
+/** ...amber from here... */
 export const USAGE_WARNING_PERCENT = 90
-/** Context fill, fraction of the context window: muted from here... */
+/** ...and red ("Limit reached") from here. */
+export const USAGE_BLOCKED_PERCENT = 100
+/** Context fill, fraction of the context window: muted from here. Compaction handles the rest. */
 export const CONTEXT_NOTICE_RATIO = 0.8
-/** ...and amber from here. */
+/**
+ * @deprecated A full context is muted at every fill now; nothing reads this. Kept so existing
+ * imports still compile.
+ */
 export const CONTEXT_WARNING_RATIO = 0.9
 
-export type SessionHealthSignalKind = "cache-cold" | "compacted" | "usage-limit" | "context-full" | "cache-expiring"
+export type SessionHealthSignalKind =
+  | "provider-authentication"
+  | "offline-node"
+  | "maintenance"
+  | "cache-cold"
+  | "compacted"
+  | "usage-limit"
+  | "context-full"
+  | "cache-expiring"
 
-/** Muted is informational; amber means the session is about to lose memory or cost money. */
-export type SessionHealthTone = "muted" | "amber"
+/** Muted: worth knowing. Amber: the next message costs something or waits. Red: it is blocked or fails. */
+export type SessionHealthTone = "muted" | "amber" | "red"
 
 /** An action a row can offer. Hosts enable it by passing the matching callback. */
 export type SessionHealthAction = "start-fresh" | "compact"
 
-/** Base priority, highest first. Amber signals always rank above muted ones. */
+/** Base priority, highest first. Red signals rank above amber ones, amber above muted. */
 export const SESSION_HEALTH_PRIORITY: readonly SessionHealthSignalKind[] = [
+  "provider-authentication",
+  "offline-node",
+  "maintenance",
   "cache-cold",
   "compacted",
   "usage-limit",
@@ -52,7 +75,7 @@ export interface SessionHealthSignal {
   tone: SessionHealthTone
   /** Phosphor icon name, used with `ph-bold`. */
   icon: string
-  /** Short text for the composer pill. */
+  /** Short text naming the signal. The composer badge is icon-only; hosts may still show this. */
   label: string
   /** Popover row title. */
   title: string
@@ -61,11 +84,33 @@ export interface SessionHealthSignal {
   /** 0..1 fill for a thin progress bar under the row. */
   progress?: number
   action?: SessionHealthAction
+  /** A link the row offers instead of a callback action, opened in a new tab. */
+  link?: { href: string; label: string }
+}
+
+/** The delivery state behind the maintenance signal; the same values ChatPanel takes. */
+export interface SessionHealthMaintenanceInput {
+  status?: ChatMaintenanceStatus | null
+  /** The chat already has a server session, so accepted messages are saved across the restart. */
+  hasServerSession?: boolean
+  /** The status could not be read; only a last-known paused state still shows. */
+  unavailable?: boolean
+}
+
+/** The session's execution node while Compute reports it offline. */
+export interface SessionHealthOfflineNodeInput {
+  name: string
+  /** Text messages waiting for the node. */
+  queued?: number
 }
 
 export interface SessionHealthInput {
   stats?: SessionStats | null
   providerUsage?: ProviderUsageSnapshot | null
+  maintenance?: SessionHealthMaintenanceInput | null
+  offlineNode?: SessionHealthOfflineNodeInput | null
+  /** The same props `ProviderAuthenticationRecovery` takes. */
+  providerAuthentication?: ProviderAuthenticationRecoveryProps | null
 }
 
 export interface SessionHealth {
@@ -92,6 +137,14 @@ export function deriveSessionHealth(input: SessionHealthInput | null | undefined
   const signals: SessionHealthSignal[] = []
   const changes: number[] = []
 
+  // Delivery signals need no session stats: maintenance can show before a chat has a session.
+  const provider = providerAuthenticationSignal(input?.providerAuthentication ?? null)
+  if (provider) signals.push(provider)
+  const offline = offlineNodeSignal(input?.offlineNode ?? null)
+  if (offline) signals.push(offline)
+  const maintenance = maintenanceSignal(input?.maintenance ?? null)
+  if (maintenance) signals.push(maintenance)
+
   if (stats) {
     const cache = cacheSignal(stats, at, changes)
     if (cache) signals.push(cache)
@@ -113,7 +166,51 @@ export function deriveSessionHealth(input: SessionHealthInput | null | undefined
 }
 
 function toneRank(tone: SessionHealthTone): number {
-  return tone === "amber" ? 0 : 1
+  return tone === "red" ? 0 : tone === "amber" ? 1 : 2
+}
+
+function providerAuthenticationSignal(props: ProviderAuthenticationRecoveryProps | null): SessionHealthSignal | null {
+  if (!props) return null
+  const recovery = projectProviderAuthenticationRecovery(props)
+  if (!recovery) return null
+  return {
+    kind: "provider-authentication",
+    tone: "red",
+    icon: recovery.action === "replace_key" ? "ph-key" : "ph-link-break",
+    label: recovery.action === "replace_key" ? "Replace API key" : "Reconnect provider",
+    title: recovery.status,
+    detail: recovery.guidance,
+    ...(recovery.link ? { link: recovery.link } : {}),
+  }
+}
+
+function offlineNodeSignal(node: SessionHealthOfflineNodeInput | null): SessionHealthSignal | null {
+  if (!node) return null
+  const queued = Math.max(0, Math.floor(node.queued ?? 0))
+  if (queued > 0) {
+    const title = `${queued} ${queued === 1 ? "message" : "messages"} queued`
+    return { kind: "offline-node", tone: "amber", icon: "ph-clock-countdown", label: title, title, detail: `Waiting for ${node.name}.` }
+  }
+  const title = `${node.name} is offline`
+  return { kind: "offline-node", tone: "amber", icon: "ph-plugs", label: title, title, detail: "Text messages will queue until it reconnects." }
+}
+
+function maintenanceSignal(input: SessionHealthMaintenanceInput | null): SessionHealthSignal | null {
+  const status = input?.status
+  if (!status) return null
+  const unavailable = input?.unavailable ?? false
+  const notice = maintenanceNotice(status, input?.hasServerSession ?? false, unavailable)
+  if (!notice) return null
+  // Only an actual restart holds the next message; pending, failed and unknown are worth knowing.
+  const restarting = !unavailable && status.state === "launching"
+  return {
+    kind: "maintenance",
+    tone: restarting ? "amber" : "muted",
+    icon: "ph-arrows-clockwise",
+    label: notice.title,
+    title: notice.title,
+    detail: notice.detail,
+  }
 }
 
 function cacheSignal(stats: SessionStats, now: number, changes: number[]): SessionHealthSignal | null {
@@ -123,7 +220,7 @@ function cacheSignal(stats: SessionStats, now: number, changes: number[]): Sessi
   const rewrite = formatTokenCount(tokens)
   const cold = (reason: string): SessionHealthSignal => ({
     kind: "cache-cold",
-    tone: "amber",
+    tone: tokens >= CACHE_COLD_WARNING_TOKENS ? "amber" : "muted",
     icon: "ph-snowflake",
     label: `Cache cold · ${rewrite} to rewrite`,
     title: "Prompt cache is cold",
@@ -169,7 +266,7 @@ function compactionSignal(stats: SessionStats): SessionHealthSignal | null {
   if (!(count >= COMPACTION_WARNING_COUNT)) return null
   return {
     kind: "compacted",
-    tone: "amber",
+    tone: "muted",
     icon: "ph-stack",
     label: `Compacted ${count}×`,
     title: `Compacted ${count} times`,
@@ -207,7 +304,7 @@ function usageSignal(usage: ProviderUsageSnapshot | null, now: number, changes: 
   }
   return {
     kind: "usage-limit",
-    tone: window.usedPercent >= USAGE_WARNING_PERCENT ? "amber" : "muted",
+    tone: window.usedPercent >= USAGE_BLOCKED_PERCENT ? "red" : window.usedPercent >= USAGE_WARNING_PERCENT ? "amber" : "muted",
     icon: "ph-hourglass-medium",
     label: percent >= 100 ? "Limit reached" : `Limit ${percent}%`,
     title: percent >= 100 ? "Usage limit reached" : `Usage limit ${percent}% used`,
@@ -224,7 +321,7 @@ function contextSignal(stats: SessionStats): SessionHealthSignal | null {
   const percent = Math.min(100, Math.floor(ratio * 100))
   return {
     kind: "context-full",
-    tone: ratio >= CONTEXT_WARNING_RATIO ? "amber" : "muted",
+    tone: "muted",
     icon: "ph-gauge",
     label: `Context ${percent}%`,
     title: `Context ${percent}% full`,

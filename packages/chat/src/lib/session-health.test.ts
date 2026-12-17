@@ -3,14 +3,22 @@ import test from "node:test"
 import {
   CACHE_EXPIRING_MAX_WINDOW_MS,
   CACHE_EXPIRING_TTL_FRACTION,
+  CACHE_COLD_WARNING_TOKENS,
   CACHE_MIN_CONTEXT_TOKENS,
+  COMPACTION_WARNING_COUNT,
+  CONTEXT_NOTICE_RATIO,
+  SESSION_HEALTH_PRIORITY,
+  USAGE_BLOCKED_PERCENT,
+  USAGE_NOTICE_PERCENT,
+  USAGE_WARNING_PERCENT,
   cacheExpiringWindowMs,
   deriveSessionHealth,
   formatTokenCount,
   formatTtl,
   type SessionHealthInput,
 } from "./session-health.ts"
-import type { ProviderUsageSnapshot, SessionStats } from "../types.ts"
+import type { ChatMaintenanceStatus, ProviderUsageSnapshot, SessionStats } from "../types.ts"
+import type { ProviderAuthenticationRecoveryProps } from "./provider-authentication-recovery.ts"
 
 const NOW = Date.parse("2026-12-17T12:00:00Z")
 const MIN = 60_000
@@ -159,8 +167,20 @@ test("cache signals need at least 20k tokens of context", () => {
 
   const at = { contextTokens: CACHE_MIN_CONTEXT_TOKENS }
   assert.deepEqual(kinds({ stats: stats(at, 55 * MIN) }), ["cache-expiring:muted"])
-  assert.deepEqual(kinds({ stats: stats(at, 2 * HOUR) }), ["cache-cold:amber"])
+  assert.deepEqual(kinds({ stats: stats(at, 2 * HOUR) }), ["cache-cold:muted"])
   assert.equal(deriveSessionHealth({ stats: stats(at, 2 * HOUR) }, NOW).signals[0].label, "Cache cold · 20k to rewrite")
+})
+
+test("a cold cache is muted below 100k tokens to rewrite and amber from 100k", () => {
+  assert.equal(CACHE_COLD_WARNING_TOKENS, 100_000)
+  const idle = (contextTokens: number) => ({ stats: stats({ contextTokens }, 2 * HOUR) })
+  const invalidated = (contextTokens: number) => ({ stats: stats({ contextTokens, promptCache: { invalidatedBy: "model-changed" } }) })
+  assert.deepEqual(kinds(idle(CACHE_COLD_WARNING_TOKENS - 1)), ["cache-cold:muted"])
+  assert.deepEqual(kinds(idle(CACHE_COLD_WARNING_TOKENS)), ["cache-cold:amber"])
+  assert.deepEqual(kinds(invalidated(CACHE_COLD_WARNING_TOKENS - 1)), ["cache-cold:muted"])
+  assert.deepEqual(kinds(invalidated(CACHE_COLD_WARNING_TOKENS)), ["cache-cold:amber"])
+  // Expiring stays muted whatever the size.
+  assert.deepEqual(kinds({ stats: stats({ contextTokens: 700_000 }, 55 * MIN) }), ["cache-expiring:muted"])
 })
 
 // --- cache cold -----------------------------------------------------------
@@ -239,12 +259,14 @@ test("no last request time means no time-based cache signal", () => {
 
 // --- compaction -----------------------------------------------------------
 
-test("one or two compactions are not a signal; three and more are amber", () => {
+test("one or two compactions are not a signal; three and more are always muted", () => {
+  assert.equal(COMPACTION_WARNING_COUNT, 3)
   for (const compactionCount of [null, 0, 1, 2]) assert.deepEqual(kinds({ stats: stats({ compactionCount }) }), [])
+  for (const compactionCount of [3, 4, 12]) assert.deepEqual(kinds({ stats: stats({ compactionCount }) }), ["compacted:muted"])
   const health = deriveSessionHealth({ stats: stats({ compactionCount: 3 }) }, NOW)
   assert.deepEqual(health.signals[0], {
     kind: "compacted",
-    tone: "amber",
+    tone: "muted",
     icon: "ph-stack",
     label: "Compacted 3×",
     title: "Compacted 3 times",
@@ -256,11 +278,15 @@ test("one or two compactions are not a signal; three and more are amber", () => 
 
 // --- usage limit ----------------------------------------------------------
 
-test("usage is muted from 75% and amber from 90% of the most used window", () => {
+test("usage is muted from 75%, amber from 90% and red at 100% of the most used window", () => {
+  assert.deepEqual([USAGE_NOTICE_PERCENT, USAGE_WARNING_PERCENT, USAGE_BLOCKED_PERCENT], [75, 90, 100])
   assert.deepEqual(kinds({ providerUsage: usage(74.9) }), [])
   assert.deepEqual(kinds({ providerUsage: usage(75) }), ["usage-limit:muted"])
   assert.deepEqual(kinds({ providerUsage: usage(89.9) }), ["usage-limit:muted"])
   assert.deepEqual(kinds({ providerUsage: usage(90) }), ["usage-limit:amber"])
+  assert.deepEqual(kinds({ providerUsage: usage(99.9) }), ["usage-limit:amber"])
+  assert.deepEqual(kinds({ providerUsage: usage(100) }), ["usage-limit:red"])
+  assert.deepEqual(kinds({ providerUsage: usage(104) }), ["usage-limit:red"])
 
   const health = deriveSessionHealth({ providerUsage: usage(92.4) }, NOW)
   assert.deepEqual(health.signals[0], {
@@ -298,10 +324,14 @@ test("usage reports the most used window across buckets, with the bucket label w
   assert.equal(weekly.nextChangeAt, NOW + 1)
 })
 
-test("a full window reads as reached", () => {
+test("a full window reads as reached, in red", () => {
   const health = deriveSessionHealth({ providerUsage: usage(100) }, NOW)
+  assert.equal(health.signals[0].tone, "red")
   assert.equal(health.signals[0].label, "Limit reached")
   assert.equal(health.signals[0].title, "Usage limit reached")
+  // Just under reads as a percentage and stays amber.
+  const almost = deriveSessionHealth({ providerUsage: usage(99.9) }, NOW).signals[0]
+  assert.deepEqual([almost.tone, almost.title], ["amber", "Usage limit 99% used"])
 })
 
 test("usage reset countdown ticks per minute and the signal ends at reset", () => {
@@ -328,12 +358,16 @@ test("usage with no buckets is no signal", () => {
 
 // --- context --------------------------------------------------------------
 
-test("context is muted from 80% and amber from 90% of the window", () => {
+test("context shows from 80% of the window and is always muted", () => {
+  assert.equal(CONTEXT_NOTICE_RATIO, 0.8)
   const at = (contextTokens: number) => ({ stats: stats({ contextTokens, contextWindow: 200_000 }) })
   assert.deepEqual(kinds(at(159_999)), [])
   assert.deepEqual(kinds(at(160_000)), ["context-full:muted"])
   assert.deepEqual(kinds(at(179_999)), ["context-full:muted"])
-  assert.deepEqual(kinds(at(180_000)), ["context-full:amber"])
+  assert.deepEqual(kinds(at(180_000)), ["context-full:muted"])
+  assert.deepEqual(kinds(at(199_999)), ["context-full:muted"])
+  assert.deepEqual(kinds(at(200_000)), ["context-full:muted"])
+  assert.equal(deriveSessionHealth(at(190_000), NOW).signals[0].action, "compact")
 
   const health = deriveSessionHealth({ stats: stats({ contextTokens: 176_000, contextWindow: 200_000 }) }, NOW)
   assert.deepEqual(health.signals[0], {
@@ -368,18 +402,18 @@ test("signals follow the priority order, amber first", () => {
   }, NOW)
   assert.deepEqual(all.signals.map(signal => `${signal.kind}:${signal.tone}`), [
     "cache-cold:amber",
-    "compacted:amber",
     "usage-limit:amber",
-    "context-full:amber",
+    "compacted:muted",
+    "context-full:muted",
   ])
 })
 
 test("an amber signal outranks a muted one of higher base priority", () => {
-  // Muted usage (80%) below amber context (92%).
+  // Muted compaction below amber usage (92%).
   assert.deepEqual(kinds({
-    stats: stats({ contextTokens: 184_000, contextWindow: 200_000 }),
-    providerUsage: usage(80),
-  }), ["context-full:amber", "usage-limit:muted"])
+    stats: stats({ compactionCount: 3 }),
+    providerUsage: usage(92),
+  }), ["usage-limit:amber", "compacted:muted"])
 
   // Muted context and muted usage keep base order, cache expiring last.
   assert.deepEqual(kinds({
@@ -443,4 +477,144 @@ test("token counts and TTLs format compactly", () => {
   assert.equal(formatTtl(300), "5 min")
   assert.equal(formatTtl(5400), "90 min")
   assert.equal(formatTtl(45), "45 s")
+})
+
+// --- maintenance ----------------------------------------------------------
+
+function maintenance(state: ChatMaintenanceStatus["state"], extra: Partial<ChatMaintenanceStatus> = {}): ChatMaintenanceStatus {
+  return {
+    state,
+    paused: state === "draining" || state === "launching",
+    runId: state === "idle" ? null : "run-1",
+    startedAt: state === "idle" ? null : iso(NOW - MIN),
+    changedAt: iso(NOW - MIN),
+    activeTurnCount: state === "draining" ? 2 : null,
+    ...extra,
+  }
+}
+
+test("maintenance: pending, failed and unknown are muted; restarting is amber", () => {
+  const at = (status: ChatMaintenanceStatus, unavailable = false) =>
+    deriveSessionHealth({ maintenance: { status, hasServerSession: true, unavailable } }, NOW)
+
+  const pending = at(maintenance("draining")).signals
+  assert.deepEqual(pending, [{
+    kind: "maintenance",
+    tone: "muted",
+    icon: "ph-arrows-clockwise",
+    label: "Update pending",
+    title: "Update pending",
+    detail: "Waiting for 2 active conversations to finish. Restart follows automatically. Accepted messages are saved and will send after restart.",
+  }])
+
+  const restarting = at(maintenance("launching")).signals
+  assert.deepEqual(restarting.map(signal => [signal.kind, signal.tone, signal.title]), [["maintenance", "amber", "Restarting for an update"]])
+  assert.equal(restarting[0].detail, "Accepted messages are saved and will send after restart.")
+
+  const failed = at(maintenance("failed")).signals
+  assert.deepEqual(failed.map(signal => [signal.tone, signal.title]), [["muted", "Update could not finish"]])
+
+  // Unavailable while the last status was paused, even mid-restart, is muted: nobody knows yet.
+  for (const state of ["draining", "launching"] as const) {
+    const unknown = at(maintenance(state), true).signals
+    assert.deepEqual(unknown.map(signal => [signal.tone, signal.title]), [["muted", "Update status unavailable"]])
+  }
+  // Unavailable after an unpaused state, and idle, say nothing.
+  assert.deepEqual(at(maintenance("failed"), true).signals, [])
+  assert.deepEqual(at(maintenance("idle")).signals, [])
+  assert.deepEqual(deriveSessionHealth({ maintenance: { status: null } }, NOW).signals, [])
+})
+
+test("maintenance needs no session stats and does not change with time", () => {
+  const health = deriveSessionHealth({ stats: null, maintenance: { status: maintenance("launching"), hasServerSession: false } }, NOW)
+  assert.equal(health.signals.length, 1)
+  assert.equal(health.signals[0].detail, "New chats cannot start yet. Your draft stays on this device; retry after the update finishes.")
+  assert.equal(health.nextChangeAt, null)
+})
+
+// --- offline node ---------------------------------------------------------
+
+test("an offline node is amber, naming the node or the queued messages", () => {
+  assert.deepEqual(deriveSessionHealth({ offlineNode: { name: "Titine" } }, NOW).signals, [{
+    kind: "offline-node",
+    tone: "amber",
+    icon: "ph-plugs",
+    label: "Titine is offline",
+    title: "Titine is offline",
+    detail: "Text messages will queue until it reconnects.",
+  }])
+  assert.equal(deriveSessionHealth({ offlineNode: { name: "Titine", queued: 0 } }, NOW).signals[0].title, "Titine is offline")
+
+  const one = deriveSessionHealth({ offlineNode: { name: "Titine", queued: 1 } }, NOW).signals[0]
+  assert.deepEqual([one.tone, one.icon, one.title, one.detail], ["amber", "ph-clock-countdown", "1 message queued", "Waiting for Titine."])
+  assert.equal(deriveSessionHealth({ offlineNode: { name: "Titine", queued: 3 } }, NOW).signals[0].title, "3 messages queued")
+  assert.deepEqual(deriveSessionHealth({ offlineNode: null }, NOW), { signals: [], nextChangeAt: null })
+})
+
+// --- provider authentication ---------------------------------------------
+
+const localCodex: ProviderAuthenticationRecoveryProps = {
+  lastTurn: { authenticationAction: "reconnect", outcome: "failed", turnId: "t1" },
+  providerSlug: "codex-default",
+  nodeScope: "local",
+  setupActions: ["reconnect", "replace_key"],
+}
+
+test("provider authentication is red, with the setup link when the host confirms it", () => {
+  assert.deepEqual(deriveSessionHealth({ providerAuthentication: localCodex }, NOW).signals, [{
+    kind: "provider-authentication",
+    tone: "red",
+    icon: "ph-link-break",
+    label: "Reconnect provider",
+    title: "The provider needs to be reconnected after the latest turn.",
+    detail: "Opens Setup in a new tab.",
+    link: { href: "/setup?provider=codex-default&intent=reconnect", label: "Reconnect" },
+  }])
+
+  const key = deriveSessionHealth({ providerAuthentication: { ...localCodex, lastTurn: { authenticationAction: "replace_key" } } }, NOW).signals[0]
+  assert.deepEqual([key.tone, key.icon, key.link], ["red", "ph-key", { href: "/setup?provider=codex-default&intent=replace_key", label: "Replace API key" }])
+
+  // No confirmed setup action: still red, with guidance and no link.
+  const remote = deriveSessionHealth({ providerAuthentication: { ...localCodex, nodeScope: "remote" } }, NOW).signals[0]
+  assert.equal(remote.tone, "red")
+  assert.equal(remote.detail, "Contact the provider administrator for this chat’s compute node.")
+  assert.equal("link" in remote, false)
+})
+
+test("provider authentication without an action is no signal", () => {
+  for (const lastTurn of [null, undefined, { authenticationAction: null }, { outcome: "failed" }]) {
+    assert.deepEqual(deriveSessionHealth({ providerAuthentication: { ...localCodex, lastTurn } }, NOW).signals, [])
+  }
+  assert.deepEqual(deriveSessionHealth({ providerAuthentication: null }, NOW).signals, [])
+})
+
+// --- ordering across tones -------------------------------------------------
+
+test("red outranks amber outranks muted, then base priority", () => {
+  assert.deepEqual(SESSION_HEALTH_PRIORITY, [
+    "provider-authentication", "offline-node", "maintenance", "cache-cold", "compacted", "usage-limit", "context-full", "cache-expiring",
+  ])
+  const health = deriveSessionHealth({
+    stats: stats({ compactionCount: 3, contextTokens: 184_000, contextWindow: 200_000 }, 2 * HOUR),
+    providerUsage: usage(100),
+    maintenance: { status: maintenance("launching"), hasServerSession: true },
+    offlineNode: { name: "Titine", queued: 2 },
+    providerAuthentication: localCodex,
+  }, NOW)
+  assert.deepEqual(health.signals.map(signal => `${signal.kind}:${signal.tone}`), [
+    "provider-authentication:red",
+    "usage-limit:red",
+    "offline-node:amber",
+    "maintenance:amber",
+    "cache-cold:amber",
+    "compacted:muted",
+    "context-full:muted",
+  ])
+
+  // A muted maintenance notice sits with the other muted signals, in base order.
+  assert.deepEqual(kinds({
+    stats: stats({ compactionCount: 3 }),
+    maintenance: { status: maintenance("draining"), hasServerSession: true },
+    providerUsage: usage(92),
+  }), ["usage-limit:amber", "maintenance:muted", "compacted:muted"])
 })

@@ -127,6 +127,7 @@
     "test:leaf-menu": "node tests/leaf-menu/run.cjs",
     "test:host-blocks": "node tests/host-blocks/run.cjs",
     "test:rollback": "node tests/rollback/run.cjs",
+    "test:status-badge": "node tests/composer-status-badge/run.cjs",
     "test:access-levels": "node tests/access-levels/run.cjs",
     "clean": "rimraf dist",
     "test:cards": "node tests/cards/run.cjs",

@@ -1238,10 +1238,16 @@ export interface ChatPanelProps extends ToolDetailProps {
   /** Opt-in sender treatment for prose-led experiences such as roleplay. */
   senderPresentation?: "compact" | "portrait"
   /**
-   * Shows a session health pill at the composer's bottom left when the prompt cache, compaction,
-   * usage limits or context need attention. Without it the composer is unchanged.
+   * Session stats behind the composer's top-right status badge: prompt cache, compaction, usage
+   * limits and context. Maintenance, an offline node and provider sign-in show there too, from
+   * their own props, with or without this.
    */
   sessionHealth?: SessionHealthProps
+  /**
+   * The provider needs signing in again after the latest turn: the props `ProviderAuthenticationRecovery`
+   * takes. Shown as a red row in the composer's status badge, with its Reconnect / Replace API key link.
+   */
+  providerAuthenticationRecovery?: import("./lib/provider-authentication-recovery").ProviderAuthenticationRecoveryProps | null
 
   // Render props
   /**

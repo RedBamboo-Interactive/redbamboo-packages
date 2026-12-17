@@ -2,7 +2,8 @@ import { useUiText } from "../localization"
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, forwardRef, useImperativeHandle } from "react"
 import type { AttachmentTransport, DraftAttachment, ImageAttachment, SendOptions, SessionHealthProps, UploadedAttachment } from "../types"
 import { AttachmentCard } from "./attachment-card"
-import { SessionHealthPill, sessionHealthLabel, useSessionHealth } from "./session-health-pill"
+import { SessionStatusBadge, sessionHealthLabel, useSessionHealth, type SessionStatusInput } from "./session-health-pill"
+import type { SessionHealthSignalKind } from "../lib/session-health"
 import { acceptedAttachmentFiles } from "../lib/attachment-selection"
 import { shouldAutoFocusComposer } from "../lib/composer-focus"
 import type { ComposerAutoFocusMode } from "../lib/composer-focus"
@@ -46,9 +47,16 @@ interface ComposerProps {
   enableFileAttachments?: boolean
   attachmentTransport?: AttachmentTransport
   draftStorageKey?: string
-  /** Bottom-left session health pill. Absent: nothing is shown. */
+  /** Session stats and actions behind the top-right status badge. */
   sessionHealth?: SessionHealthProps
+  /**
+   * Signals the badge shows without session stats: maintenance, an offline node, provider
+   * sign-in. Memoize it. With neither this nor `sessionHealth` reporting anything, no badge.
+   */
+  status?: SessionStatusInput | null
 }
+
+const DELIVERY_SIGNALS: ReadonlySet<SessionHealthSignalKind> = new Set(["provider-authentication", "offline-node", "maintenance"])
 
 export interface ComposerHandle {
   /** Loads text (and images) into the composer, e.g. pulling a queued ghost back in to edit. */
@@ -148,11 +156,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   attachmentTransport,
   draftStorageKey,
   sessionHealth,
+  status,
 }, ref) {
   const { t: uiText } = useUiText()
   const environment = useUiEnvironment()
-  const health = useSessionHealth(sessionHealth?.stats, sessionHealth?.providerUsage)
-  const showHealth = !!sessionHealth && health.signals.length > 0
+  const health = useSessionHealth(sessionHealth?.stats, sessionHealth?.providerUsage, status)
+  const showHealth = health.signals.length > 0
+  // Delivery changes were live strips before they moved into the badge; keep announcing them.
+  const deliveryAnnouncement = health.signals
+    .filter(signal => DELIVERY_SIGNALS.has(signal.kind))
+    .map(signal => signal.title)
+    .join(". ")
   const [value, setValue] = useState("")
   const [images, setImages] = useState<ImageAttachment[]>([])
   const [attachments, setAttachments] = useState<DraftAttachment[]>([])
@@ -549,7 +563,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           onDrop={handleDrop}
         >
           {(images.length > 0 || attachments.length > 0 || composerAttachments) && (
-            <div data-slot="composer-attachments" className="flex flex-wrap gap-2 px-3 pt-2.5">
+            <div data-slot="composer-attachments" className={`flex flex-wrap gap-2 pl-3 pt-2.5 ${showHealth ? "pr-10" : "pr-3"}`}>
               {images.map((img, i) => (
                 <div key={i} className="relative group">
                   <img
@@ -597,18 +611,18 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             disabled={inputDisabled}
             placeholder={placeholder || defaultPlaceholder}
             rows={1}
-            // With the health pill, the textarea's scroll area ends above the bottom row so the pill
-            // never covers text (padding would not do: a scrolled caret line can sit in it). The
-            // margin and smaller minimum add up to the usual 6.5rem, so the box keeps its height.
-            className={`message-input-textarea w-full flex-1 resize-none bg-transparent px-3 py-2 text-sm font-serif placeholder:text-text-muted focus:outline-none disabled:opacity-50 ${showHealth ? "mb-9 min-h-[4.25rem]" : "min-h-[6.5rem]"}`}
+            // The status badge sits in the top-right corner; the right padding keeps every line,
+            // scrolled or not, out from under it.
+            className={`message-input-textarea w-full flex-1 resize-none bg-transparent pl-3 py-2 text-sm font-serif placeholder:text-text-muted focus:outline-none disabled:opacity-50 min-h-[6.5rem] ${showHealth ? "pr-10" : "pr-3"}`}
           />
-          {sessionHealth && showHealth && (
-            <SessionHealthPill
+          <span data-slot="session-status-announcement" role="status" aria-live="polite" className="sr-only">{deliveryAnnouncement}</span>
+          {showHealth && (
+            <SessionStatusBadge
               health={health}
               sessionLabel={sessionHealthLabel(sessionHealth)}
-              onOpenDetails={sessionHealth.onOpenDetails}
-              onStartFresh={sessionHealth.onStartFresh}
-              onCompact={sessionHealth.onCompact}
+              onOpenDetails={sessionHealth?.onOpenDetails}
+              onStartFresh={sessionHealth?.onStartFresh}
+              onCompact={sessionHealth?.onCompact}
             />
           )}
           {renderInlineAction?.({ value, isStreaming, disabled: inputDisabled, hasImages: images.length > 0, hasAttachments: attachments.length > 0 })}

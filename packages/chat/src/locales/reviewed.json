@@ -48,6 +48,10 @@
       "sourceHash": "fe49e7374ca460f5171f8594c3ed4df85ab84fbe1652a998dbe800af141b5297",
       "status": "machine-drafted"
     },
+    "composerStatus": {
+      "sourceHash": "9ea695517dedf181b2c98e81c61baeebaecf57131981c04e480961810e81c06a",
+      "status": "machine-drafted"
+    },
     "compute": {
       "sourceHash": "59dae696770e53aaa80aad0046cb455f1d2abe6e6050975cbe7fa9ba52a570d6",
       "status": "machine-drafted"
@@ -220,6 +224,10 @@
       "sourceHash": "66065c27f1ff836478dff533c8dcb79efd543bd3349cef984be6fe9c86360289",
       "status": "machine-drafted"
     },
+    "opensInANewTab": {
+      "sourceHash": "247d6d70914df546bafb0e220600804829f1f6d7d7912efbf464718e4a2608fb",
+      "status": "machine-drafted"
+    },
     "outfit": {
       "sourceHash": "8518e1b332a3aba6e7c979895ac949e21276e2745b23b512a37eafbc9a975ae3",
       "status": "machine-drafted"
@@ -352,10 +360,6 @@
       "sourceHash": "2ff8e44d2842c2870b52208f3027a301b8f70462f33618fae9470f8c0133c1f4",
       "status": "machine-drafted"
     },
-    "sessionHealth": {
-      "sourceHash": "b628295fff9e03e1565216a8fc8d28c46d6c439e1c63c9c0fd5637c70d4bdc5f",
-      "status": "machine-drafted"
-    },
     "show": {
       "sourceHash": "82e17ffd2ac5a1e6959deb13ba51d0f961ca704f125483edccc216c03a099341",
       "status": "machine-drafted"
@@ -374,6 +378,10 @@
     },
     "startFreshWithHandoff": {
       "sourceHash": "ae78c434a6534beb2bd4a5d9be11304b5342e5abffb977ca0a22325cf6a78de7",
+      "status": "machine-drafted"
+    },
+    "statusBadgeLabel": {
+      "sourceHash": "525b6626963706e1080c570dac05d3b25eb3b79e1422aa82ade13ec29b063745",
       "status": "machine-drafted"
     },
     "steeringComposer": {
@@ -438,6 +446,10 @@
     "backgroundActivityPath": "4a3a308f4f1fba62a7e160f9b14f515803ea0097acf2200ae2c3ed48be3ee55a",
     "backgroundTask": "3d7ad2693620cf745b323abce8bb19f485d1cf9ec9b9a8c514d8f85898e03357",
     "compactNow": "fe49e7374ca460f5171f8594c3ed4df85ab84fbe1652a998dbe800af141b5297",
+    "composerStatus": {
+      "sourceHash": "9ea695517dedf181b2c98e81c61baeebaecf57131981c04e480961810e81c06a",
+      "status": "machine-drafted"
+    },
     "compute": "59dae696770e53aaa80aad0046cb455f1d2abe6e6050975cbe7fa9ba52a570d6",
     "contextWasntRecordedForThisMessage": "fc79561adfc0a3141d9782d7b969979e88caaa52d76c5f8370854f50c1c8c632",
     "conversationActions": "c5f3f242c861fa12e9e001308995857462ce8a8c3ef6372cc1b0783f11f549e5",
@@ -481,6 +493,10 @@
     "openJobInCompute": "4e8ef9a16018cb8249a1921d773fbac23d067f83cd4e694372750717c4236ef9",
     "openPortrait": "00a845b8969f369b79a32cc8fd731028cd573df50b763376e44a6ce59871f9d8",
     "openThatDiscussion": "66065c27f1ff836478dff533c8dcb79efd543bd3349cef984be6fe9c86360289",
+    "opensInANewTab": {
+      "sourceHash": "247d6d70914df546bafb0e220600804829f1f6d7d7912efbf464718e4a2608fb",
+      "status": "machine-drafted"
+    },
     "outfit": "8518e1b332a3aba6e7c979895ac949e21276e2745b23b512a37eafbc9a975ae3",
     "output": "d946e168f99aab65fd2becefe60c04af9241798ffaa12c7bbf087f9934537470",
     "outputLoaderUnavailable": "7ed01daaa277c0081f1ec5e4ca2ba122448afde97bd9f6d81db3140c5e1dc7a1",
@@ -514,12 +530,15 @@
     "sendOptions": "5ef699ace19ac17313dc716be25714f88798025ccc52b6b3f96f59c1a6dfa01c",
     "senderAgent": "2ddf13d838f1775adfb84a789f734a499199a54c393f0627fb8d41edb8908a27",
     "sessionDetails": "2ff8e44d2842c2870b52208f3027a301b8f70462f33618fae9470f8c0133c1f4",
-    "sessionHealth": "b628295fff9e03e1565216a8fc8d28c46d6c439e1c63c9c0fd5637c70d4bdc5f",
     "show": "82e17ffd2ac5a1e6959deb13ba51d0f961ca704f125483edccc216c03a099341",
     "showAll": "0b57ece197ea6ca865221bdf7ccb9ac5d3e2e9d77daf68ee72f6a6d9cdf5251a",
     "showEarlierMessages": "70a3a68481cdf6b993ece19c84f71f07d709f6d6b2f9ce55e32ab2603223c74f",
     "showLess": "9e324886d184dcaa48adb3f4a34ad4e80e113a5e4b6d8cf6b5ebf5e1e4109ad6",
     "startFreshWithHandoff": "ae78c434a6534beb2bd4a5d9be11304b5342e5abffb977ca0a22325cf6a78de7",
+    "statusBadgeLabel": {
+      "sourceHash": "525b6626963706e1080c570dac05d3b25eb3b79e1422aa82ade13ec29b063745",
+      "status": "machine-drafted"
+    },
     "steeringComposer": "f99b43556b647ca80d3937e12e4679b3be4cbe79a63890481d87df5431938296",
     "stepCount": "fd6b8bc228eb0f8a11a1ba3baa208322f28de7f3b9bc6274ec598a9d877bfcdc",
     "stillRunning": "d4cddb3c5b02c776eb573bc9b9245d9ef0417510db3f0e1abf599c5543a0acaa",
@@ -580,6 +599,10 @@
     },
     "compactNow": {
       "sourceHash": "fe49e7374ca460f5171f8594c3ed4df85ab84fbe1652a998dbe800af141b5297",
+      "status": "machine-drafted"
+    },
+    "composerStatus": {
+      "sourceHash": "9ea695517dedf181b2c98e81c61baeebaecf57131981c04e480961810e81c06a",
       "status": "machine-drafted"
     },
     "compute": {
@@ -754,6 +777,10 @@
       "sourceHash": "66065c27f1ff836478dff533c8dcb79efd543bd3349cef984be6fe9c86360289",
       "status": "machine-drafted"
     },
+    "opensInANewTab": {
+      "sourceHash": "247d6d70914df546bafb0e220600804829f1f6d7d7912efbf464718e4a2608fb",
+      "status": "machine-drafted"
+    },
     "outfit": {
       "sourceHash": "8518e1b332a3aba6e7c979895ac949e21276e2745b23b512a37eafbc9a975ae3",
       "status": "machine-drafted"
@@ -886,10 +913,6 @@
       "sourceHash": "2ff8e44d2842c2870b52208f3027a301b8f70462f33618fae9470f8c0133c1f4",
       "status": "machine-drafted"
     },
-    "sessionHealth": {
-      "sourceHash": "b628295fff9e03e1565216a8fc8d28c46d6c439e1c63c9c0fd5637c70d4bdc5f",
-      "status": "machine-drafted"
-    },
     "show": {
       "sourceHash": "82e17ffd2ac5a1e6959deb13ba51d0f961ca704f125483edccc216c03a099341",
       "status": "machine-drafted"
@@ -908,6 +931,10 @@
     },
     "startFreshWithHandoff": {
       "sourceHash": "ae78c434a6534beb2bd4a5d9be11304b5342e5abffb977ca0a22325cf6a78de7",
+      "status": "machine-drafted"
+    },
+    "statusBadgeLabel": {
+      "sourceHash": "525b6626963706e1080c570dac05d3b25eb3b79e1422aa82ade13ec29b063745",
       "status": "machine-drafted"
     },
     "steeringComposer": {
