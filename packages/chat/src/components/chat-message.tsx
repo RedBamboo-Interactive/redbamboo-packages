@@ -132,6 +132,8 @@ interface ChatMessageProps extends ToolDetailProps {
   isStreaming?: boolean
   isLastAssistantBlock?: boolean
   friezeDensity?: FriezeDensity
+  /** The panel gives one projected row the foreground working Pulse. */
+  ownsWorkingPulse?: boolean
   permissionMode?: string
   onExecutePlan?: () => void
   planFileContent?: string | null
@@ -218,6 +220,7 @@ export const ChatMessage = memo(function ChatMessage({
   isStreaming,
   isLastAssistantBlock,
   friezeDensity,
+  ownsWorkingPulse = true,
   permissionMode,
   onExecutePlan,
   planFileContent,
@@ -497,7 +500,8 @@ export const ChatMessage = memo(function ChatMessage({
   const twins = jobs?.length ? jobs : undefined
   const pulse = friezeDensity === "pulse"
   const waitingOnApproval = unanchoredApprovals?.some(approval => approval.outcome === null) ?? false
-  const needsPulse = pulse && (isLiveBlock || !!pendingQuestion || waitingOnApproval)
+  const workingPulse = pulse && isLiveBlock && ownsWorkingPulse
+  const needsPulse = pulse && (workingPulse || !!pendingQuestion || waitingOnApproval)
   if ((turnOrigins?.length || twins || needsPulse) && !groups.some(group => group.kind === "frieze"))
     groups.push({ kind: "frieze", parts: [], isLive: isLiveBlock })
   const lastFrieze = groups.map(group => group.kind).lastIndexOf("frieze")
@@ -584,6 +588,7 @@ export const ChatMessage = memo(function ChatMessage({
             <div key={i} className="msg-enter-ai">
               <PartFrieze blockId={block.id} parts={group.parts} allParts={block.parts} toolResults={toolResults} turnOrigins={turnOrigins} isLive={group.isLive} awaitingApproval={approvals}
                 density={friezeDensity} eventOnly={isCompactFrieze(friezeDensity) && isEventBlock(block)}
+                workingPulse={workingPulse && i === lastFrieze}
                 needsAttention={(!!pendingQuestion && i === questionFrieze) || (waitingOnApproval && i === lastFrieze)}
                 {...(twins ? { rowJobs: twins, drawsJobs: i === lastFrieze, onStopJob } : {})} resolveFileLink={resolveFileLink} resolveImageSrc={resolveImageSrc} resolveEventLink={resolveEventLink} resolveAgentNote={resolveAgentNote} renderEventDetails={renderEventDetails} resolveEventQueueStatus={resolveEventQueueStatus} resolveAgentInfo={resolveAgentInfo} loadTranscriptPayload={loadTranscriptPayload} getTranscriptPayloadDownloadUrl={getTranscriptPayloadDownloadUrl}
                 loadToolField={loadToolField} getToolFieldDownloadUrl={getToolFieldDownloadUrl} downloadToolField={downloadToolField} toolDetailScopeKey={toolDetailScopeKey} />
@@ -697,7 +702,7 @@ function partLabel(part: MessagePart): string {
 
 type FriezeSelection = { part?: MessagePart; result?: MessagePart; rowId: string; index: number; jobId?: string }
 
-function PartFrieze({ blockId, parts, allParts, toolResults, turnOrigins, isLive, density = "detailed", eventOnly = false, awaitingApproval, needsAttention = false, rowJobs, drawsJobs = false, onStopJob, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl, ...toolDetails }: ToolDetailProps & {
+function PartFrieze({ blockId, parts, allParts, toolResults, turnOrigins, isLive, density = "detailed", eventOnly = false, awaitingApproval, needsAttention = false, workingPulse = false, rowJobs, drawsJobs = false, onStopJob, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl, ...toolDetails }: ToolDetailProps & {
   blockId: string
   parts: MessagePart[]
   allParts: MessagePart[]
@@ -705,6 +710,7 @@ function PartFrieze({ blockId, parts, allParts, toolResults, turnOrigins, isLive
   density?: FriezeDensity
   eventOnly?: boolean
   needsAttention?: boolean
+  workingPulse?: boolean
   /** Positions index `allParts`; an origin past the last part trails the frieze. */
   turnOrigins?: readonly ActivityTurnOrigin[]
   isLive?: boolean
@@ -873,11 +879,13 @@ function PartFrieze({ blockId, parts, allParts, toolResults, turnOrigins, isLive
   const count = markers.length - collapsedVisibleCount + visibleJobs.length
   const failed = compact
     ? markers.filter(marker => marker.failed).length + visibleJobs.filter(job => job.state === "failed").length : 0
+  const foregroundLive = pulse ? workingPulse : isLive
   const activeMarker = compact
-    ? markers.filter(marker => marker.turnActive).at(-1) ?? markers.filter(marker => marker.backgroundActive).at(-1) : undefined
+    ? markers.filter(marker => foregroundLive && marker.turnActive).at(-1) ?? markers.filter(marker => marker.backgroundActive).at(-1)
+    : undefined
   const activeJob = visibleJobs.filter(job => job.state === "running").at(-1)
   const workingColor = activeMarker?.color ?? (activeJob ? jobTwinColor(activeJob)
-    : compact && isLive && !eventOnly ? PART_COLOR.readOnly : undefined)
+    : compact && foregroundLive && !eventOnly ? PART_COLOR.readOnly : undefined)
   const pulseNeedsAttention = pulse && (needsAttention || markers.some(marker => marker.waitingApproval)
     || visibleJobs.some(job => job.state === "needs-you"))
   const showDisclosure = compact && (count > 0 || pulse && (!!workingColor || pulseNeedsAttention))

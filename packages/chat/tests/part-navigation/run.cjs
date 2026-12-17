@@ -440,6 +440,19 @@ async function main() {
       assert.equal(await workingDot.evaluate(dot => getComputedStyle(dot).animationName), "frieze-pulse-opacity")
       await page.emulateMedia({ reducedMotion: "no-preference" })
 
+      for (const phase of ["waiting", "text", "split"]) {
+        await page.goto(`${origin}?live-pulse=${phase}`)
+        const working = page.locator('[data-pulse-state="working"]')
+        await working.first().waitFor()
+        assert.equal(await working.count(), 1, `one foreground Pulse while ${phase}`)
+        if (phase === "split") {
+          const settled = page.locator('[data-pulse-state="done"]').first()
+          await settled.click()
+          assert.equal(await settled.getAttribute("aria-expanded"), "true")
+          assert.equal(await working.count(), 1, "opening prior steps does not create another working Pulse")
+        }
+      }
+
       assert.deepEqual(errors, [], `browser exceptions at ${width}px`)
       results.push({ width, passed: true })
       await page.close()

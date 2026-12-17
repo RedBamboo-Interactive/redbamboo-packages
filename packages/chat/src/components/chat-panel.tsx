@@ -971,6 +971,12 @@ export function ChatPanel(props: ChatPanelProps) {
     : null
   const standaloneApprovals = unanchored.length && !fallbackApprovalRowKey ? unanchored : NO_APPROVALS
   const liveQuestionRowKey = questionCardRowKey(timelineRows, lastAssistantIndex)
+  // One assistant block can yield several activity and content rows. Use the
+  // latest activity row for foreground Pulse, or the status line before it exists.
+  const workingPulseRowKey = friezeDensity === "pulse" && isStreaming && !answerable
+    ? timelineRows.filter(row => row.kind === "activity" && row.sourceIndices.includes(lastAssistantIndex)
+        && !isEventBlock(row.block)).at(-1)?.key
+    : undefined
   const standaloneAttention = !!(answerable && !liveQuestionRowKey) || standaloneApprovals.some(approval => approval.outcome === null)
   const answerLiveQuestion: typeof onAnswerQuestion = answerable && onAnswerQuestion
     ? (answer, payload) => onAnswerQuestion(answer, { ...payload, requestId: answerable.requestId })
@@ -1004,7 +1010,7 @@ export function ChatPanel(props: ChatPanelProps) {
             <ChatJobsContext.Provider value={jobsStore}>
               {visualTimeline.map((visual) => {
                 if (visual.kind === "status") return <div key={visual.key}>
-                  {friezeDensity === "pulse" && (standaloneAttention || isStreaming && !liveQuestionRowKey) && (
+                  {friezeDensity === "pulse" && (standaloneAttention || isStreaming && !workingPulseRowKey && !answerable) && (
                     <FriezeDisclosure pulse count={0} needsAttention={standaloneAttention}
                       workingColor={isStreaming ? PART_COLOR.readOnly : undefined} />
                   )}
@@ -1066,6 +1072,7 @@ export function ChatPanel(props: ChatPanelProps) {
                     isStreaming={isStreaming && isLastAssistant}
                     isLastAssistantBlock={isLastAssistant}
                     friezeDensity={friezeDensity}
+                    ownsWorkingPulse={row.key === workingPulseRowKey}
                     permissionMode={permissionMode}
                     onExecutePlan={onExecutePlan}
                     planFileContent={hasExitPlanPart(block) ? planFileContent : null}

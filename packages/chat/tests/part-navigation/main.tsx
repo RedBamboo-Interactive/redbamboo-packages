@@ -147,6 +147,17 @@ function App() {
     </div>
   }
 
+  const livePulse = params.get("live-pulse")
+  if (livePulse) {
+    const assistant = messages[1]
+    const visible = livePulse === "waiting" ? messages.slice(0, 1)
+      : livePulse === "text" ? [messages[0], { ...assistant, parts: assistant.parts.slice(-1) }]
+      : messages
+    return <div style={{ height: "100vh" }}>
+      <ChatPanel messages={visible} isStreaming sessionId="live-pulse" persistQueue={false} friezeDensity="pulse" />
+    </div>
+  }
+
   const density = params.get("density")
   if (density) return <div style={{ width: "100%", height: "100vh" }}>
     <ChatPanel messages={densityMessages} isStreaming={false} sessionId="frieze-density" persistQueue={false}
