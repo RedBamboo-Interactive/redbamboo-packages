@@ -1,3 +1,4 @@
+import { useUiTranslation } from "@redbamboo/ui"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import {
   cn,
@@ -119,9 +120,10 @@ function PinnedAppButton({
   onSelect: () => void
   onUnpin?: () => void
 }) {
+  const { t: uiText } = useUiTranslation("utility")
   const ref = useRef<HTMLButtonElement>(null)
   useContextTarget(ref, () => onUnpin
-    ? [{ id: "app-menu-unpin", label: "Unpin from header", icon: "ph-bold ph-push-pin-slash", run: onUnpin }]
+    ? [{ id: "app-menu-unpin", label: uiText("unpinFromHeader"), icon: "ph-bold ph-push-pin-slash", run: onUnpin }]
     : null)
   return (
     <button
@@ -130,7 +132,7 @@ function PinnedAppButton({
       data-slot="app-pin"
       data-app-id={app.id}
       data-active={app.active || undefined}
-      aria-label={app.active ? `${app.name} (open)` : `Open ${app.name}`}
+      aria-label={app.active ? uiText("open", { v0: app.name }) : uiText("open2", { v0: app.name })}
       aria-current={app.active ? "page" : undefined}
       title={pinTitle(app)}
       disabled={app.disabled}
@@ -179,14 +181,15 @@ interface RowHandlers {
 }
 
 function PinToggle({ app, pinned, onToggle }: { app: SwitcherApp; pinned: boolean; onToggle: () => void }) {
+  const { t: uiText } = useUiTranslation("utility")
   return (
     <button
       type="button"
       data-slot="app-menu-pin-toggle"
       data-pinned={pinned || undefined}
       aria-pressed={pinned}
-      aria-label={pinned ? `Unpin ${app.name} from the header` : `Pin ${app.name} to the header`}
-      title={pinned ? "Unpin from header" : "Pin to header"}
+      aria-label={pinned ? uiText("unpinFromTheHeader", { v0: app.name }) : uiText("pinToTheHeader", { v0: app.name })}
+      title={pinned ? uiText("unpinFromHeader") : uiText("pinToHeader")}
       onClick={(event) => {
         event.stopPropagation()
         onToggle()
@@ -369,6 +372,7 @@ function GroupHeading({
   locked?: boolean
   onToggle?: () => void
 }) {
+  const { t: uiText } = useUiTranslation("utility")
   const text = (
     <>
       <span>{label}</span>
@@ -388,7 +392,7 @@ function GroupHeading({
       data-slot="app-menu-group-toggle"
       aria-expanded={open}
       disabled={locked}
-      title={locked ? "Holds the open app" : undefined}
+      title={locked ? uiText("holdsTheOpenApp") : undefined}
       onClick={onToggle}
       className="flex w-full items-center gap-1.5 rounded-md px-2 pt-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:text-muted-foreground"
     >
@@ -418,6 +422,7 @@ function AppMenu({
   onCollapsedGroupsChange,
   children: triggerChildren,
 }: AppMenuProps) {
+  const { t: uiText } = useUiTranslation("utility")
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const isOpen = open ?? uncontrolledOpen
   const [query, setQuery] = useState("")
@@ -621,7 +626,7 @@ function AppMenu({
         ref={popupRef}
         align="start"
         data-slot="app-menu-content"
-        aria-label="Switch app"
+        aria-label={uiText("switchApp")}
         initialFocus={(openType) => (prefersFieldFocus(openType) ? inputRef.current : popupRef.current)}
         className="app-menu w-[21rem] max-w-[calc(100vw-1rem)] max-h-[min(36rem,var(--available-height))] gap-1.5 overflow-hidden p-1.5"
       >
@@ -635,8 +640,8 @@ function AppMenu({
             aria-controls={listId}
             aria-autocomplete="list"
             aria-activedescendant={highlightedKey ? optionId(highlightedKey) : undefined}
-            aria-label="Jump to an app or a section"
-            placeholder="Jump to…"
+            aria-label={uiText("jumpToAnAppOrASection")}
+            placeholder={uiText("jumpTo")}
             autoComplete="off"
             spellCheck={false}
             value={query}
@@ -646,7 +651,7 @@ function AppMenu({
           />
           {query && (
             <kbd className="shrink-0 text-xs tracking-widest text-muted-a60 [@media(hover:none)_and_(pointer:coarse)]:hidden">
-              Esc
+              {uiText("esc")}
             </kbd>
           )}
         </DialogSearchField>
@@ -663,8 +668,8 @@ function AppMenu({
           {searching ? (
             <>
               {results.apps.length > 0 && (
-                <div role="group" aria-label="Apps" data-slot="app-menu-results-apps">
-                  <GroupHeading label="Apps" />
+                <div role="group" aria-label={uiText("apps")} data-slot="app-menu-results-apps">
+                  <GroupHeading label={uiText("apps")} />
                   <div className="flex flex-col gap-0.5">
                   {results.apps.map(({ app, match }) => (
                     <AppRow
@@ -681,8 +686,8 @@ function AppMenu({
                 </div>
               )}
               {results.sections.length > 0 && (
-                <div role="group" aria-label="Sections" data-slot="app-menu-results-sections">
-                  <GroupHeading label="Sections" />
+                <div role="group" aria-label={uiText("sections")} data-slot="app-menu-results-sections">
+                  <GroupHeading label={uiText("sections")} />
                   <div className="flex flex-col gap-0.5">
                   {results.sections.map(({ app, section, appMatch, sectionMatch }) => {
                     const key = `section:${app.id}:${section.id}`
@@ -701,13 +706,13 @@ function AppMenu({
                 </div>
               )}
               {navEntries.length === 0 && (
-                <p className="py-6 text-center text-sm text-muted-foreground">No apps or sections match.</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">{uiText("noAppsOrSectionsMatch")}</p>
               )}
             </>
           ) : (
             <>
               {showPinRow && pinnedApps.length > 0 && (
-                <div role="group" aria-label="Pinned apps" data-slot="app-menu-pins" className="flex flex-wrap gap-1.5 px-1 pt-1 pb-0.5">
+                <div role="group" aria-label={uiText("pinnedApps")} data-slot="app-menu-pins" className="flex flex-wrap gap-1.5 px-1 pt-1 pb-0.5">
                   {pinnedApps.map((app) => (
                     <PinnedAppButton
                       key={app.id}
@@ -756,10 +761,11 @@ export interface AppHeaderPinsProps {
 
 /** Pinned apps as icon buttons on the header bar, after the app chip. Renders nothing without pins. */
 function AppHeaderPins({ apps, pinnedIds, onPinnedChange }: AppHeaderPinsProps) {
+  const { t: uiText } = useUiTranslation("utility")
   const pinned = useMemo(() => resolvePinnedApps(apps, pinnedIds), [apps, pinnedIds])
   if (pinned.length === 0) return null
   return (
-    <div data-slot="app-header-pins" role="group" aria-label="Pinned apps" className="app-header-pins flex shrink-0 items-center gap-1.5">
+    <div data-slot="app-header-pins" role="group" aria-label={uiText("pinnedApps")} className="app-header-pins flex shrink-0 items-center gap-1.5">
       <span aria-hidden className="mr-1.5 h-4 w-px shrink-0 bg-border/60" />
       {pinned.map((app) => (
         <PinnedAppButton

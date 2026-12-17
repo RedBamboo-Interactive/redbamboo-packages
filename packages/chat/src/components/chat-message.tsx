@@ -1,3 +1,4 @@
+import { getLocaleFormatter, useUiTranslation } from "@redbamboo/ui"
 import { EventQueueStatusBar, type ResolveEventQueueStatus } from "./event-queue-status"
 import { memo, useState, useRef, useEffect, useCallback, useContext } from "react"
 import Markdown from "react-markdown"
@@ -256,6 +257,7 @@ export const ChatMessage = memo(function ChatMessage({
   jobs,
   onStopJob,
 }: ChatMessageProps) {
+  const { t: uiText } = useUiTranslation("chat")
   // Entrance is a mount-time decision. Queue reconciliation can remove the
   // outgoing bridge immediately after this row mounts; changing the prop then
   // must not start (or cancel) an animation on an already-present message.
@@ -376,7 +378,7 @@ export const ChatMessage = memo(function ChatMessage({
         data-chat-sender-presentation="portrait"
         data-chat-sender-name={senderName}
         title={senderName}
-        aria-label={`Open ${senderName} portrait`}
+        aria-label={uiText("openPortrait", { v0: senderName })}
         onClick={() => setPortraitPreview({ src: senderAvatarUrl, alt: senderName })}
         className="mb-1 h-10 w-10 cursor-zoom-in overflow-hidden rounded-xl border border-border-subtle bg-surface-deep shadow-md transition-colors hover:border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-11 sm:w-11"
         style={portraitStyle}
@@ -444,7 +446,7 @@ export const ChatMessage = memo(function ChatMessage({
             {attachments.length > 0 && (
               <div className="flex flex-wrap gap-2 mb-2">
                 {attachments.map(attachment => attachment.kind === "image" ? (
-                  <a key={attachment.id} href={attachment.downloadUrl} target="_blank" rel="noreferrer" title={`Open ${attachment.name}`}>
+                  <a key={attachment.id} href={attachment.downloadUrl} target="_blank" rel="noreferrer" title={uiText("open", { v0: attachment.name })}>
                     <img src={attachment.downloadUrl} alt={attachment.name} className="max-h-48 rounded-md border border-overlay-10" />
                   </a>
                 ) : (
@@ -562,7 +564,7 @@ export const ChatMessage = memo(function ChatMessage({
                     : group.parts[0].payloadRef && getTranscriptPayloadMediaUrl
                       ? getTranscriptPayloadMediaUrl(group.parts[0].payloadRef)
                       : ""}
-                alt={group.parts[0].content || "Generated image"}
+                alt={group.parts[0].content || uiText("generatedImage")}
                 resolve={resolveImageSrc}
               />
             </div>
@@ -1022,6 +1024,7 @@ interface PartNavigation {
 }
 
 function PartNavigationControls({ navigation }: { navigation: PartNavigation }) {
+  const { t: uiText } = useUiTranslation("chat")
   const { position, total, onStep } = navigation
   // aria-disabled rather than disabled: a button that disables under focus
   // drops focus out of the dialog, and the arrow keys would stop working.
@@ -1029,14 +1032,14 @@ function PartNavigationControls({ navigation }: { navigation: PartNavigation }) 
   const atStart = position === 0
   const atEnd = position === total - 1
   return (
-    <div role="group" aria-label="Activity navigation" className="flex items-center gap-1">
-      <button type="button" onClick={e => { if (!atStart) onStep(-1, dialogHeightOf(e.currentTarget)) }} aria-disabled={atStart || undefined} className={buttonClass} aria-label="Previous activity" title="Previous (←)">
+    <div role="group" aria-label={uiText("activityNavigation")} className="flex items-center gap-1">
+      <button type="button" onClick={e => { if (!atStart) onStep(-1, dialogHeightOf(e.currentTarget)) }} aria-disabled={atStart || undefined} className={buttonClass} aria-label={uiText("previousActivity")} title={uiText("previous")}>
         <i className="ph-bold ph-caret-left text-xs" />
       </button>
       <span className="min-w-[3.25rem] text-center font-mono text-[10px] tabular-nums text-text-disabled">
         {position + 1} / {total}
       </span>
-      <button type="button" onClick={e => { if (!atEnd) onStep(1, dialogHeightOf(e.currentTarget)) }} aria-disabled={atEnd || undefined} className={buttonClass} aria-label="Next activity" title="Next (→)">
+      <button type="button" onClick={e => { if (!atEnd) onStep(1, dialogHeightOf(e.currentTarget)) }} aria-disabled={atEnd || undefined} className={buttonClass} aria-label={uiText("nextActivity")} title={uiText("next")}>
         <i className="ph-bold ph-caret-right text-xs" />
       </button>
     </div>
@@ -1089,6 +1092,7 @@ function childKey(part: MessagePart, siblings: readonly MessagePart[]): string {
  * children. The path is kept by identity, so live updates never reset it.
  */
 export function PartModal(props: PartModalProps) {
+  const { t: uiText } = useUiTranslation("chat")
   const { part, pairedResult, open, navigation } = props
   const [scope, setScope] = useState(props.toolDetailScopeKey)
   const [scopeChanged, setScopeChanged] = useState(false)
@@ -1142,7 +1146,7 @@ export function PartModal(props: PartModalProps) {
   }
 
   const breadcrumb = parent ? (
-    <nav aria-label="Background activity path" className="flex items-center gap-1.5 min-w-0 text-sm">
+    <nav aria-label={uiText("backgroundActivityPath")} className="flex items-center gap-1.5 min-w-0 text-sm">
       {chain.slice(0, -1).map((ancestor, index) => (
         <span key={index} className="flex items-center gap-1.5 min-w-0 max-w-[7rem]">
           <button type="button" onClick={() => setPath(path.slice(0, index))}
@@ -1180,6 +1184,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
   breadcrumb?: React.ReactNode
   background?: React.ReactNode
 }) {
+  const { t: uiText } = useUiTranslation("chat")
   const onKeyDown = navigation ? (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isEditableTarget(e.target) || isInMenu(e.target)) return
@@ -1235,7 +1240,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
   addArguments(part.toolInputRef, "Arguments")
   if (resultRef?.field === "result") {
     fields.push({
-      ref: resultRef, label: "Result",
+      ref: resultRef, label: uiText("result"),
       renderComplete: (text, openedArguments) => {
         const input = part.toolInput || openedArguments || (toolFile ? JSON.stringify({ file_path: toolFile.path }) : undefined)
         return <ToolOutputView content={text} isError={isError} toolName={part.toolName} toolInput={input}
@@ -1300,19 +1305,19 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
               </DialogTitle>
               {(time || navigation) && (
                 <div className="col-start-2 flex min-w-0 items-center justify-between gap-2">
-                  {time && <p className="min-w-0 truncate font-mono text-[10px] text-text-muted">{time}{posted && posted !== time && ` · Posted ${posted}`}</p>}
+                  {time && <p className="min-w-0 truncate font-mono text-[10px] text-text-muted">{time}{posted && posted !== time && uiText("posted", { v0: posted })}</p>}
                   {navigation && <div className="ml-auto shrink-0"><PartNavigationControls navigation={navigation} /></div>}
                 </div>
               )}
             </DialogHeader>
             <EventQueueStatusBar status={resolveEventQueueStatus?.(part)} />
             <div data-slot="agent-note-body" className="overflow-y-auto p-4 flex-1 min-h-0 break-words font-serif text-sm leading-relaxed markdown-body">
-              {failed && <p className="font-sans text-xs text-red-400">Not delivered</p>}
+              {failed && <p className="font-sans text-xs text-red-400">{uiText("notDelivered")}</p>}
               <MarkdownRenderer content={event.text} resolveImageSrc={resolveImageSrc} resolveFileLink={resolveFileLink} />
             </div>
             {note.discussionHref && (
               <div className="border-t border-border-subtle px-4 py-3 text-sm">
-                <a href={note.discussionHref} onClick={onOpenDiscussion} className="underline underline-offset-2 hover:brightness-125" style={{ color: PART_COLOR.delegation }}>Open that discussion</a>
+                <a href={note.discussionHref} onClick={onOpenDiscussion} className="underline underline-offset-2 hover:brightness-125" style={{ color: PART_COLOR.delegation }}>{uiText("openThatDiscussion")}</a>
               </div>
             )}
           </DialogContent>
@@ -1351,7 +1356,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
               {event.timestamp && (
                 <p className="text-[10px] font-mono text-text-disabled truncate">
                   {formatEventTime(event.timestamp)}
-                  {event.postedAt && ` · Posted ${formatEventTime(event.postedAt)}`}
+                  {event.postedAt && uiText("posted", { v0: formatEventTime(event.postedAt) })}
                 </p>
               )}
             </div>
@@ -1401,10 +1406,10 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
                 <button
                   onClick={() => { onClose(); openFile() }}
                   className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md bg-overlay-6 text-text-muted hover:bg-overlay-10 hover:text-contrast transition-colors"
-                  title={`Open ${toolFile!.path} in the editor`}
+                  title={uiText("openInTheEditor", { v0: toolFile!.path })}
                 >
                   <i className="ph ph-code text-[11px]" />
-                  Open
+                  {uiText("open2")}
                 </button>
               )}
               {agentJobHref && (
@@ -1412,11 +1417,11 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
                   href={agentJobHref}
                   onClick={onClose}
                   className="inline-flex items-center gap-1.5 rounded-md bg-overlay-6 px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-overlay-10 hover:text-contrast"
-                  aria-label="Open job in Compute"
-                  title="Open job in Compute"
+                  aria-label={uiText("openJobInCompute")}
+                  title={uiText("openJobInCompute")}
                 >
                   <i className="ph ph-arrow-square-out text-[11px]" />
-                  Compute
+                  {uiText("compute")}
                 </a>
               )}
               {navigation && <PartNavigationControls navigation={navigation} />}
@@ -1437,7 +1442,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
                 <div key={index}>
                   <dt className="font-medium whitespace-pre-wrap">{entry.question}</dt>
                   <dd className="mt-1 whitespace-pre-wrap break-words text-text-muted">
-                    {entry.secret ? "Secret answer hidden" : entry.answers?.join("\n") || "Answer unavailable for this question"}
+                    {entry.secret ? uiText("secretAnswerHidden") : entry.answers?.join("\n") || uiText("answerUnavailableForThisQuestion")}
                   </dd>
                 </div>
               ))}
@@ -1447,7 +1452,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
             <TerminalInputDetails input={part.toolInput} onClose={onClose} />}
           {isToolUse && part.toolName !== TERMINAL_INPUT_TOOL_NAME && part.toolInput && !part.toolInputRef && (
             <div className="mb-3">
-              <div className="text-[10px] uppercase text-text-muted mb-1.5 font-semibold">Input</div>
+              <div className="text-[10px] uppercase text-text-muted mb-1.5 font-semibold">{uiText("input")}</div>
               <ToolInputView
                 toolName={part.toolName || "Unknown"}
                 toolInput={part.toolInput}
@@ -1460,7 +1465,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
           {isToolUse && !resultRef && (resultContent || resultPayloadRef) && (
             <>
               <div className="border-t border-border-subtle my-3" />
-              <div className="text-[10px] uppercase text-text-muted mb-1.5 font-semibold">Output</div>
+              <div className="text-[10px] uppercase text-text-muted mb-1.5 font-semibold">{uiText("output")}</div>
               {resultPayloadRef && loadTranscriptPayload ? (
                 <LazyToolOutput
                   payloadRef={resultPayloadRef}
@@ -1484,16 +1489,16 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
                   onNavigate={onClose}
                 />
               ) : (
-                <p className="text-xs text-text-disabled italic">Output loader unavailable</p>
+                <p className="text-xs text-text-disabled italic">{uiText("outputLoaderUnavailable")}</p>
               )}
             </>
           )}
 
-          {pendingDetail ? <p role="status" className="text-xs text-text-muted">Tool detail is pending.</p>
+          {pendingDetail ? <p role="status" className="text-xs text-text-muted">{uiText("toolDetailIsPending")}</p>
             : isToolUse && !resultContent && !resultRef && part.isPartial && (
             <>
               <div className="border-t border-border-subtle my-3" />
-              <p className="text-xs text-text-disabled italic">Running...</p>
+              <p className="text-xs text-text-disabled italic">{uiText("running")}</p>
             </>
           )}
 
@@ -1530,7 +1535,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
           )}
 
           {!part.content && !part.toolInput && !part.payloadRef && !fields.length && !pendingDetail && (
-            <p className="text-sm text-text-muted italic">{part.type === "thinking" && part.thinkingState === "active" ? "Thinking..." : "No content"}</p>
+            <p className="text-sm text-text-muted italic">{part.type === "thinking" && part.thinkingState === "active" ? uiText("thinking") : uiText("noContent")}</p>
           )}
         </div>
       </DialogContent>
@@ -1544,6 +1549,7 @@ function PlanCard({ onExecute, permissionMode, planText, resolveImageSrc }: {
   planText?: string
   resolveImageSrc?: (src: string) => string | undefined
 }) {
+  const { t: uiText } = useUiTranslation("chat")
   const alreadyExecuting = permissionMode === "bypassPermissions"
   const [showPlan, setShowPlan] = useState(false)
 
@@ -1559,10 +1565,10 @@ function PlanCard({ onExecute, permissionMode, planText, resolveImageSrc }: {
       <div className="my-3 rounded-lg border border-violet-500-a30 bg-violet-500-a8 p-3">
         <div className="flex items-center gap-2 mb-2">
           <i className="ph-bold ph-compass-tool text-sm text-violet-400" />
-          <span className="text-sm font-medium text-violet-300">Plan ready for review</span>
+          <span className="text-sm font-medium text-violet-300">{uiText("planReadyForReview")}</span>
         </div>
         <p className="text-xs text-text-muted mb-3">
-          Execute the plan, or send a message to revise while staying in plan mode.
+          {uiText("executeThePlanOrSendAMessage")}
         </p>
         <div className="flex items-center gap-2">
           {onExecute && !alreadyExecuting && (
@@ -1571,7 +1577,7 @@ function PlanCard({ onExecute, permissionMode, planText, resolveImageSrc }: {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-violet-500-a25 hover:bg-violet-500-a40 text-violet-200 text-xs font-medium transition-colors"
             >
               <i className="ph-bold ph-play" />
-              Execute Plan
+              {uiText("executePlan")}
             </button>
           )}
           {planText && (
@@ -1580,13 +1586,13 @@ function PlanCard({ onExecute, permissionMode, planText, resolveImageSrc }: {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-violet-500-a15 hover:bg-violet-500-a30 text-violet-300 text-xs font-medium transition-colors"
             >
               <i className="ph-bold ph-eye" />
-              View Plan
+              {uiText("viewPlan")}
             </button>
           )}
           {alreadyExecuting && (
             <span className="flex items-center gap-1.5 text-xs text-text-muted italic">
               <i className="ph-bold ph-check text-xs text-green-400" />
-              Plan accepted — executing
+              {uiText("planAcceptedExecuting")}
             </span>
           )}
         </div>
@@ -1596,7 +1602,7 @@ function PlanCard({ onExecute, permissionMode, planText, resolveImageSrc }: {
         <DialogContent className="max-w-md sm:max-w-lg max-h-[70vh] flex flex-col p-0 gap-0">
           <DialogHeader className="flex-row items-center gap-2.5 px-4 py-3 border-b border-border-subtle shrink-0">
             <i className="ph-bold ph-compass-tool text-sm text-violet-400" />
-            <DialogTitle className="text-sm text-violet-300">Plan</DialogTitle>
+            <DialogTitle className="text-sm text-violet-300">{uiText("plan")}</DialogTitle>
           </DialogHeader>
 
           <div className="overflow-y-auto p-5 flex-1 min-h-0 text-sm leading-relaxed font-serif markdown-body">
@@ -1612,7 +1618,7 @@ function PlanCard({ onExecute, permissionMode, planText, resolveImageSrc }: {
                 className="flex items-center gap-1.5 px-4 py-2 rounded-md bg-violet-500-a25 hover:bg-violet-500-a40 text-violet-200 text-sm font-medium transition-colors"
               >
                 <i className="ph-bold ph-play" />
-                Execute Plan
+                {uiText("executePlan")}
               </button>
             </div>
           )}
@@ -1695,7 +1701,7 @@ function formatMetaValue(key: string, value: unknown): string {
   if (value == null) return "—"
   if (typeof value === "number") {
     if (key === "duration") return value < 1000 ? `${value}ms` : `${(value / 1000).toFixed(1)}s`
-    if (key.toLowerCase().includes("token") || key.toLowerCase().includes("cache")) return value.toLocaleString()
+    if (key.toLowerCase().includes("token") || key.toLowerCase().includes("cache")) return getLocaleFormatter().number(value)
   }
   return String(value)
 }
@@ -1703,7 +1709,7 @@ function formatMetaValue(key: string, value: unknown): string {
 function formatTimestamp(iso: string): string {
   try {
     const d = new Date(iso)
-    return d.toLocaleString(undefined, {
+    return getLocaleFormatter().date(d, {
       month: "short", day: "numeric", year: "numeric",
       hour: "2-digit", minute: "2-digit", second: "2-digit",
     })
@@ -1722,7 +1728,7 @@ function eventSender(event: ParsedEvent, resolveAgentInfo?: ResolveAgentInfo): A
 function formatEventTime(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString(undefined, {
+  return getLocaleFormatter().date(d, {
     month: "short", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
     hour: "2-digit", minute: "2-digit", second: "2-digit",
   })
@@ -1742,6 +1748,7 @@ function MessageMetadata({ block, inline, trigger = true, open: openProp, onOpen
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
+  const { t: uiText } = useUiTranslation("chat")
   const [ownOpen, setOwnOpen] = useState(false)
   const open = openProp ?? ownOpen
   const setOpen = onOpenChange ?? setOwnOpen
@@ -1772,7 +1779,7 @@ function MessageMetadata({ block, inline, trigger = true, open: openProp, onOpen
           ? "w-6 h-6 flex items-center justify-center rounded-full bg-overlay-4 hover:bg-overlay-8 text-text-disabled hover:text-text-muted transition-colors cursor-pointer"
           : "absolute top-1 right-1 opacity-20 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/msg:opacity-40 hover:!opacity-100 transition-opacity duration-150 p-1 cursor-pointer z-10"
         }
-        title="Message info"
+        title={uiText("messageInfo")}
       >
         <i className={inline ? "ph-light ph-info text-[11px]" : "ph-bold ph-info text-[10px] text-text-muted"} />
       </button>}
@@ -1786,18 +1793,18 @@ function MessageMetadata({ block, inline, trigger = true, open: openProp, onOpen
         >
           <DialogHeader className="flex-row items-center gap-2.5 px-4 py-3 border-b border-border-subtle shrink-0">
             <i className="ph-bold ph-info text-sm text-text-muted" />
-            <DialogTitle className="text-sm">Message Info</DialogTitle>
+            <DialogTitle className="text-sm">{uiText("messageInfo2")}</DialogTitle>
           </DialogHeader>
 
           <div className="overflow-y-auto p-4 flex-1 min-h-0 space-y-2">
-            <MetaRow label="Timestamp" value={formatTimestamp(block.timestamp)} />
-            <MetaRow label="Message ID" value={block.id} mono />
-            <MetaRow label="Role" value={block.role} />
-            {block.provider && <MetaRow label="Provider" value={messageProviderName(block.provider)} />}
-            {block.senderAgentId && <MetaRow label="Sender agent" value={block.senderAgentId} mono />}
-            {toolUseCount > 0 && <MetaRow label="Tool calls" value={String(toolUseCount)} />}
-            {imageCount > 0 && <MetaRow label="Images" value={String(imageCount)} />}
-            {hasAudio && <MetaRow label="Audio" value="Yes" />}
+            <MetaRow label={uiText("timestamp")} value={formatTimestamp(block.timestamp)} />
+            <MetaRow label={uiText("messageId")} value={block.id} mono />
+            <MetaRow label={uiText("role")} value={block.role} />
+            {block.provider && <MetaRow label={uiText("provider")} value={messageProviderName(block.provider)} />}
+            {block.senderAgentId && <MetaRow label={uiText("senderAgent")} value={block.senderAgentId} mono />}
+            {toolUseCount > 0 && <MetaRow label={uiText("toolCalls")} value={String(toolUseCount)} />}
+            {imageCount > 0 && <MetaRow label={uiText("images")} value={String(imageCount)} />}
+            {hasAudio && <MetaRow label={uiText("audio")} value="Yes" />}
             {otherEntries.length > 0 && (
               <div className="border-t border-border-subtle my-1 pt-1">
                 {otherEntries.map(([key, value]) => (
@@ -1812,9 +1819,9 @@ function MessageMetadata({ block, inline, trigger = true, open: openProp, onOpen
             )}
             {novaMetaEntries.length > 0 && (
               <div className="border-t border-border-subtle my-1 pt-1">
-                <p className="text-[10px] text-text-muted uppercase tracking-wider mb-1.5">Nova Context</p>
+                <p className="text-[10px] text-text-muted uppercase tracking-wider mb-1.5">{uiText("novaContext")}</p>
                 {novaMetaEntries.map(([key, value]) => key === "outfit"
-                  ? <FoldedMetaRow key={key} label="Outfit" value={String(value)} />
+                  ? <FoldedMetaRow key={key} label={uiText("outfit")} value={String(value)} />
                   : (
                     <MetaRow
                       key={key}
@@ -1828,12 +1835,12 @@ function MessageMetadata({ block, inline, trigger = true, open: openProp, onOpen
             {storedContextText && <StoredMessageContext text={storedContextText} />}
             {contextNotRecorded && (
               <p data-slot="message-context-missing" className="text-xs text-text-disabled italic pt-1">
-                Context wasn't recorded for this message.
+                {uiText("contextWasntRecordedForThisMessage")}
               </p>
             )}
             {novaCtxFromXml && (
               <div className="border-t border-border-subtle my-1 pt-1">
-                <p className="text-[10px] text-text-muted uppercase tracking-wider mb-1.5">Nova Context</p>
+                <p className="text-[10px] text-text-muted uppercase tracking-wider mb-1.5">{uiText("novaContext")}</p>
                 {Object.entries(novaCtxFromXml.attrs).map(([key, value]) => (
                   <MetaRow
                     key={key}
@@ -1847,7 +1854,7 @@ function MessageMetadata({ block, inline, trigger = true, open: openProp, onOpen
                   className="text-[10px] text-accent hover:text-primary mt-2 cursor-pointer flex items-center gap-1"
                 >
                   <i className={`${showRaw ? "ph-bold ph-caret-down" : "ph-bold ph-caret-right"} text-[8px]`} />
-                  {showRaw ? "Hide" : "Show"} raw context
+                  {showRaw ? uiText("hide") : uiText("show")} {uiText("rawContext")}
                 </button>
                 {showRaw && (
                   <pre className="text-[10px] font-mono whitespace-pre-wrap break-all text-muted-foreground bg-overlay-4 rounded-md px-2.5 py-2 mt-1.5 leading-relaxed max-h-48 overflow-y-auto">
@@ -1857,7 +1864,7 @@ function MessageMetadata({ block, inline, trigger = true, open: openProp, onOpen
               </div>
             )}
             {otherEntries.length === 0 && !block.senderAgentId && toolUseCount === 0 && imageCount === 0 && !hasAudio && !hasNovaCtx && (
-              <p className="text-xs text-text-disabled italic pt-1">No additional metadata available.</p>
+              <p className="text-xs text-text-disabled italic pt-1">{uiText("noAdditionalMetadataAvailable")}</p>
             )}
           </div>
         </DialogContent>
@@ -1888,13 +1895,14 @@ function visibleMessageText(row: HTMLElement | null, messageId: string): string 
 
 /** The message's ⋮ in its hover rail: the same items as its context menu. */
 function MessageActionsMenu({ getEntries }: { getEntries: () => ContextMenuEntry[] }) {
+  const { t: uiText } = useUiTranslation("chat")
   const [entries, setEntries] = useState<ContextMenuEntry[] | null>(null)
   return (
     <DropdownMenu onOpenChange={next => { if (next) setEntries(getEntries()) }}>
       <DropdownMenuTrigger
         className="w-6 h-6 flex items-center justify-center rounded-full bg-overlay-4 hover:bg-overlay-8 text-text-disabled hover:text-text-muted transition-colors cursor-pointer"
-        aria-label="Message actions"
-        title="Message actions"
+        aria-label={uiText("messageActions")}
+        title={uiText("messageActions")}
       >
         <i aria-hidden="true" className="ph-bold ph-dots-three text-[11px]" />
       </DropdownMenuTrigger>
@@ -1907,6 +1915,7 @@ function MessageActionsMenu({ getEntries }: { getEntries: () => ContextMenuEntry
 
 /** A long value (an outfit description) folded to one line until asked for. */
 function FoldedMetaRow({ label, value }: { label: string; value: string }) {
+  const { t: uiText } = useUiTranslation("chat")
   const [open, setOpen] = useState(false)
   return (
     <div data-slot="message-info-folded-row" className="flex justify-between items-baseline gap-4 text-xs">
@@ -1915,7 +1924,7 @@ function FoldedMetaRow({ label, value }: { label: string; value: string }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        title={open ? "Show less" : "Show all"}
+        title={open ? uiText("showLess") : uiText("showAll")}
         className={`min-w-0 text-muted-foreground text-right cursor-pointer hover:text-text-primary ${open ? "whitespace-pre-wrap break-words" : "truncate"}`}
       >
         {value}
@@ -1934,6 +1943,7 @@ function MetaRow({ label, value, mono }: { label: string; value: string; mono?: 
 }
 
 function TaskNotificationSquare({ notification }: { notification: TaskNotification }) {
+  const { t: uiText } = useUiTranslation("chat")
   const [open, setOpen] = useState(false)
   const failed = notification.status !== "completed"
 
@@ -1950,7 +1960,7 @@ function TaskNotificationSquare({ notification }: { notification: TaskNotificati
         <DialogContent motion="snappy" className="max-w-md sm:max-w-lg max-h-[70vh] flex flex-col p-0 gap-0">
           <DialogHeader className="flex-row items-center gap-2.5 px-4 py-3 border-b border-border-subtle shrink-0">
             <div className="w-3 h-3 rounded-[2px]" style={{ backgroundColor: PART_COLOR.fallback }} />
-            <DialogTitle className="text-sm">Background Task</DialogTitle>
+            <DialogTitle className="text-sm">{uiText("backgroundTask")}</DialogTitle>
             <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${failed ? "bg-accent-red-a10 text-accent-red" : "bg-overlay-6 text-text-disabled"}`}>
               {notification.status}
             </span>
@@ -1960,13 +1970,13 @@ function TaskNotificationSquare({ notification }: { notification: TaskNotificati
             <p className="text-sm text-text-primary">{notification.summary}</p>
             {notification.taskId && (
               <div className="flex justify-between text-xs">
-                <span className="text-text-muted">Task ID</span>
+                <span className="text-text-muted">{uiText("taskId")}</span>
                 <span className="font-mono text-text-disabled">{notification.taskId}</span>
               </div>
             )}
             {notification.outputFile && (
               <div className="text-xs">
-                <span className="text-text-muted">Output</span>
+                <span className="text-text-muted">{uiText("output")}</span>
                 <pre className="mt-1 font-mono text-text-disabled bg-overlay-4 rounded px-2 py-1.5 break-all whitespace-pre-wrap">{notification.outputFile}</pre>
               </div>
             )}

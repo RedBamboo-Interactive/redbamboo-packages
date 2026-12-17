@@ -51,6 +51,9 @@
   "dependencies": {
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "i18next": "^25.10.10",
+    "i18next-icu": "^2.7.1",
+    "react-i18next": "^16.6.6",
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {

@@ -1,3 +1,4 @@
+import { useUiTranslation } from "@redbamboo/ui"
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react"
 import { composerDelivery } from "../lib/composer-delivery"
 import type { ActivityStatusItem, BackgroundTaskInfo, ChatInputPart, ChatPanelProps, ImageAttachment, MessageBlock as MessageBlockType, MessagePart, OutgoingMessageDraft, SendOptions, UploadedAttachment } from "../types"
@@ -51,6 +52,7 @@ function hasExitPlanPart(block: MessageBlockType): boolean {
 }
 
 export function ChatPanel(props: ChatPanelProps) {
+  const { t: uiText } = useUiTranslation("chat")
   const internal = useChatStream(props.backend ?? null)
 
   const sourceMessages = props.messages ?? internal.messages
@@ -645,7 +647,7 @@ export function ChatPanel(props: ChatPanelProps) {
                 ? "bg-red-500-a20 text-red-400"
                 : "text-muted-a50 hover:text-text-muted hover:bg-overlay-6"
         }`}
-        title="Hold to talk"
+        title={uiText("holdToTalk")}
       >
         {voice.state === "recording" ? (
           <span className="relative flex h-3 w-3">
@@ -751,7 +753,7 @@ export function ChatPanel(props: ChatPanelProps) {
   const activityShapes: ActivityShape[] = [
     ...orderedTasks.map(task => ({
       key: `task:${task.taskId}`,
-      label: `${taskTitle(task)} (background ${taskKindWord(task.kind)})`,
+      label: uiText("background", { v0: taskTitle(task), v1: taskKindWord(task.kind) }),
       color: taskColor(task),
       shape: "square" as const,
       // Left behind by a finished turn, only an agent is known to be moving.
@@ -769,7 +771,7 @@ export function ChatPanel(props: ChatPanelProps) {
     // The job square opens the same summary from the status row and the thread.
     ...activeJobs.map(job => ({
       key: `host:job:${job.id}`,
-      label: `${job.title} (job)`,
+      label: uiText("job", { v0: job.title }),
       color: PART_COLOR.delegation,
       shape: "square" as const,
       running: job.state === "running",
@@ -782,8 +784,8 @@ export function ChatPanel(props: ChatPanelProps) {
   const shownHostItem: ActivityStatusItem | null = openHostKey ? hostItems.find(item => item.key === openHostKey) ?? null : null
   const taskListItem: ActivityStatusItem | null = taskListOpen && orderedTasks.length > 0 ? {
     key: "background-tasks",
-    title: "Still running",
-    label: "Still running",
+    title: uiText("stillRunning"),
+    label: uiText("stillRunning"),
     color: taskColor(orderedTasks[0]),
     shape: "square",
     running: !turnEnded,
@@ -891,7 +893,7 @@ export function ChatPanel(props: ChatPanelProps) {
         <div className="flex-1 flex flex-col items-center justify-center gap-4 text-text-muted">
           <div className="text-center">
             <i className="ph ph-terminal-window text-3xl mx-auto mb-3 opacity-30" />
-            <p className="text-sm">Send a message to get started</p>
+            <p className="text-sm">{uiText("sendAMessageToGetStarted")}</p>
           </div>
         </div>
         {footer}
@@ -988,11 +990,11 @@ export function ChatPanel(props: ChatPanelProps) {
                 onClick={revealEarlier}
                 disabled={isLoadingEarlier}
                 className="w-full flex items-center gap-3 py-2 mb-2 text-[11px] text-text-muted hover:text-muted-foreground transition-colors cursor-pointer"
-                title="Show earlier messages"
+                title={uiText("showEarlierMessages")}
               >
                 <span className="h-px flex-1 bg-overlay-6" />
                 <i className={`ph-bold ${isLoadingEarlier ? "ph-spinner animate-spin" : "ph-caret-up"} text-[9px]`} />
-                <span>{startIndex > 0 ? `${startIndex} earlier message${startIndex === 1 ? "" : "s"}` : "Earlier messages"}</span>
+                <span>{startIndex > 0 ? uiText("olderMessages", { count: startIndex }) : uiText("earlierMessages")}</span>
                 <span className="h-px flex-1 bg-overlay-6" />
               </button>
             )}
@@ -1110,7 +1112,7 @@ export function ChatPanel(props: ChatPanelProps) {
           <button
             onClick={scrollToBottom}
             className="absolute bottom-3 right-4 z-10 w-8 h-8 rounded-full bg-overlay-10 hover:bg-overlay-20 flex items-center justify-center transition-colors shadow-lg border border-border-subtle"
-            title="Scroll to bottom"
+            title={uiText("scrollToBottom")}
           >
             <i className="ph-bold ph-arrow-down text-xs" />
           </button>

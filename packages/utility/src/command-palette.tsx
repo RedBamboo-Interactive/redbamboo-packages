@@ -1,3 +1,4 @@
+import { useUiTranslation } from "@redbamboo/ui"
 import {
   useState,
   useEffect,
@@ -87,6 +88,7 @@ export function CommandPalette({
   onOpenChange,
   placeholder = "Search commands…",
 }: CommandPaletteProps) {
+  const { t: uiText } = useUiTranslation("utility")
   const [internalOpen, setInternalOpen] = useState(false)
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : internalOpen
@@ -209,9 +211,9 @@ export function CommandPalette({
               <i className="ph-bold ph-terminal text-lg text-primary" />
             </div>
             <div>
-              <DialogTitle>Command Palette</DialogTitle>
+              <DialogTitle>{uiText("commandPalette")}</DialogTitle>
               <DialogDescription>
-                {flat.length} {flat.length === 1 ? "command" : "commands"} available
+                {flat.length} {flat.length === 1 ? "command" : "commands"} {uiText("available")}
               </DialogDescription>
             </div>
           </div>
@@ -248,7 +250,7 @@ export function CommandPalette({
         >
           {flat.length === 0 && (
             <p className="py-6 text-center text-sm text-muted-foreground">
-              No commands found.
+              {uiText("noCommandsFound")}
             </p>
           )}
 
@@ -328,12 +330,12 @@ export function CommandPalette({
                 )}
               </div>
               <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                {selectedCommand.description || `Run ${selectedCommand.label}.`}
+                {selectedCommand.description || uiText("run", { v0: selectedCommand.label })}
               </p>
             </div>
           ) : (
             <p className="mr-auto text-xs text-muted-foreground [@media(hover:none)_and_(pointer:coarse)]:hidden">
-              {isMac ? "⌘K" : "Ctrl+K"} to toggle · ↑↓ navigate · Enter to run
+              {isMac ? "⌘K" : "Ctrl+K"} {uiText("toToggleNavigateEnterToRun")}
             </p>
           )}
         </DialogFooter>

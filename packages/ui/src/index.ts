@@ -7,6 +7,19 @@ export type { DomainColor } from "./domain-colors"
 export { UiEnvironmentProvider, useUiEnvironment } from "./ui-environment"
 export type { UiEnvironment } from "./ui-environment"
 
+export {
+  detectUiLanguage,
+  getLocaleFormatter,
+  getUiLanguage,
+  isUiLanguage,
+  registerMessages,
+  setUiLanguage,
+  translate,
+  UI_LANGUAGES,
+  useUiTranslation,
+} from "./localization"
+export type { LocaleFormatter, MessageValues, UiLanguage } from "./localization"
+
 export { MobileBackProvider, MobileBack } from "./mobile-back"
 export type { MobileBackTarget } from "./mobile-back"
 

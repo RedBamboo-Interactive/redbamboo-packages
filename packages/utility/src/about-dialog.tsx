@@ -1,3 +1,4 @@
+import { useUiTranslation } from "@redbamboo/ui"
 import type { ReactNode } from "react"
 import {
   cn,
@@ -45,6 +46,7 @@ function AboutDialog({
   onOpenChange,
   banner,
 }: AboutDialogProps) {
+  const { t: uiText } = useUiTranslation("utility")
   const hasUpdate = latestVersion && latestVersion !== app.version
 
   return (
@@ -91,7 +93,7 @@ function AboutDialog({
             <div className="flex items-center gap-2 rounded-lg border border-accent-teal-a30 bg-accent-teal-a5 px-3 py-2 text-sm text-accent-teal">
               <i className="ph-bold ph-arrow-circle-up text-xs" />
               <span>
-                Version <strong>{fmtVersion(latestVersion)}</strong> available
+                {uiText("version")} <strong>{fmtVersion(latestVersion)}</strong> {uiText("available")}
               </span>
             </div>
           )}
@@ -102,7 +104,7 @@ function AboutDialog({
             <div>
               <p className="text-sm font-medium">RedBamboo Interactive</p>
               <p className="text-xs text-muted-foreground">
-                Open-source tools for creators and developers
+                {uiText("openSourceToolsForCreatorsAndDevelopers")}
               </p>
             </div>
 
@@ -114,7 +116,7 @@ function AboutDialog({
                 className="inline-flex w-fit items-center gap-2 rounded-full border border-[#5865f2]/30 bg-[#5865f2]/10 px-3 py-1.5 text-sm font-medium text-[#7782f3] transition-colors hover:border-[#5865f2]/50 hover:bg-[#5865f2]/15 hover:text-[#8993f5]"
               >
                 <i className="ph-bold ph-discord-logo" />
-                Join our Discord
+                {uiText("joinOurDiscord")}
               </a>
             )}
 
@@ -148,7 +150,7 @@ function AboutDialog({
         </div>
 
         <DialogFooter showCloseButton className={banner ? "mx-0 mb-0 px-6 py-4" : undefined}>
-          <p className="mr-auto text-xs text-muted-foreground">MIT License</p>
+          <p className="mr-auto text-xs text-muted-foreground">{uiText("mitLicense")}</p>
         </DialogFooter>
       </DialogContent>
     </Dialog>

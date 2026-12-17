@@ -1,3 +1,5 @@
+import { useUiTranslation } from "@redbamboo/ui"
+import { translateUi } from "../localization"
 import { useEffect, useId, useMemo, useState } from "react"
 import { Popover, PopoverContent, PopoverTrigger } from "@redbamboo/ui"
 import type { SessionHealthProps } from "../types"
@@ -50,8 +52,8 @@ const BAR_TONE = {
   amber: "bg-amber-400",
 } as const
 const ACTIONS: Record<SessionHealthAction, { label: string; icon: string }> = {
-  "start-fresh": { label: "Start fresh with handoff", icon: "ph-arrow-bend-up-right" },
-  compact: { label: "Compact now", icon: "ph-arrows-in-line-vertical" },
+  "start-fresh": { get label() { return translateUi("startFreshWithHandoff") }, icon: "ph-arrow-bend-up-right" },
+  compact: { get label() { return translateUi("compactNow") }, icon: "ph-arrows-in-line-vertical" },
 }
 
 interface SessionHealthPillProps extends Omit<SessionHealthProps, "stats" | "providerUsage"> {
@@ -65,6 +67,7 @@ interface SessionHealthPillProps extends Omit<SessionHealthProps, "stats" | "pro
  * with a +N count, opening a popover that lists every signal.
  */
 export function SessionHealthPill({ health, sessionLabel, onOpenDetails, onStartFresh, onCompact }: SessionHealthPillProps) {
+  const { t: uiText } = useUiTranslation("chat")
   const [open, setOpen] = useState(false)
   const titleId = useId()
   const [top, ...rest] = health.signals
@@ -111,10 +114,10 @@ export function SessionHealthPill({ health, sessionLabel, onOpenDetails, onStart
         className="w-80 max-w-[calc(100vw-1rem)] motion-reduce:animate-none"
       >
         <div className="flex items-center justify-between gap-3 px-0.5">
-          <span id={titleId} className="text-xs font-medium text-foreground">Session health</span>
+          <span id={titleId} className="text-xs font-medium text-foreground">{uiText("sessionHealth")}</span>
           {sessionLabel && <span className="min-w-0 truncate text-[11px] text-text-muted">{sessionLabel}</span>}
         </div>
-        <ul className="flex flex-col gap-2.5" aria-label="Active signals">
+        <ul className="flex flex-col gap-2.5" aria-label={uiText("activeSignals")}>
           {health.signals.map(signal => (
             <SignalRow
               key={signal.kind}
@@ -132,7 +135,7 @@ export function SessionHealthPill({ health, sessionLabel, onOpenDetails, onStart
               className="inline-flex items-center gap-1 rounded-sm text-[11px] text-text-muted hover:text-foreground transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <i className="ph-bold ph-info text-[11px]" aria-hidden="true" />
-              Session details
+              {uiText("sessionDetails")}
             </button>
           </div>
         )}
@@ -142,6 +145,7 @@ export function SessionHealthPill({ health, sessionLabel, onOpenDetails, onStart
 }
 
 function SignalRow({ signal, onAction }: { signal: SessionHealthSignal; onAction?: () => void }) {
+  const { t: uiText } = useUiTranslation("chat")
   const action = signal.action ? ACTIONS[signal.action] : null
   const percent = signal.progress != null ? Math.round(signal.progress * 100) : null
   return (
@@ -151,7 +155,7 @@ function SignalRow({ signal, onAction }: { signal: SessionHealthSignal; onAction
       </div>
       <div className="flex-1 min-w-0">
         <div className="text-xs font-medium text-foreground">
-          {signal.tone === "amber" && <span className="sr-only">Warning: </span>}
+          {signal.tone === "amber" && <span className="sr-only">{uiText("warning")} </span>}
           {signal.title}
         </div>
         <div className="text-[11px] leading-snug text-text-muted">{signal.detail}</div>

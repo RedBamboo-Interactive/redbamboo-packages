@@ -1,3 +1,4 @@
+import { useUiTranslation } from "@redbamboo/ui"
 import { useEffect, useRef, useState } from "react"
 import { Input, ModalBase, ModalHeader } from "@redbamboo/ui"
 
@@ -45,6 +46,7 @@ export function ConversationSearchDialog({
   ariaLabel = "Search conversations",
   minQueryLength = 2,
 }: ConversationSearchDialogProps) {
+  const { t: uiText } = useUiTranslation("chat")
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<ConversationSearchResult[]>([])
   const [searching, setSearching] = useState(false)
@@ -106,7 +108,7 @@ export function ConversationSearchDialog({
               className="w-full text-left px-3 py-2 rounded hover:bg-overlay-10 transition-colors"
             >
               <div className="flex items-center gap-2">
-                <span className="text-sm text-contrast truncate">{result.title || "Untitled"}</span>
+                <span className="text-sm text-contrast truncate">{result.title || uiText("untitled")}</span>
                 {result.meta && <span className="text-[10px] text-text-muted shrink-0">{result.meta}</span>}
               </div>
               {result.snippet && (
@@ -118,12 +120,12 @@ export function ConversationSearchDialog({
             </button>
           ))}
           {query.trim().length >= minQueryLength && !searching && results.length === 0 && (
-            <div className="text-xs text-text-muted text-center py-6">No matches</div>
+            <div className="text-xs text-text-muted text-center py-6">{uiText("noMatches")}</div>
           )}
           {searching && (
             <div className="text-xs text-text-muted text-center py-6">
               <i className="ph-bold ph-spinner animate-spin mr-1.5" />
-              Searching…
+              {uiText("searching")}
             </div>
           )}
         </div>

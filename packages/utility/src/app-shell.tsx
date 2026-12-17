@@ -1,3 +1,4 @@
+import { useUiTranslation } from "@redbamboo/ui"
 import { useState, useCallback, useEffect, useRef } from "react"
 import {
   Button,
@@ -45,42 +46,43 @@ function ShellCommands({
   install: () => void
   switchAppEnabled: boolean
 }) {
+  const { t: uiText } = useUiTranslation("utility")
   const { user, logout } = useAuth()
 
   useCommand("app-shell:sign-out", {
-    label: "Sign Out",
-    description: "Log out of the current account",
+    label: uiText("signOut"),
+    description: uiText("logOutOfTheCurrentAccount"),
     group: "App",
     action: () => logout(),
     enabled: !!user,
   })
 
   useCommand("app-shell:about", {
-    label: "About",
-    description: "Show app version and details",
+    label: uiText("about"),
+    description: uiText("showAppVersionAndDetails"),
     group: "App",
     action: onAbout,
   })
 
   useCommand("app-shell:command-palette", {
-    label: "Command Palette",
-    description: "Open this command palette",
+    label: uiText("commandPalette"),
+    description: uiText("openThisCommandPalette"),
     group: "App",
     shortcut: isMac ? "⌘K" : "Ctrl+K",
     action: openCommandPalette,
   })
 
   useCommand("app-shell:reload", {
-    label: "Reload App",
-    description: "Reload the app and fetch current frontend assets",
+    label: uiText("reloadApp"),
+    description: uiText("reloadTheAppAndFetchCurrentFrontend"),
     group: "App",
     keywords: ["reload", "refresh", "update", "pwa"],
     action: reloadApp,
   })
 
   useCommand("app-shell:share", {
-    label: "Share",
-    description: "Show a shareable link and QR code for remote access",
+    label: uiText("share"),
+    description: uiText("showAShareableLinkAndQrCode"),
     group: "App",
     keywords: ["qr", "link"],
     action: onShare,
@@ -88,8 +90,8 @@ function ShellCommands({
   })
 
   useCommand("app-shell:install", {
-    label: "Install App",
-    description: "Install as a desktop app (PWA)",
+    label: uiText("installApp"),
+    description: uiText("installAsADesktopAppPwa"),
     group: "App",
     keywords: ["pwa", "download"],
     action: install,
@@ -97,8 +99,8 @@ function ShellCommands({
   })
 
   useCommand("app-shell:switch-app", {
-    label: "Switch App…",
-    description: "Open the Red Suite app switcher",
+    label: uiText("switchApp2"),
+    description: uiText("openTheRedSuiteAppSwitcher"),
     group: "Apps",
     keywords: ["apps", "suite", "switcher"],
     action: onSwitchApp,
@@ -113,8 +115,9 @@ function openExternalLink(url: string) {
 }
 
 function LinkCommand({ link }: { link: AppShellLink }) {
+  const { t: uiText } = useUiTranslation("utility")
   useCommand(`app-shell:link-${link.id}`, {
-    label: `Open ${link.label}`,
+    label: uiText("open2", { v0: link.label }),
     description: link.description ?? `Open ${link.label} in a new tab`,
     group: "Help",
     keywords: ["help", "docs", "guide", link.label.toLowerCase()],
@@ -124,9 +127,10 @@ function LinkCommand({ link }: { link: AppShellLink }) {
 }
 
 function SuiteAppCommand({ app, enabled }: { app: (typeof SUITE_APPS)[number]; enabled: boolean }) {
+  const { t: uiText } = useUiTranslation("utility")
   useCommand(`app-shell:open-${app.name.toLowerCase()}`, {
-    label: `Open ${app.name}`,
-    description: `${app.description} (port ${app.port})`,
+    label: uiText("open2", { v0: app.name }),
+    description: uiText("port", { v0: app.description, v1: app.port }),
     source: { id: app.name.toLowerCase(), label: app.name, icon: app.icon, color: app.color },
     group: "Apps",
     keywords: ["switch", "app", app.name.toLowerCase()],
@@ -151,8 +155,9 @@ function SuiteAppCommands() {
 }
 
 function ProvidedAppCommand({ app }: { app: SwitcherApp }) {
+  const { t: uiText } = useUiTranslation("utility")
   useCommand(`app-shell:open-${app.id}`, {
-    label: `Open ${app.name}`,
+    label: uiText("open2", { v0: app.name }),
     description: app.description
       ? `Open ${app.name}. ${app.description}`
       : `Open the ${app.name} app.`,
@@ -195,6 +200,7 @@ function AppShellInner({
   onAppMenuOpenChange,
   aboutBanner,
 }: AppShellProps) {
+  const { t: uiText } = useUiTranslation("utility")
   const { user } = useAuth()
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const [appMenuOpen, setAppMenuOpen] = useState(false)
@@ -304,13 +310,13 @@ function AppShellInner({
                 {shareUrl && (
                   <DropdownMenuItem onClick={openShare}>
                     <i className="ph-bold ph-qr-code size-4 text-center" />
-                    Share
+                    {uiText("share")}
                   </DropdownMenuItem>
                 )}
                 {canInstall && (
                   <DropdownMenuItem onClick={install}>
                     <i className="ph-bold ph-download size-4 text-center" />
-                    Install
+                    {uiText("install")}
                   </DropdownMenuItem>
                 )}
                 {config.links?.map((link) => (
@@ -318,25 +324,25 @@ function AppShellInner({
                     <i className={`${link.icon ?? "ph-bold ph-link"} size-4 text-center`} />
                     {link.label}
                     <DropdownMenuShortcut>
-                      <i className="ph-bold ph-arrow-square-out" aria-label="Opens in a new tab" />
+                      <i className="ph-bold ph-arrow-square-out" aria-label={uiText("opensInANewTab")} />
                     </DropdownMenuShortcut>
                   </DropdownMenuItem>
                 ))}
                 <DropdownMenuItem onClick={openCommandPalette}>
                   <i className="ph-bold ph-terminal size-4 text-center" />
-                  Command Palette
+                  {uiText("commandPalette")}
                   <DropdownMenuShortcut>
                     {isMac ? "⌘K" : "Ctrl+K"}
                   </DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={reloadApp}>
                   <i className="ph-bold ph-arrow-clockwise size-4 text-center" />
-                  Reload App
+                  {uiText("reloadApp")}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={openAbout}>
                   <i className="ph-bold ph-info size-4 text-center" />
-                  About {config.name}
+                  {uiText("about")} {config.name}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
               {user && (
@@ -355,7 +361,7 @@ function AppShellInner({
                         )}
                       </div>
                       <div className="min-w-0">
-                        <div className="text-sm font-medium truncate">{user.name || "User"}</div>
+                        <div className="text-sm font-medium truncate">{user.name || uiText("user")}</div>
                         <div className="text-xs text-muted-foreground truncate">{user.email}</div>
                       </div>
                     </div>

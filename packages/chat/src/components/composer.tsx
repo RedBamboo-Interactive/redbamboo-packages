@@ -1,3 +1,4 @@
+import { useUiTranslation } from "@redbamboo/ui"
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, forwardRef, useImperativeHandle } from "react"
 import type { AttachmentTransport, DraftAttachment, ImageAttachment, SendOptions, SessionHealthProps, UploadedAttachment } from "../types"
 import { AttachmentCard } from "./attachment-card"
@@ -148,6 +149,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   draftStorageKey,
   sessionHealth,
 }, ref) {
+  const { t: uiText } = useUiTranslation("chat")
   const environment = useUiEnvironment()
   const health = useSessionHealth(sessionHealth?.stats, sessionHealth?.providerUsage)
   const showHealth = !!sessionHealth && health.signals.length > 0
@@ -505,18 +507,18 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   })
 
   const defaultPlaceholder = inputDisabled
-    ? "Session not active"
+    ? uiText("inactiveSession")
     : interrupting
-      ? "Interrupting the current turn…"
+      ? uiText("interruptingTurn")
       : isStreaming
         ? supportsSteering
-          ? "Enter joins this turn; Tab queues; Escape interrupts..."
-          : "Press Escape to interrupt, or type to queue a follow-up..."
+          ? uiText("steeringComposer")
+          : uiText("queueComposer")
         : resumePending
-          ? "Reconnecting to the session…"
+          ? uiText("reconnectingSession")
           : pendingQuestion
-            ? "Type your answer here..."
-            : "Send a message..."
+            ? uiText("answerPlaceholder")
+            : uiText("messagePlaceholder")
 
   return (
     <div data-slot="composer" className="px-3 pt-3 pb-5 shrink-0">
@@ -574,9 +576,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                     <div className="absolute inset-0 rounded-md bg-black/50 flex items-center justify-center"><i className="ph-bold ph-spinner animate-spin text-white" /></div>
                   )}
                   {attachment.state === "error" && (
-                    <button type="button" onClick={() => retryAttachment(attachment.clientId)} className="absolute inset-0 rounded-md bg-red-950/70 text-[10px] text-white px-1" title={attachment.error}>Retry</button>
+                    <button type="button" onClick={() => retryAttachment(attachment.clientId)} className="absolute inset-0 rounded-md bg-red-950/70 text-[10px] text-white px-1" title={attachment.error}>{uiText("retry")}</button>
                   )}
-                  <button type="button" onClick={() => removeAttachment(attachment.clientId)} className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500-a80 hover:bg-red-500 text-white text-[10px] flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity" aria-label={`Remove ${attachment.name}`}>
+                  <button type="button" onClick={() => removeAttachment(attachment.clientId)} className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500-a80 hover:bg-red-500 text-white text-[10px] flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity" aria-label={uiText("remove", { v0: attachment.name })}>
                     <i className="ph-bold ph-x" />
                   </button>
                 </div>
@@ -618,7 +620,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 onClick={() => imageInputRef.current?.click()}
                 disabled={inputDisabled}
                 className="w-7 h-7 flex items-center justify-center rounded text-muted-a50 hover:text-text-muted hover:bg-overlay-6 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                title="Attach image"
+                title={uiText("attachImage")}
               >
                 <i className="ph-bold ph-image text-xs" />
               </button>
@@ -628,7 +630,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 onClick={() => fileInputRef.current?.click()}
                 disabled={inputDisabled}
                 className="w-7 h-7 flex items-center justify-center rounded text-muted-a50 hover:text-text-muted hover:bg-overlay-6 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                title="Attach file"
+                title={uiText("attachFile")}
               >
                 <i className="ph-bold ph-paperclip text-xs" />
               </button>
@@ -644,10 +646,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                   ? "bg-violet-500-a20 text-violet-300 hover:bg-violet-500-a30 border-violet-500-a30"
                   : "bg-overlay-6 text-text-muted hover:bg-overlay-10 border-transparent"
               } disabled:opacity-30 disabled:cursor-not-allowed`}
-              title="Toggle plan mode (Shift+Tab)"
+              title={uiText("togglePlanModeShiftTab")}
             >
               <i className={`ph-bold ${isPlan ? "ph-compass-tool" : "ph-lightning"} w-3 inline-block text-center`} />
-              {isPlan ? "Plan" : "Act"}
+              {isPlan ? uiText("plan") : uiText("act")}
             </button>
           )}
           {isStreaming ? (
@@ -667,15 +669,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               className={`w-full flex-1 px-3 py-2 rounded-md transition-colors flex items-center justify-center select-none ${
                 willInterrupt ? "bg-amber-500-a20 hover:bg-amber-500-a30 text-amber-400" : "bg-overlay-10 hover:bg-overlay-15"
               }`}
-              title={!hasContent ? `Interrupt (Escape)${backgroundStopWarning ? ` — ${backgroundStopWarning}` : ""}` : ctrlHeld ? `Send now (interrupts the current turn${backgroundStopWarning ? `; ${backgroundStopWarning}` : ""})` : supportsSteering ? "Send now: joins the current turn (Tab to queue, Ctrl+Enter to interrupt, right-click or long-press for options)" : "Queue — sends when the current turn ends (Ctrl+Enter to send now, right-click or long-press for options)"}
+              title={!hasContent ? uiText("interruptEscape", { v0: backgroundStopWarning ? ` — ${backgroundStopWarning}` : "" }) : ctrlHeld ? uiText("sendNowInterruptsTheCurrentTurn", { v0: backgroundStopWarning ? `; ${backgroundStopWarning}` : "" }) : supportsSteering ? uiText("sendNowJoinsTheCurrentTurnTab") : uiText("queueSendsWhenTheCurrentTurnEnds")}
             >
               <i className={`ph-bold ${willInterrupt ? "ph-stop" : "ph-paper-plane"} text-sm`} />
             </button>
             </ContextMenuTrigger>
-            <ContextMenuContent side="top" align="end" aria-label="Send options" data-composer-delivery-menu="">
+            <ContextMenuContent side="top" align="end" aria-label={uiText("sendOptions")} data-composer-delivery-menu="">
               <DropdownMenuItem onClick={() => handleSubmit({ queueAfterCurrent: true })}>
                 <i className="ph-bold ph-clock-countdown" />
-                Queue for after this turn
+                {uiText("queueForAfterThisTurn")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => handleSubmit({ interruptToo: true })}
@@ -683,7 +685,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               >
                 <i className="ph-bold ph-stop" />
                 <span className="flex flex-col">
-                  <span>Interrupt and send</span>
+                  <span>{uiText("interruptAndSend")}</span>
                   {backgroundStopWarning && <span className="text-[10px] text-amber-400 opacity-80">{backgroundStopWarning}</span>}
                 </span>
               </DropdownMenuItem>
@@ -693,7 +695,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             <button
               onClick={onResume}
               className="w-full flex-1 px-3 py-2 rounded-md bg-accent-gold-a20 hover:bg-accent-gold-a30 text-accent-gold transition-colors flex items-center justify-center"
-              title="Resume session (Enter)"
+              title={uiText("resumeSessionEnter")}
             >
               <i className="ph-bold ph-arrow-clockwise text-sm" />
             </button>

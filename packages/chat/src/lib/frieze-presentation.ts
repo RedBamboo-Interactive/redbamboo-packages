@@ -46,19 +46,12 @@ export function friezeMarkerFailed(part: MessagePart, result: MessagePart | unde
     || (part.toolName === "event:agent-note-sent" && color === PART_COLOR.error) || isErrorResult(result)
 }
 
-export function friezeSummaryText(count: number, eventOnly: boolean, working: boolean): string {
-  const noun = eventOnly ? "event" : "step"
-  return `${working ? "Working · " : ""}${count} ${noun}${count === 1 ? "" : "s"}`
-}
-
 export function isCompactFrieze(density: FriezeDensity | undefined): boolean {
   return density === "minimal" || density === "pulse"
 }
 
-export function pulsePresentation(count: number, failed: number, working: boolean, needsAttention: boolean) {
-  if (needsAttention) return { state: "needs-you", label: "Needs you" } as const
-  if (working) return { state: "working", label: "Nova is working" } as const
-  if (count === 0) return null
-  const steps = friezeSummaryText(count, false, false)
-  return { state: "done", label: `Show ${steps}${failed > 0 ? `, ${failed} failed` : ""}` } as const
+export function pulseState(count: number, working: boolean, needsAttention: boolean) {
+  if (needsAttention) return "needs-you"
+  if (working) return "working"
+  return count === 0 ? null : "done"
 }

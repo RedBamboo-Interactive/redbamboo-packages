@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react"
-import { friezeSummaryText, pulsePresentation } from "../lib/frieze-presentation"
+import { useUiTranslation } from "@redbamboo/ui"
+import { pulseState } from "../lib/frieze-presentation"
 import { PART_COLOR } from "../lib/part-colors"
 
 export function FriezeDisclosure({ count, eventOnly = false, failed = 0, workingColor, expanded = false, onToggle, pulse = false, needsAttention = false }: {
@@ -12,10 +13,11 @@ export function FriezeDisclosure({ count, eventOnly = false, failed = 0, working
   pulse?: boolean
   needsAttention?: boolean
 }) {
+  const { t } = useUiTranslation("chat")
   if (pulse) {
-    const presentation = pulsePresentation(count, failed, !!workingColor, needsAttention)
-    if (!presentation) return null
-    const { state, label } = presentation
+    const state = pulseState(count, !!workingColor, needsAttention)
+    if (!state) return null
+    const label = state === "done" ? t("pulseDone", { count, failed }) : t(`pulse.${state}`)
     const failureStyle = state === "done" && failed > 0
       ? { "--frieze-pulse-square-color": PART_COLOR.error, opacity: 1 } as CSSProperties
       : undefined
@@ -26,7 +28,7 @@ export function FriezeDisclosure({ count, eventOnly = false, failed = 0, working
           <span style={failureStyle} />
           <span />
         </span>
-        {state === "needs-you" && <span className="frieze-pulse-label">Needs you</span>}
+        {state === "needs-you" && <span className="frieze-pulse-label">{label}</span>}
       </>
     )
     const style = workingColor ? { "--frieze-pulse-working-color": workingColor } as CSSProperties : undefined
@@ -57,8 +59,8 @@ export function FriezeDisclosure({ count, eventOnly = false, failed = 0, working
       {workingColor
         ? <span aria-hidden="true" className="size-2 shrink-0 rounded-[2px] square-jiggle" style={{ backgroundColor: workingColor }} />
         : <i aria-hidden="true" className={expanded ? "ph-bold ph-caret-down text-[9px]" : "ph-bold ph-caret-right text-[9px]"} />}
-      <span>{friezeSummaryText(count, eventOnly, !!workingColor)}</span>
-      {failed > 0 && <span style={{ color: PART_COLOR.error }}>· {failed} failed</span>}
+      <span>{t(eventOnly ? "eventCount" : "stepCount", { count, working: !!workingColor })}</span>
+      {failed > 0 && <span style={{ color: PART_COLOR.error }}>{t("failedCount", { count: failed })}</span>}
     </button>
   )
 }
