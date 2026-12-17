@@ -1,4 +1,430 @@
 {
+  "de": {
+    "act": {
+      "sourceHash": "5d75466730a896b9e261e230b0931cb4b273367d32641cbbf4c6b1ff7a766996",
+      "status": "machine-drafted"
+    },
+    "activeSignals": {
+      "sourceHash": "3ac2a5c2ab2dd584f0f64bc92b2d7f8983ac7064f286bc6f42427f5687418acc",
+      "status": "machine-drafted"
+    },
+    "activityNavigation": {
+      "sourceHash": "746f1896368568e1f2ebfdcde4c3d87ca54bddade904cfee2557dfb1e158cacd",
+      "status": "machine-drafted"
+    },
+    "answerPlaceholder": {
+      "sourceHash": "204ee001a67595019a3a4a435d1df3a65a736a90478af8fbb56809545f1ef19f",
+      "status": "machine-drafted"
+    },
+    "answerUnavailableForThisQuestion": {
+      "sourceHash": "5993ccf99050f853d5aa836d3ca9d2590c5dc4cb27661155fafcedfd4fb9c552",
+      "status": "machine-drafted"
+    },
+    "attachFile": {
+      "sourceHash": "4d3dc4ac613e226e81037bccd5625437fa74709899d9da2c5faf0015080402f4",
+      "status": "machine-drafted"
+    },
+    "attachImage": {
+      "sourceHash": "a7866784f752de61123c31ef0c21c86b963718d7ff6ddcc36acf93db6b6b5b00",
+      "status": "machine-drafted"
+    },
+    "audio": {
+      "sourceHash": "ea98c23221206429dce284251be50c3cf44b779fc7b24ec90f41f7f0977d00f2",
+      "status": "machine-drafted"
+    },
+    "background": {
+      "sourceHash": "07f31c99a6a25fb8f8767fca76f9a88a35c3a2f713f5e9f59e35d8feb3caa476",
+      "status": "machine-drafted"
+    },
+    "backgroundActivityPath": {
+      "sourceHash": "4a3a308f4f1fba62a7e160f9b14f515803ea0097acf2200ae2c3ed48be3ee55a",
+      "status": "machine-drafted"
+    },
+    "backgroundTask": {
+      "sourceHash": "3d7ad2693620cf745b323abce8bb19f485d1cf9ec9b9a8c514d8f85898e03357",
+      "status": "machine-drafted"
+    },
+    "compactNow": {
+      "sourceHash": "fe49e7374ca460f5171f8594c3ed4df85ab84fbe1652a998dbe800af141b5297",
+      "status": "machine-drafted"
+    },
+    "compute": {
+      "sourceHash": "59dae696770e53aaa80aad0046cb455f1d2abe6e6050975cbe7fa9ba52a570d6",
+      "status": "machine-drafted"
+    },
+    "contextWasntRecordedForThisMessage": {
+      "sourceHash": "fc79561adfc0a3141d9782d7b969979e88caaa52d76c5f8370854f50c1c8c632",
+      "status": "machine-drafted"
+    },
+    "conversationActions": {
+      "sourceHash": "c5f3f242c861fa12e9e001308995857462ce8a8c3ef6372cc1b0783f11f549e5",
+      "status": "machine-drafted"
+    },
+    "copyMarkdown": {
+      "sourceHash": "89784b27d9ae1a118d662efe321afd34019d41bdd3dc33adb843a44f4454c466",
+      "status": "machine-drafted"
+    },
+    "copyText": {
+      "sourceHash": "b23d938cee763ef3d14eda02a0cdb312ef3fdbfcb0dd64cce33318fe7728d85d",
+      "status": "machine-drafted"
+    },
+    "earlierMessages": {
+      "sourceHash": "4a553703048e5fc432378670f6e9696c6e9e0c51d0a846ea5415fa4cc2f9f8a0",
+      "status": "machine-drafted"
+    },
+    "eventCount": {
+      "sourceHash": "6d335b5a1b5f36f3a232327c606fd223504332621ab0d92b57365ddc581aed3d",
+      "status": "machine-drafted"
+    },
+    "executePlan": {
+      "sourceHash": "4b25214c475ac309cdd6300d9a23ff7459fe75d7a7b20e8b4eeb7445c076a3b1",
+      "status": "machine-drafted"
+    },
+    "executeThePlanOrSendAMessage": {
+      "sourceHash": "93c7d7a433f9739a543ad3b13e5646e75474ae820bf20983da9ca546da460bcf",
+      "status": "machine-drafted"
+    },
+    "failed": {
+      "sourceHash": "8a9dd24b32673d345199a5b2f5d463b466421ad7104ca60ead4a6ff7a8e33b1b",
+      "status": "machine-drafted"
+    },
+    "failedCount": {
+      "sourceHash": "74fbf1c97dd40342ea7ae53628f4330e03fd71ab849729d76f39e739abe71b34",
+      "status": "machine-drafted"
+    },
+    "generatedImage": {
+      "sourceHash": "95bf8b0606fc71995ac55b183613c716a2c14a98acc1a02832cce3e65c084d3f",
+      "status": "machine-drafted"
+    },
+    "hide": {
+      "sourceHash": "415fcb3a5129bddae820d4d23eb1277b6a04019dcda8de7b454220529552f946",
+      "status": "machine-drafted"
+    },
+    "holdToTalk": {
+      "sourceHash": "eec91b620665fc53531fc58f2e3b6e468415e441c913c3a0303d0fc3772161fe",
+      "status": "machine-drafted"
+    },
+    "images": {
+      "sourceHash": "d5df5d982672bca1868ef01ecc51ad7e3bce75fff4099b7128646dc36bbcf076",
+      "status": "machine-drafted"
+    },
+    "inactiveSession": {
+      "sourceHash": "c87d12f0e55e56ceb67e32b4c6a9a53d48f199f3663efdbaf35bb26dd3d3ef22",
+      "status": "machine-drafted"
+    },
+    "info": {
+      "sourceHash": "7fdc8d42086dc32b76f6cd87b967f8d860c67f4206241330e94b019934cd79e0",
+      "status": "machine-drafted"
+    },
+    "input": {
+      "sourceHash": "a1c066a67b758f5685ddc2836f3405bc878a790fe170f668c3a7b3c0dfe5c1e8",
+      "status": "machine-drafted"
+    },
+    "interruptAndSend": {
+      "sourceHash": "b3db3dd0ef6800bc0a2d0325cef3efabc072ede31b03b9da7eb6e0180b736de0",
+      "status": "machine-drafted"
+    },
+    "interruptEscape": {
+      "sourceHash": "626e00dffbdb5f25705690b54255a826a19a3d3cd8551b3f9e168aa4cefce3a4",
+      "status": "machine-drafted"
+    },
+    "interruptingTurn": {
+      "sourceHash": "30ab72f0f889376ce856b06edc91a963dcbf374448da4430b2b78b3ea780a468",
+      "status": "machine-drafted"
+    },
+    "job": {
+      "sourceHash": "f48faee7c7ddfa5b1c83c66bee4dec84973f135715687718a777081abaee60c6",
+      "status": "machine-drafted"
+    },
+    "messageActions": {
+      "sourceHash": "e7d0f4e917e4a98b449bcfb2aee8c7cbec406e5de759c31701ff5f9de09bc093",
+      "status": "machine-drafted"
+    },
+    "messageId": {
+      "sourceHash": "8b74f50f4e1ca8c57f2cac2396e24915454e441ab70357493b1aa6cf192c643d",
+      "status": "machine-drafted"
+    },
+    "messageInfo": {
+      "sourceHash": "1d56ae47f68ab57d9ab6135d6d12e3641dc7a6951b538c60d84bf6042c6f7874",
+      "status": "machine-drafted"
+    },
+    "messageInfo2": {
+      "sourceHash": "254fa57dffa19abc0ed182943ddbe119d48589e3dcdfa6d6b84a8c64d3a972fe",
+      "status": "machine-drafted"
+    },
+    "messagePlaceholder": {
+      "sourceHash": "98d5b399bda8dce62586f516e3afb81fa3c1215e10ff1fe9393458b508340ddb",
+      "status": "machine-drafted"
+    },
+    "next": {
+      "sourceHash": "837c1f67478c58e885cd7f81b5e75e2d31e895dd9c49b8bf8efe2c51fad09340",
+      "status": "machine-drafted"
+    },
+    "nextActivity": {
+      "sourceHash": "39fa9df5a3baf49e29592365dda9fa7858eacdb34fe298cd2f7617f4f250f22b",
+      "status": "machine-drafted"
+    },
+    "noAdditionalMetadataAvailable": {
+      "sourceHash": "1035760a6248dbd244e6acbfac53c0cfa56f8ec0ce44a1b0c46bc2d39097815d",
+      "status": "machine-drafted"
+    },
+    "noContent": {
+      "sourceHash": "40927841471e07e02b759e78269a7ce5bd6d749be44c380c93ebf597a60932b3",
+      "status": "machine-drafted"
+    },
+    "noMatches": {
+      "sourceHash": "a6feeff19bfff97b53499a1e83c0943fb28ba91ec08d91fd9fcb03f2aec19f0d",
+      "status": "machine-drafted"
+    },
+    "notDelivered": {
+      "sourceHash": "dc378e6db09898fa0eeee526c448862522df6ad3bf141822aac6b85f7f896fa3",
+      "status": "machine-drafted"
+    },
+    "novaContext": {
+      "sourceHash": "a62043617d2db4799732303ad67e5c33f0d6fe74a5216dd8cd066a59a3861657",
+      "status": "machine-drafted"
+    },
+    "olderMessages": {
+      "sourceHash": "7d2934b156615f54cdef17ba5a58d254deee1c883c42cdbac6bb6d01e3319886",
+      "status": "machine-drafted"
+    },
+    "open": {
+      "sourceHash": "23ecd6e25754bc9dea1f4ee2f51273258acf9ee836bc2c526859545923f83ae5",
+      "status": "machine-drafted"
+    },
+    "open2": {
+      "sourceHash": "c172bf29f0fee257b8a9868b54e151d9a756c7dbd2b537edc9654a38b183fb9e",
+      "status": "machine-drafted"
+    },
+    "openDetails": {
+      "sourceHash": "06b868bf2ef38b4419a9c573030f058d8e950a9c135760930f157b5187d2aad4",
+      "status": "machine-drafted"
+    },
+    "openEditor": {
+      "sourceHash": "af8da642cc606e32e39b2adaa9acdccb952c7ee0d5701bf1b21bd5c6f10b2967",
+      "status": "machine-drafted"
+    },
+    "openInTheEditor": {
+      "sourceHash": "328247f1404625ab44ccd4f3e03565516fcedc129f2ab536013150692d73f5d5",
+      "status": "machine-drafted"
+    },
+    "openJobInCompute": {
+      "sourceHash": "4e8ef9a16018cb8249a1921d773fbac23d067f83cd4e694372750717c4236ef9",
+      "status": "machine-drafted"
+    },
+    "openPortrait": {
+      "sourceHash": "00a845b8969f369b79a32cc8fd731028cd573df50b763376e44a6ce59871f9d8",
+      "status": "machine-drafted"
+    },
+    "openThatDiscussion": {
+      "sourceHash": "66065c27f1ff836478dff533c8dcb79efd543bd3349cef984be6fe9c86360289",
+      "status": "machine-drafted"
+    },
+    "outfit": {
+      "sourceHash": "8518e1b332a3aba6e7c979895ac949e21276e2745b23b512a37eafbc9a975ae3",
+      "status": "machine-drafted"
+    },
+    "output": {
+      "sourceHash": "d946e168f99aab65fd2becefe60c04af9241798ffaa12c7bbf087f9934537470",
+      "status": "machine-drafted"
+    },
+    "outputLoaderUnavailable": {
+      "sourceHash": "7ed01daaa277c0081f1ec5e4ca2ba122448afde97bd9f6d81db3140c5e1dc7a1",
+      "status": "machine-drafted"
+    },
+    "plan": {
+      "sourceHash": "70cb098771b37577a020c13a61af5ffdea354a457dafa2087455eb81bb212d19",
+      "status": "machine-drafted"
+    },
+    "planAcceptedExecuting": {
+      "sourceHash": "375810b79ef444bc5d7698e84adce5222ce7d1dae8e6ad289e6983fe8cd3ddc9",
+      "status": "machine-drafted"
+    },
+    "planReadyForReview": {
+      "sourceHash": "f39d71380ae7356d4f07e62ffb432ff9b594363b1abd3b0e7c1837310145d60a",
+      "status": "machine-drafted"
+    },
+    "posted": {
+      "sourceHash": "68d371e13faf7425d2d18555861e2f6465edf872843585379e8ffd5ffa395fce",
+      "status": "machine-drafted"
+    },
+    "previous": {
+      "sourceHash": "afd4a55332625a0c0e19993b16c5ffd6375ec2032e31cba6f13784cee21fb914",
+      "status": "machine-drafted"
+    },
+    "previousActivity": {
+      "sourceHash": "36dd49c11e2016af8082ab4925bb9675553d5f611ac2222552f536e3e2276933",
+      "status": "machine-drafted"
+    },
+    "provider": {
+      "sourceHash": "57ca03da2562b3c3eaad9aafd202fb149a67ae80d89fb36d7a6361b0653ff7a6",
+      "status": "machine-drafted"
+    },
+    "pulse.needs-you": {
+      "sourceHash": "734f43dff6f7bf8f27b6f1ad44ca6fb3d267867e4d79797b814e85ccaf5d339b",
+      "status": "machine-drafted"
+    },
+    "pulse.working": {
+      "sourceHash": "5928b1a9b6c00bae55afb6abb70946e1f87f5937c18425d815b922d3b7a22242",
+      "status": "machine-drafted"
+    },
+    "pulseDone": {
+      "sourceHash": "2bc7c5c738af16449ea1d6a1412a82f931b29c037dad1d6d86781971cd29efad",
+      "status": "machine-drafted"
+    },
+    "queueComposer": {
+      "sourceHash": "e1c3bac057a9b107b822e12c76674ab640a21f86abb4374abd88da9276c879f6",
+      "status": "machine-drafted"
+    },
+    "queueForAfterThisTurn": {
+      "sourceHash": "d2fc04494a0408f008f223ce685d00dc3b66a3a079dd4695b0fe1854f3b4510c",
+      "status": "machine-drafted"
+    },
+    "queueSendsWhenTheCurrentTurnEnds": {
+      "sourceHash": "5904ba4a39a9b0abc114fc165a42b537a5bcb3248afd66ad9487cc300dff4cde",
+      "status": "machine-drafted"
+    },
+    "rawContext": {
+      "sourceHash": "6242fb7583ca5d77c79bfdebf83887078e0677e82319e1885424d0abbf05b2e9",
+      "status": "machine-drafted"
+    },
+    "reconnectingSession": {
+      "sourceHash": "9b6b872884ca1d0483ac1893706a812934b39edebb28cae4575b76f69cb8397d",
+      "status": "machine-drafted"
+    },
+    "remove": {
+      "sourceHash": "13f02a5079c80b1d83e132ced2611d9e8d123ea73fcc2c6ad081c3acc52c02c2",
+      "status": "machine-drafted"
+    },
+    "result": {
+      "sourceHash": "86b93a830922390170e1c767cff6e009cfce67cb873458a7136c5e6e640dcece",
+      "status": "machine-drafted"
+    },
+    "resumeSessionEnter": {
+      "sourceHash": "2b87630f04a8d8606d266572dca6c657e1292a9387368ea653909849a825d3b4",
+      "status": "machine-drafted"
+    },
+    "retry": {
+      "sourceHash": "a9a7d23e2625167ac93d4e86ab1593936fddc0f6a3c4d903923f586215acd40f",
+      "status": "machine-drafted"
+    },
+    "role": {
+      "sourceHash": "67db3a37c6ebdd05f5ed0bdfccab72b1f407d6e02ead1a1fcd5ab9f29d66803e",
+      "status": "machine-drafted"
+    },
+    "running": {
+      "sourceHash": "16b81cf22b38e478b0b66ae9232307fb9269452e026a4272d93a7bdf8e9125d7",
+      "status": "machine-drafted"
+    },
+    "scrollToBottom": {
+      "sourceHash": "bb5016b377efbd67ed33ea0c7722104a8cf741283ee58a33ab91918eb538fa2a",
+      "status": "machine-drafted"
+    },
+    "searching": {
+      "sourceHash": "b9cc563a0755ec3da118499a1edcb08d112c442f8a74175f6192ab65326566ec",
+      "status": "machine-drafted"
+    },
+    "secretAnswerHidden": {
+      "sourceHash": "bd60fcd87fe693761b9fad79d4edd32df5ff63b50df2ec97e4bec5802bb97c36",
+      "status": "machine-drafted"
+    },
+    "sendAMessageToGetStarted": {
+      "sourceHash": "6eca67862260e3dd27a2193a74f8ebfba9ed9cbfea6862b9da3e194b0dbdc057",
+      "status": "machine-drafted"
+    },
+    "sendNowInterruptsTheCurrentTurn": {
+      "sourceHash": "1195f1b66a17b3d4997cea1464808f77c1457ec9f075acfdceb1f04e9084a351",
+      "status": "machine-drafted"
+    },
+    "sendNowJoinsTheCurrentTurnTab": {
+      "sourceHash": "f9a2abc46c8f813f4cf91d023e9f8a136c44f0f1f1748b8b52f3415fc7c953d1",
+      "status": "machine-drafted"
+    },
+    "sendOptions": {
+      "sourceHash": "5ef699ace19ac17313dc716be25714f88798025ccc52b6b3f96f59c1a6dfa01c",
+      "status": "machine-drafted"
+    },
+    "senderAgent": {
+      "sourceHash": "2ddf13d838f1775adfb84a789f734a499199a54c393f0627fb8d41edb8908a27",
+      "status": "machine-drafted"
+    },
+    "sessionDetails": {
+      "sourceHash": "2ff8e44d2842c2870b52208f3027a301b8f70462f33618fae9470f8c0133c1f4",
+      "status": "machine-drafted"
+    },
+    "sessionHealth": {
+      "sourceHash": "b628295fff9e03e1565216a8fc8d28c46d6c439e1c63c9c0fd5637c70d4bdc5f",
+      "status": "machine-drafted"
+    },
+    "show": {
+      "sourceHash": "82e17ffd2ac5a1e6959deb13ba51d0f961ca704f125483edccc216c03a099341",
+      "status": "machine-drafted"
+    },
+    "showAll": {
+      "sourceHash": "0b57ece197ea6ca865221bdf7ccb9ac5d3e2e9d77daf68ee72f6a6d9cdf5251a",
+      "status": "machine-drafted"
+    },
+    "showEarlierMessages": {
+      "sourceHash": "70a3a68481cdf6b993ece19c84f71f07d709f6d6b2f9ce55e32ab2603223c74f",
+      "status": "machine-drafted"
+    },
+    "showLess": {
+      "sourceHash": "9e324886d184dcaa48adb3f4a34ad4e80e113a5e4b6d8cf6b5ebf5e1e4109ad6",
+      "status": "machine-drafted"
+    },
+    "startFreshWithHandoff": {
+      "sourceHash": "ae78c434a6534beb2bd4a5d9be11304b5342e5abffb977ca0a22325cf6a78de7",
+      "status": "machine-drafted"
+    },
+    "steeringComposer": {
+      "sourceHash": "f99b43556b647ca80d3937e12e4679b3be4cbe79a63890481d87df5431938296",
+      "status": "machine-drafted"
+    },
+    "stepCount": {
+      "sourceHash": "fd6b8bc228eb0f8a11a1ba3baa208322f28de7f3b9bc6274ec598a9d877bfcdc",
+      "status": "machine-drafted"
+    },
+    "stillRunning": {
+      "sourceHash": "d4cddb3c5b02c776eb573bc9b9245d9ef0417510db3f0e1abf599c5543a0acaa",
+      "status": "machine-drafted"
+    },
+    "taskId": {
+      "sourceHash": "d7c72df67e45edff4a7443284296c4b73360d28947bd0c17d2326f847480e16f",
+      "status": "machine-drafted"
+    },
+    "thinking": {
+      "sourceHash": "67236d85c2ea2c611d6bd1e5504b6f453ce6c3191d8100fdd6e0a4039285245e",
+      "status": "machine-drafted"
+    },
+    "timestamp": {
+      "sourceHash": "4bc96232860abe012465bcc4e72f9e8aa3c730bd8081b85f3583ac533043e503",
+      "status": "machine-drafted"
+    },
+    "togglePlanModeShiftTab": {
+      "sourceHash": "8494641dffb36ca09d3f7244111e8ef2739cafbe62e331367b0edca6af6fd7a7",
+      "status": "machine-drafted"
+    },
+    "toolCalls": {
+      "sourceHash": "76e78e19e15c7f349da80934234898003c9f6432680327a4e65f1a256630181a",
+      "status": "machine-drafted"
+    },
+    "toolDetailIsPending": {
+      "sourceHash": "9f6638b739827c6584690aa594ec30db0246955042bfcfde9a0566579ac9567e",
+      "status": "machine-drafted"
+    },
+    "untitled": {
+      "sourceHash": "e5e4ca337b0b80ea09a4f48c12f168ac2bc341d2e5dca79ba5239002e2043981",
+      "status": "machine-drafted"
+    },
+    "viewPlan": {
+      "sourceHash": "4380a8515d794a3a80ec69cb4bcf98a34001a8cbddcf29bf46e022420974e1a5",
+      "status": "machine-drafted"
+    },
+    "warning": {
+      "sourceHash": "18981668ffe10256a04b3cfe537f9eb2c7cff3d37c43702fc9ab9e7b5a614ec7",
+      "status": "machine-drafted"
+    }
+  },
   "fr": {
     "act": "5d75466730a896b9e261e230b0931cb4b273367d32641cbbf4c6b1ff7a766996",
     "activeSignals": "3ac2a5c2ab2dd584f0f64bc92b2d7f8983ac7064f286bc6f42427f5687418acc",
@@ -106,5 +532,431 @@
     "untitled": "e5e4ca337b0b80ea09a4f48c12f168ac2bc341d2e5dca79ba5239002e2043981",
     "viewPlan": "4380a8515d794a3a80ec69cb4bcf98a34001a8cbddcf29bf46e022420974e1a5",
     "warning": "18981668ffe10256a04b3cfe537f9eb2c7cff3d37c43702fc9ab9e7b5a614ec7"
+  },
+  "it": {
+    "act": {
+      "sourceHash": "5d75466730a896b9e261e230b0931cb4b273367d32641cbbf4c6b1ff7a766996",
+      "status": "machine-drafted"
+    },
+    "activeSignals": {
+      "sourceHash": "3ac2a5c2ab2dd584f0f64bc92b2d7f8983ac7064f286bc6f42427f5687418acc",
+      "status": "machine-drafted"
+    },
+    "activityNavigation": {
+      "sourceHash": "746f1896368568e1f2ebfdcde4c3d87ca54bddade904cfee2557dfb1e158cacd",
+      "status": "machine-drafted"
+    },
+    "answerPlaceholder": {
+      "sourceHash": "204ee001a67595019a3a4a435d1df3a65a736a90478af8fbb56809545f1ef19f",
+      "status": "machine-drafted"
+    },
+    "answerUnavailableForThisQuestion": {
+      "sourceHash": "5993ccf99050f853d5aa836d3ca9d2590c5dc4cb27661155fafcedfd4fb9c552",
+      "status": "machine-drafted"
+    },
+    "attachFile": {
+      "sourceHash": "4d3dc4ac613e226e81037bccd5625437fa74709899d9da2c5faf0015080402f4",
+      "status": "machine-drafted"
+    },
+    "attachImage": {
+      "sourceHash": "a7866784f752de61123c31ef0c21c86b963718d7ff6ddcc36acf93db6b6b5b00",
+      "status": "machine-drafted"
+    },
+    "audio": {
+      "sourceHash": "ea98c23221206429dce284251be50c3cf44b779fc7b24ec90f41f7f0977d00f2",
+      "status": "machine-drafted"
+    },
+    "background": {
+      "sourceHash": "07f31c99a6a25fb8f8767fca76f9a88a35c3a2f713f5e9f59e35d8feb3caa476",
+      "status": "machine-drafted"
+    },
+    "backgroundActivityPath": {
+      "sourceHash": "4a3a308f4f1fba62a7e160f9b14f515803ea0097acf2200ae2c3ed48be3ee55a",
+      "status": "machine-drafted"
+    },
+    "backgroundTask": {
+      "sourceHash": "3d7ad2693620cf745b323abce8bb19f485d1cf9ec9b9a8c514d8f85898e03357",
+      "status": "machine-drafted"
+    },
+    "compactNow": {
+      "sourceHash": "fe49e7374ca460f5171f8594c3ed4df85ab84fbe1652a998dbe800af141b5297",
+      "status": "machine-drafted"
+    },
+    "compute": {
+      "sourceHash": "59dae696770e53aaa80aad0046cb455f1d2abe6e6050975cbe7fa9ba52a570d6",
+      "status": "machine-drafted"
+    },
+    "contextWasntRecordedForThisMessage": {
+      "sourceHash": "fc79561adfc0a3141d9782d7b969979e88caaa52d76c5f8370854f50c1c8c632",
+      "status": "machine-drafted"
+    },
+    "conversationActions": {
+      "sourceHash": "c5f3f242c861fa12e9e001308995857462ce8a8c3ef6372cc1b0783f11f549e5",
+      "status": "machine-drafted"
+    },
+    "copyMarkdown": {
+      "sourceHash": "89784b27d9ae1a118d662efe321afd34019d41bdd3dc33adb843a44f4454c466",
+      "status": "machine-drafted"
+    },
+    "copyText": {
+      "sourceHash": "b23d938cee763ef3d14eda02a0cdb312ef3fdbfcb0dd64cce33318fe7728d85d",
+      "status": "machine-drafted"
+    },
+    "earlierMessages": {
+      "sourceHash": "4a553703048e5fc432378670f6e9696c6e9e0c51d0a846ea5415fa4cc2f9f8a0",
+      "status": "machine-drafted"
+    },
+    "eventCount": {
+      "sourceHash": "6d335b5a1b5f36f3a232327c606fd223504332621ab0d92b57365ddc581aed3d",
+      "status": "machine-drafted"
+    },
+    "executePlan": {
+      "sourceHash": "4b25214c475ac309cdd6300d9a23ff7459fe75d7a7b20e8b4eeb7445c076a3b1",
+      "status": "machine-drafted"
+    },
+    "executeThePlanOrSendAMessage": {
+      "sourceHash": "93c7d7a433f9739a543ad3b13e5646e75474ae820bf20983da9ca546da460bcf",
+      "status": "machine-drafted"
+    },
+    "failed": {
+      "sourceHash": "8a9dd24b32673d345199a5b2f5d463b466421ad7104ca60ead4a6ff7a8e33b1b",
+      "status": "machine-drafted"
+    },
+    "failedCount": {
+      "sourceHash": "74fbf1c97dd40342ea7ae53628f4330e03fd71ab849729d76f39e739abe71b34",
+      "status": "machine-drafted"
+    },
+    "generatedImage": {
+      "sourceHash": "95bf8b0606fc71995ac55b183613c716a2c14a98acc1a02832cce3e65c084d3f",
+      "status": "machine-drafted"
+    },
+    "hide": {
+      "sourceHash": "415fcb3a5129bddae820d4d23eb1277b6a04019dcda8de7b454220529552f946",
+      "status": "machine-drafted"
+    },
+    "holdToTalk": {
+      "sourceHash": "eec91b620665fc53531fc58f2e3b6e468415e441c913c3a0303d0fc3772161fe",
+      "status": "machine-drafted"
+    },
+    "images": {
+      "sourceHash": "d5df5d982672bca1868ef01ecc51ad7e3bce75fff4099b7128646dc36bbcf076",
+      "status": "machine-drafted"
+    },
+    "inactiveSession": {
+      "sourceHash": "c87d12f0e55e56ceb67e32b4c6a9a53d48f199f3663efdbaf35bb26dd3d3ef22",
+      "status": "machine-drafted"
+    },
+    "info": {
+      "sourceHash": "7fdc8d42086dc32b76f6cd87b967f8d860c67f4206241330e94b019934cd79e0",
+      "status": "machine-drafted"
+    },
+    "input": {
+      "sourceHash": "a1c066a67b758f5685ddc2836f3405bc878a790fe170f668c3a7b3c0dfe5c1e8",
+      "status": "machine-drafted"
+    },
+    "interruptAndSend": {
+      "sourceHash": "b3db3dd0ef6800bc0a2d0325cef3efabc072ede31b03b9da7eb6e0180b736de0",
+      "status": "machine-drafted"
+    },
+    "interruptEscape": {
+      "sourceHash": "626e00dffbdb5f25705690b54255a826a19a3d3cd8551b3f9e168aa4cefce3a4",
+      "status": "machine-drafted"
+    },
+    "interruptingTurn": {
+      "sourceHash": "30ab72f0f889376ce856b06edc91a963dcbf374448da4430b2b78b3ea780a468",
+      "status": "machine-drafted"
+    },
+    "job": {
+      "sourceHash": "f48faee7c7ddfa5b1c83c66bee4dec84973f135715687718a777081abaee60c6",
+      "status": "machine-drafted"
+    },
+    "messageActions": {
+      "sourceHash": "e7d0f4e917e4a98b449bcfb2aee8c7cbec406e5de759c31701ff5f9de09bc093",
+      "status": "machine-drafted"
+    },
+    "messageId": {
+      "sourceHash": "8b74f50f4e1ca8c57f2cac2396e24915454e441ab70357493b1aa6cf192c643d",
+      "status": "machine-drafted"
+    },
+    "messageInfo": {
+      "sourceHash": "1d56ae47f68ab57d9ab6135d6d12e3641dc7a6951b538c60d84bf6042c6f7874",
+      "status": "machine-drafted"
+    },
+    "messageInfo2": {
+      "sourceHash": "254fa57dffa19abc0ed182943ddbe119d48589e3dcdfa6d6b84a8c64d3a972fe",
+      "status": "machine-drafted"
+    },
+    "messagePlaceholder": {
+      "sourceHash": "98d5b399bda8dce62586f516e3afb81fa3c1215e10ff1fe9393458b508340ddb",
+      "status": "machine-drafted"
+    },
+    "next": {
+      "sourceHash": "837c1f67478c58e885cd7f81b5e75e2d31e895dd9c49b8bf8efe2c51fad09340",
+      "status": "machine-drafted"
+    },
+    "nextActivity": {
+      "sourceHash": "39fa9df5a3baf49e29592365dda9fa7858eacdb34fe298cd2f7617f4f250f22b",
+      "status": "machine-drafted"
+    },
+    "noAdditionalMetadataAvailable": {
+      "sourceHash": "1035760a6248dbd244e6acbfac53c0cfa56f8ec0ce44a1b0c46bc2d39097815d",
+      "status": "machine-drafted"
+    },
+    "noContent": {
+      "sourceHash": "40927841471e07e02b759e78269a7ce5bd6d749be44c380c93ebf597a60932b3",
+      "status": "machine-drafted"
+    },
+    "noMatches": {
+      "sourceHash": "a6feeff19bfff97b53499a1e83c0943fb28ba91ec08d91fd9fcb03f2aec19f0d",
+      "status": "machine-drafted"
+    },
+    "notDelivered": {
+      "sourceHash": "dc378e6db09898fa0eeee526c448862522df6ad3bf141822aac6b85f7f896fa3",
+      "status": "machine-drafted"
+    },
+    "novaContext": {
+      "sourceHash": "a62043617d2db4799732303ad67e5c33f0d6fe74a5216dd8cd066a59a3861657",
+      "status": "machine-drafted"
+    },
+    "olderMessages": {
+      "sourceHash": "7d2934b156615f54cdef17ba5a58d254deee1c883c42cdbac6bb6d01e3319886",
+      "status": "machine-drafted"
+    },
+    "open": {
+      "sourceHash": "23ecd6e25754bc9dea1f4ee2f51273258acf9ee836bc2c526859545923f83ae5",
+      "status": "machine-drafted"
+    },
+    "open2": {
+      "sourceHash": "c172bf29f0fee257b8a9868b54e151d9a756c7dbd2b537edc9654a38b183fb9e",
+      "status": "machine-drafted"
+    },
+    "openDetails": {
+      "sourceHash": "06b868bf2ef38b4419a9c573030f058d8e950a9c135760930f157b5187d2aad4",
+      "status": "machine-drafted"
+    },
+    "openEditor": {
+      "sourceHash": "af8da642cc606e32e39b2adaa9acdccb952c7ee0d5701bf1b21bd5c6f10b2967",
+      "status": "machine-drafted"
+    },
+    "openInTheEditor": {
+      "sourceHash": "328247f1404625ab44ccd4f3e03565516fcedc129f2ab536013150692d73f5d5",
+      "status": "machine-drafted"
+    },
+    "openJobInCompute": {
+      "sourceHash": "4e8ef9a16018cb8249a1921d773fbac23d067f83cd4e694372750717c4236ef9",
+      "status": "machine-drafted"
+    },
+    "openPortrait": {
+      "sourceHash": "00a845b8969f369b79a32cc8fd731028cd573df50b763376e44a6ce59871f9d8",
+      "status": "machine-drafted"
+    },
+    "openThatDiscussion": {
+      "sourceHash": "66065c27f1ff836478dff533c8dcb79efd543bd3349cef984be6fe9c86360289",
+      "status": "machine-drafted"
+    },
+    "outfit": {
+      "sourceHash": "8518e1b332a3aba6e7c979895ac949e21276e2745b23b512a37eafbc9a975ae3",
+      "status": "machine-drafted"
+    },
+    "output": {
+      "sourceHash": "d946e168f99aab65fd2becefe60c04af9241798ffaa12c7bbf087f9934537470",
+      "status": "machine-drafted"
+    },
+    "outputLoaderUnavailable": {
+      "sourceHash": "7ed01daaa277c0081f1ec5e4ca2ba122448afde97bd9f6d81db3140c5e1dc7a1",
+      "status": "machine-drafted"
+    },
+    "plan": {
+      "sourceHash": "70cb098771b37577a020c13a61af5ffdea354a457dafa2087455eb81bb212d19",
+      "status": "machine-drafted"
+    },
+    "planAcceptedExecuting": {
+      "sourceHash": "375810b79ef444bc5d7698e84adce5222ce7d1dae8e6ad289e6983fe8cd3ddc9",
+      "status": "machine-drafted"
+    },
+    "planReadyForReview": {
+      "sourceHash": "f39d71380ae7356d4f07e62ffb432ff9b594363b1abd3b0e7c1837310145d60a",
+      "status": "machine-drafted"
+    },
+    "posted": {
+      "sourceHash": "68d371e13faf7425d2d18555861e2f6465edf872843585379e8ffd5ffa395fce",
+      "status": "machine-drafted"
+    },
+    "previous": {
+      "sourceHash": "afd4a55332625a0c0e19993b16c5ffd6375ec2032e31cba6f13784cee21fb914",
+      "status": "machine-drafted"
+    },
+    "previousActivity": {
+      "sourceHash": "36dd49c11e2016af8082ab4925bb9675553d5f611ac2222552f536e3e2276933",
+      "status": "machine-drafted"
+    },
+    "provider": {
+      "sourceHash": "57ca03da2562b3c3eaad9aafd202fb149a67ae80d89fb36d7a6361b0653ff7a6",
+      "status": "machine-drafted"
+    },
+    "pulse.needs-you": {
+      "sourceHash": "734f43dff6f7bf8f27b6f1ad44ca6fb3d267867e4d79797b814e85ccaf5d339b",
+      "status": "machine-drafted"
+    },
+    "pulse.working": {
+      "sourceHash": "5928b1a9b6c00bae55afb6abb70946e1f87f5937c18425d815b922d3b7a22242",
+      "status": "machine-drafted"
+    },
+    "pulseDone": {
+      "sourceHash": "2bc7c5c738af16449ea1d6a1412a82f931b29c037dad1d6d86781971cd29efad",
+      "status": "machine-drafted"
+    },
+    "queueComposer": {
+      "sourceHash": "e1c3bac057a9b107b822e12c76674ab640a21f86abb4374abd88da9276c879f6",
+      "status": "machine-drafted"
+    },
+    "queueForAfterThisTurn": {
+      "sourceHash": "d2fc04494a0408f008f223ce685d00dc3b66a3a079dd4695b0fe1854f3b4510c",
+      "status": "machine-drafted"
+    },
+    "queueSendsWhenTheCurrentTurnEnds": {
+      "sourceHash": "5904ba4a39a9b0abc114fc165a42b537a5bcb3248afd66ad9487cc300dff4cde",
+      "status": "machine-drafted"
+    },
+    "rawContext": {
+      "sourceHash": "6242fb7583ca5d77c79bfdebf83887078e0677e82319e1885424d0abbf05b2e9",
+      "status": "machine-drafted"
+    },
+    "reconnectingSession": {
+      "sourceHash": "9b6b872884ca1d0483ac1893706a812934b39edebb28cae4575b76f69cb8397d",
+      "status": "machine-drafted"
+    },
+    "remove": {
+      "sourceHash": "13f02a5079c80b1d83e132ced2611d9e8d123ea73fcc2c6ad081c3acc52c02c2",
+      "status": "machine-drafted"
+    },
+    "result": {
+      "sourceHash": "86b93a830922390170e1c767cff6e009cfce67cb873458a7136c5e6e640dcece",
+      "status": "machine-drafted"
+    },
+    "resumeSessionEnter": {
+      "sourceHash": "2b87630f04a8d8606d266572dca6c657e1292a9387368ea653909849a825d3b4",
+      "status": "machine-drafted"
+    },
+    "retry": {
+      "sourceHash": "a9a7d23e2625167ac93d4e86ab1593936fddc0f6a3c4d903923f586215acd40f",
+      "status": "machine-drafted"
+    },
+    "role": {
+      "sourceHash": "67db3a37c6ebdd05f5ed0bdfccab72b1f407d6e02ead1a1fcd5ab9f29d66803e",
+      "status": "machine-drafted"
+    },
+    "running": {
+      "sourceHash": "16b81cf22b38e478b0b66ae9232307fb9269452e026a4272d93a7bdf8e9125d7",
+      "status": "machine-drafted"
+    },
+    "scrollToBottom": {
+      "sourceHash": "bb5016b377efbd67ed33ea0c7722104a8cf741283ee58a33ab91918eb538fa2a",
+      "status": "machine-drafted"
+    },
+    "searching": {
+      "sourceHash": "b9cc563a0755ec3da118499a1edcb08d112c442f8a74175f6192ab65326566ec",
+      "status": "machine-drafted"
+    },
+    "secretAnswerHidden": {
+      "sourceHash": "bd60fcd87fe693761b9fad79d4edd32df5ff63b50df2ec97e4bec5802bb97c36",
+      "status": "machine-drafted"
+    },
+    "sendAMessageToGetStarted": {
+      "sourceHash": "6eca67862260e3dd27a2193a74f8ebfba9ed9cbfea6862b9da3e194b0dbdc057",
+      "status": "machine-drafted"
+    },
+    "sendNowInterruptsTheCurrentTurn": {
+      "sourceHash": "1195f1b66a17b3d4997cea1464808f77c1457ec9f075acfdceb1f04e9084a351",
+      "status": "machine-drafted"
+    },
+    "sendNowJoinsTheCurrentTurnTab": {
+      "sourceHash": "f9a2abc46c8f813f4cf91d023e9f8a136c44f0f1f1748b8b52f3415fc7c953d1",
+      "status": "machine-drafted"
+    },
+    "sendOptions": {
+      "sourceHash": "5ef699ace19ac17313dc716be25714f88798025ccc52b6b3f96f59c1a6dfa01c",
+      "status": "machine-drafted"
+    },
+    "senderAgent": {
+      "sourceHash": "2ddf13d838f1775adfb84a789f734a499199a54c393f0627fb8d41edb8908a27",
+      "status": "machine-drafted"
+    },
+    "sessionDetails": {
+      "sourceHash": "2ff8e44d2842c2870b52208f3027a301b8f70462f33618fae9470f8c0133c1f4",
+      "status": "machine-drafted"
+    },
+    "sessionHealth": {
+      "sourceHash": "b628295fff9e03e1565216a8fc8d28c46d6c439e1c63c9c0fd5637c70d4bdc5f",
+      "status": "machine-drafted"
+    },
+    "show": {
+      "sourceHash": "82e17ffd2ac5a1e6959deb13ba51d0f961ca704f125483edccc216c03a099341",
+      "status": "machine-drafted"
+    },
+    "showAll": {
+      "sourceHash": "0b57ece197ea6ca865221bdf7ccb9ac5d3e2e9d77daf68ee72f6a6d9cdf5251a",
+      "status": "machine-drafted"
+    },
+    "showEarlierMessages": {
+      "sourceHash": "70a3a68481cdf6b993ece19c84f71f07d709f6d6b2f9ce55e32ab2603223c74f",
+      "status": "machine-drafted"
+    },
+    "showLess": {
+      "sourceHash": "9e324886d184dcaa48adb3f4a34ad4e80e113a5e4b6d8cf6b5ebf5e1e4109ad6",
+      "status": "machine-drafted"
+    },
+    "startFreshWithHandoff": {
+      "sourceHash": "ae78c434a6534beb2bd4a5d9be11304b5342e5abffb977ca0a22325cf6a78de7",
+      "status": "machine-drafted"
+    },
+    "steeringComposer": {
+      "sourceHash": "f99b43556b647ca80d3937e12e4679b3be4cbe79a63890481d87df5431938296",
+      "status": "machine-drafted"
+    },
+    "stepCount": {
+      "sourceHash": "fd6b8bc228eb0f8a11a1ba3baa208322f28de7f3b9bc6274ec598a9d877bfcdc",
+      "status": "machine-drafted"
+    },
+    "stillRunning": {
+      "sourceHash": "d4cddb3c5b02c776eb573bc9b9245d9ef0417510db3f0e1abf599c5543a0acaa",
+      "status": "machine-drafted"
+    },
+    "taskId": {
+      "sourceHash": "d7c72df67e45edff4a7443284296c4b73360d28947bd0c17d2326f847480e16f",
+      "status": "machine-drafted"
+    },
+    "thinking": {
+      "sourceHash": "67236d85c2ea2c611d6bd1e5504b6f453ce6c3191d8100fdd6e0a4039285245e",
+      "status": "machine-drafted"
+    },
+    "timestamp": {
+      "sourceHash": "4bc96232860abe012465bcc4e72f9e8aa3c730bd8081b85f3583ac533043e503",
+      "status": "machine-drafted"
+    },
+    "togglePlanModeShiftTab": {
+      "sourceHash": "8494641dffb36ca09d3f7244111e8ef2739cafbe62e331367b0edca6af6fd7a7",
+      "status": "machine-drafted"
+    },
+    "toolCalls": {
+      "sourceHash": "76e78e19e15c7f349da80934234898003c9f6432680327a4e65f1a256630181a",
+      "status": "machine-drafted"
+    },
+    "toolDetailIsPending": {
+      "sourceHash": "9f6638b739827c6584690aa594ec30db0246955042bfcfde9a0566579ac9567e",
+      "status": "machine-drafted"
+    },
+    "untitled": {
+      "sourceHash": "e5e4ca337b0b80ea09a4f48c12f168ac2bc341d2e5dca79ba5239002e2043981",
+      "status": "machine-drafted"
+    },
+    "viewPlan": {
+      "sourceHash": "4380a8515d794a3a80ec69cb4bcf98a34001a8cbddcf29bf46e022420974e1a5",
+      "status": "machine-drafted"
+    },
+    "warning": {
+      "sourceHash": "18981668ffe10256a04b3cfe537f9eb2c7cff3d37c43702fc9ab9e7b5a614ec7",
+      "status": "machine-drafted"
+    }
   }
 }

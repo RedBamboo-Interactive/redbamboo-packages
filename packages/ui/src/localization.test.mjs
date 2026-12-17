@@ -16,9 +16,11 @@ test("detects the first supported browser language", () => {
   registerMessages("shell", { en: { title: "Leaf settings" } }, {
     fr: { coverage: 100, load: async () => ({ default: { title: "Paramètres Leaf" } }) },
   })
-  assert.equal(detectUiLanguage(["de-CH", "FR-ch", "en-US"]), "fr-CH")
+  assert.equal(detectUiLanguage(["es-ES", "FR-ch", "en-US"]), "fr-CH")
   assert.equal(detectUiLanguage(["en-GB", "fr"]), "en-GB")
-  assert.equal(detectUiLanguage(["de-CH"]), "en")
+  assert.equal(detectUiLanguage(["de-CH", "it-CH"]), "de-CH")
+  assert.equal(detectUiLanguage(["it-CH"]), "it-CH")
+  assert.equal(detectUiLanguage(["es-ES"]), "en")
 })
 
 test("late plugin registration uses the active locale and English fallback", async () => {
@@ -64,6 +66,10 @@ test("loads only supported catalogue parents and keeps the latest language choic
       calls.push("de")
       return { default: { title: "Leaf-Einstellungen" } }
     } },
+    es: { coverage: 50, load: async () => {
+      calls.push("es")
+      return { default: { title: "Ajustes de Leaf" } }
+    } },
   })
   assert.deepEqual(calls, [])
   const first = setUiLanguage("fr-CH")
@@ -78,7 +84,15 @@ test("loads only supported catalogue parents and keeps the latest language choic
   assert.equal(getUiLanguageChoice(), "fr")
   assert.deepEqual(calls, ["fr"])
   assert.equal(getAvailableUiLanguages().find(option => option.language === "fr").name, "Français")
-  assert.equal(getAvailableUiLanguages().some(option => option.language === "de"), false)
+  assert.equal(getAvailableUiLanguages().some(option => option.language === "es"), false)
+  assert.equal(getAvailableUiLanguages().find(option => option.language === "it").name, "Italiano")
+  await setUiLanguage("de-CH")
+  assert.equal(getAvailableUiLanguages().find(option => option.language === "de").name, "Deutsch")
+  assert.equal(translate("shell", "title"), "Leaf-Einstellungen")
+  assert.equal(translate("shell", "sourceOnly"), "Settings")
+  assert.equal(getUiLanguageChoice(), "de")
+  assert.deepEqual(calls, ["fr", "de"])
+  await setUiLanguage("en")
 })
 
 test("generates a pseudo locale without modifying ICU syntax or interpolated values", async () => {

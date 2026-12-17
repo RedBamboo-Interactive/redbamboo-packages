@@ -129,10 +129,11 @@ function checkLocales({ write = false, args = [], project = process.cwd() } = {}
   const sourceKeys = new Set(Object.keys(sourceMessages))
   const checked = new Map()
   const errors = []
-  const [review, reviewLocale, ...reviewKeys] = args
-  if (args.length && (review !== "--review" || !reviewLocale || !reviewKeys.length)) {
-    throw new Error("Usage: pnpm locales:sync [--review locale key ...]")
+  const [recordMode, recordLocale, ...recordKeys] = args
+  if (args.length && (!["--draft", "--review"].includes(recordMode) || !recordLocale || !recordKeys.length)) {
+    throw new Error("Usage: pnpm locales:sync [--draft locale[,locale] key ... | --review locale key ...]")
   }
+  const recordLocales = recordMode === "--draft" ? recordLocale.split(",") : recordLocale ? [recordLocale] : []
   for (const [key, description] of Object.entries(descriptions)) {
     if (!sourceKeys.has(key) || typeof description !== "string" || !description.trim()) errors.push("Invalid translator context: " + key)
   }
@@ -153,7 +154,7 @@ function checkLocales({ write = false, args = [], project = process.cwd() } = {}
   const tags = sorted(fs.readdirSync(dir, { withFileTypes: true }).filter(file =>
     file.isFile() && file.name.endsWith(".json") && ![source + ".json", "context.json", "reviewed.json", "languages.json"].includes(file.name)
   ).map(file => file.name.slice(0, -5)))
-  if (reviewLocale && !tags.includes(reviewLocale)) errors.push("Unknown review locale: " + reviewLocale)
+  for (const tag of recordLocales) if (!tags.includes(tag)) errors.push("Unknown locale: " + tag)
   if (pkg.leafLocalization?.core) {
     for (const tag of supportedTags) {
       if (tag !== source && !tags.includes(tag)) errors.push("Core catalogue missing for supported locale: " + tag)
@@ -178,20 +179,31 @@ function checkLocales({ write = false, args = [], project = process.cwd() } = {}
       const expected = checked.get(key)
       if (!expected) continue
       try {
-        if (messageSignature(messages[key]) !== expected.signature) throw new Error("ICU arguments differ from the source")
+        const message = messages[key]
+        if (messageSignature(message) !== expected.signature) throw new Error("ICU arguments differ from the source")
+        if (tag === "de" && /["„“”«»]/u.test(message.replace(/„[^„“]*“/gu, ""))) {
+          throw new Error("Use paired German quotation marks „…“")
+        }
+        if (tag === "it" && /\p{L}'\p{L}/u.test(message)) throw new Error("Use the typographic apostrophe (’) in Italian words")
       } catch (error) {
         errors.push(tag + "." + key + ": " + error.message)
         continue
       }
-      const approved = tag === reviewLocale && (reviewKeys.includes(key) || reviewKeys.includes("*"))
+      const recording = recordLocales.includes(tag) && (recordKeys.includes(key) || recordKeys.includes("*"))
       const existing = previous?.[tag]?.[key]
-      if (!approved && existing !== expected.hash) {
-        errors.push(tag + "." + key + ": source changed or translation needs review")
+      if (recording && recordMode === "--review") {
+        hashes[key] = expected.hash
+      } else if (recording && recordMode === "--draft") {
+        hashes[key] = { sourceHash: expected.hash, status: "machine-drafted" }
+      } else if (existing === expected.hash ||
+          (existing?.status === "machine-drafted" && existing.sourceHash === expected.hash)) {
+        hashes[key] = existing
+      } else {
+        errors.push(tag + "." + key + ": source changed or translation needs a current draft or review record")
       }
-      hashes[key] = approved ? expected.hash : existing
     }
-    if (tag === reviewLocale) {
-      for (const key of reviewKeys) if (key !== "*" && !translateKeys.has(key)) errors.push("Cannot review a missing translation: " + key)
+    if (recordLocales.includes(tag)) {
+      for (const key of recordKeys) if (key !== "*" && !translateKeys.has(key)) errors.push("Cannot record a missing translation: " + key)
     }
     snapshot[tag] = hashes
     const coverage = Math.floor((Object.keys(hashes).length / sourceKeys.size) * 100)
@@ -233,7 +245,7 @@ function draftLocale(tag, project = process.cwd()) {
   const translated = path.join(dir, tag + ".json")
   const glossary = fs.readFileSync(path.join(__dirname, "../src/locales", registry.glossary), "utf8")
   console.log(JSON.stringify({
-    instructions: "Draft the owner's target JSON catalogue. Preserve keys and ICU arguments, use the shared glossary and translator context, and return only the catalogue. Submit it for native-speaker review before recording source compatibility.",
+    instructions: "Draft the owner's target JSON catalogue. Preserve keys and ICU arguments, use the shared glossary and translator context, and return only the catalogue. Record machine-drafted text with locales:sync --draft. Record native-speaker review with --review only after it occurs.",
     language,
     glossary,
     source: readObject(path.join(dir, source + ".json")),

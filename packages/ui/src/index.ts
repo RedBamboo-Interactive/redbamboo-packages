@@ -27,6 +27,7 @@ export type { MobileBackTarget } from "./mobile-back"
 
 // Components
 export { Icon } from "./components/icon"
+export { LanguageFlag } from "./components/language-flag"
 export { Button, buttonVariants } from "./components/button"
 
 export {

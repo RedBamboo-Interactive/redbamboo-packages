@@ -16,6 +16,22 @@
         "en"
       ],
       "register": "Address the reader as « vous ». Use French typographic apostrophes."
+    },
+    {
+      "tag": "de",
+      "name": "Deutsch",
+      "fallback": [
+        "en"
+      ],
+      "register": "Address the reader formally as Sie, Ihr or Ihnen. Use German quotation marks „…“ and natural German UI phrasing."
+    },
+    {
+      "tag": "it",
+      "name": "Italiano",
+      "fallback": [
+        "en"
+      ],
+      "register": "Use formal address. Where explicit, capitalize Lei and its forms (La, Le, Suo). Prefer concise neutral wording where natural. Use typographic apostrophes (’)."
     }
   ],
   "pseudo": {
@@ -26,7 +42,6 @@
     ]
   },
   "draftRules": {
-    "de": "Address the reader as « Sie ».",
     "es": "Address the reader as « usted »."
   }
 }
