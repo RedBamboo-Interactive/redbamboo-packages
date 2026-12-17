@@ -28,6 +28,7 @@ import { questionCardRowKey } from "../lib/question-card"
 import { PermissionApprovalCard } from "./permission-approval-card"
 import { answerableQuestion, isPermissionQuestion, toolUseIdOf, unanchoredApprovals as findUnanchoredApprovals, visibleApprovals } from "../lib/permission-approval"
 import { MorphSpinner } from "./morph-spinner"
+import { FriezeDisclosure } from "./frieze-disclosure"
 import { MediaLightbox } from "./streaming-text"
 import { findFocusBlockIndex, findFocusRow, pulseMessageHighlight } from "../lib/focus-message"
 import { canOfferRollback, hasErrorPart, restoredDraftText, rollbackMessageEntries, rollbackTargetBefore } from "../lib/conversation-rollback"
@@ -968,6 +969,7 @@ export function ChatPanel(props: ChatPanelProps) {
     : null
   const standaloneApprovals = unanchored.length && !fallbackApprovalRowKey ? unanchored : NO_APPROVALS
   const liveQuestionRowKey = questionCardRowKey(timelineRows, lastAssistantIndex)
+  const standaloneAttention = !!(answerable && !liveQuestionRowKey) || standaloneApprovals.some(approval => approval.outcome === null)
   const answerLiveQuestion: typeof onAnswerQuestion = answerable && onAnswerQuestion
     ? (answer, payload) => onAnswerQuestion(answer, { ...payload, requestId: answerable.requestId })
     : undefined
@@ -999,6 +1001,10 @@ export function ChatPanel(props: ChatPanelProps) {
             <ChatJobsContext.Provider value={jobsStore}>
               {visualTimeline.map((visual) => {
                 if (visual.kind === "status") return <div key={visual.key}>
+                  {friezeDensity === "pulse" && (standaloneAttention || isStreaming && !liveQuestionRowKey) && (
+                    <FriezeDisclosure pulse count={0} needsAttention={standaloneAttention}
+                      workingColor={isStreaming ? PART_COLOR.readOnly : undefined} />
+                  )}
                   {answerable && !liveQuestionRowKey && (
                     <QuestionCard
                       key={answerable.requestId}

@@ -61,7 +61,7 @@ export interface TurnOrigin {
   taskId?: string | null
 }
 
-export type FriezeDensity = "detailed" | "quiet" | "minimal"
+export type FriezeDensity = "detailed" | "quiet" | "minimal" | "pulse"
 
 export interface MessagePart {
   /** Native tool-call identity of a tool_use and of the tool_result answering it. */

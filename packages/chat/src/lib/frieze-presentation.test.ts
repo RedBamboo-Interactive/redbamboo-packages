@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import type { MessageBlock, MessagePart } from "../types.ts"
 import { projectActivityTimeline } from "./activity-timeline.ts"
 import { findPairedResult } from "./background-work.ts"
-import { friezeMarkerColor, friezeMarkerFailed, friezeSummaryText } from "./frieze-presentation.ts"
+import { friezeMarkerColor, friezeMarkerFailed, friezeSummaryText, isCompactFrieze, pulsePresentation } from "./frieze-presentation.ts"
 import { PART_COLOR } from "./part-colors.ts"
 import { squareSequence } from "./part-navigation.ts"
 
@@ -49,4 +49,22 @@ test("Minimal uses the filtered activity count and the existing empty-row rule",
   assert.equal(friezeSummaryText(37, false, false), "37 steps")
   assert.equal(friezeSummaryText(6, false, true), "Working · 6 steps")
   assert.deepEqual(projectActivityTimeline([block], 0, undefined, () => false), [])
+})
+
+test("Pulse shares Minimal's compact markers", () => {
+  assert.equal(isCompactFrieze("pulse"), isCompactFrieze("minimal"))
+  assert.equal(isCompactFrieze("detailed"), false)
+  assert.equal(isCompactFrieze("quiet"), false)
+})
+
+test("Pulse shows working before the first step and gives attention priority", () => {
+  assert.deepEqual(pulsePresentation(0, 0, true, false), { state: "working", label: "Nova is working" })
+  assert.deepEqual(pulsePresentation(2, 1, true, true), { state: "needs-you", label: "Needs you" })
+  assert.deepEqual(pulsePresentation(0, 0, false, true), { state: "needs-you", label: "Needs you" })
+})
+
+test("Pulse hides an empty settled row and names the steps and failures on its disclosure", () => {
+  assert.equal(pulsePresentation(0, 0, false, false), null)
+  assert.deepEqual(pulsePresentation(1, 0, false, false), { state: "done", label: "Show 1 step" })
+  assert.deepEqual(pulsePresentation(3, 1, false, false), { state: "done", label: "Show 3 steps, 1 failed" })
 })

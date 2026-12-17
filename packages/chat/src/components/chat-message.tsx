@@ -62,7 +62,7 @@ import { REWIND_ICON, REWIND_LABEL } from "../lib/conversation-rollback"
 import { jobLaunchIndex, type ChatJob } from "../lib/chat-jobs"
 import { JobTwin, jobTwinColor, useChatJobsStore, useLiveJob } from "./job-twin"
 import { FriezeDisclosure } from "./frieze-disclosure"
-import { friezeMarkerFailed, friezeMarkerPaint, isErrorResult, toolActivityDescription } from "../lib/frieze-presentation"
+import { friezeMarkerFailed, friezeMarkerPaint, isCompactFrieze, isErrorResult, toolActivityDescription } from "../lib/frieze-presentation"
 import { JobSummaryBody, jobSummaryContentProps } from "./job-summary"
 
 interface TaskNotification {
@@ -491,12 +491,16 @@ export const ChatMessage = memo(function ChatMessage({
   // A turn can start with visible text, leaving its origin alone in a row;
   // a job launched by a message without squares is alone in its row too.
   const twins = jobs?.length ? jobs : undefined
-  if ((turnOrigins?.length || twins) && !groups.some(group => group.kind === "frieze"))
+  const pulse = friezeDensity === "pulse"
+  const waitingOnApproval = unanchoredApprovals?.some(approval => approval.outcome === null) ?? false
+  const needsPulse = pulse && (isLiveBlock || !!pendingQuestion || waitingOnApproval)
+  if ((turnOrigins?.length || twins || needsPulse) && !groups.some(group => group.kind === "frieze"))
     groups.push({ kind: "frieze", parts: [], isLive: isLiveBlock })
-  const lastFrieze = twins ? groups.map(group => group.kind).lastIndexOf("frieze") : -1
+  const lastFrieze = groups.map(group => group.kind).lastIndexOf("frieze")
   const hasExitPlanMode = block.parts.some(p => p.type === "tool_use" && p.toolName === "ExitPlanMode")
 
   const askQuestionPart = block.parts.find(p => p.type === "tool_use" && p.toolName === "AskUserQuestion")
+  const questionFrieze = askQuestionPart ? groups.findIndex(group => group.parts.includes(askQuestionPart)) : lastFrieze
   const questionCard = resolveQuestionCardContent(pendingQuestion, askQuestionPart)
   const questionResult = askQuestionPart ? findPairedResult(block.parts, askQuestionPart, toolResults) : undefined
   const turnOrigin = turnOriginOf(block)
@@ -575,7 +579,8 @@ export const ChatMessage = memo(function ChatMessage({
           ) : (
             <div key={i} className="msg-enter-ai">
               <PartFrieze blockId={block.id} parts={group.parts} allParts={block.parts} toolResults={toolResults} turnOrigins={turnOrigins} isLive={group.isLive} awaitingApproval={approvals}
-                density={friezeDensity} eventOnly={friezeDensity === "minimal" && isEventBlock(block)}
+                density={friezeDensity} eventOnly={isCompactFrieze(friezeDensity) && isEventBlock(block)}
+                needsAttention={(!!pendingQuestion && i === questionFrieze) || (waitingOnApproval && i === lastFrieze)}
                 {...(twins ? { rowJobs: twins, drawsJobs: i === lastFrieze, onStopJob } : {})} resolveFileLink={resolveFileLink} resolveImageSrc={resolveImageSrc} resolveEventLink={resolveEventLink} resolveAgentNote={resolveAgentNote} renderEventDetails={renderEventDetails} resolveEventQueueStatus={resolveEventQueueStatus} resolveAgentInfo={resolveAgentInfo} loadTranscriptPayload={loadTranscriptPayload} getTranscriptPayloadDownloadUrl={getTranscriptPayloadDownloadUrl}
                 loadToolField={loadToolField} getToolFieldDownloadUrl={getToolFieldDownloadUrl} downloadToolField={downloadToolField} toolDetailScopeKey={toolDetailScopeKey} />
               {friezeApprovals(group.parts).map(approvalCard)}
@@ -688,13 +693,14 @@ function partLabel(part: MessagePart): string {
 
 type FriezeSelection = { part?: MessagePart; result?: MessagePart; rowId: string; index: number; jobId?: string }
 
-function PartFrieze({ blockId, parts, allParts, toolResults, turnOrigins, isLive, density = "detailed", eventOnly = false, awaitingApproval, rowJobs, drawsJobs = false, onStopJob, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl, ...toolDetails }: ToolDetailProps & {
+function PartFrieze({ blockId, parts, allParts, toolResults, turnOrigins, isLive, density = "detailed", eventOnly = false, awaitingApproval, needsAttention = false, rowJobs, drawsJobs = false, onStopJob, resolveFileLink, resolveImageSrc, resolveEventLink, resolveAgentNote, renderEventDetails, resolveEventQueueStatus, resolveAgentInfo, loadTranscriptPayload, getTranscriptPayloadDownloadUrl, ...toolDetails }: ToolDetailProps & {
   blockId: string
   parts: MessagePart[]
   allParts: MessagePart[]
   toolResults?: ReadonlyMap<MessagePart, MessagePart>
   density?: FriezeDensity
   eventOnly?: boolean
+  needsAttention?: boolean
   /** Positions index `allParts`; an origin past the last part trails the frieze. */
   turnOrigins?: readonly ActivityTurnOrigin[]
   isLive?: boolean
@@ -834,8 +840,9 @@ function PartFrieze({ blockId, parts, allParts, toolResults, turnOrigins, isLive
   const squares = parts.filter(p => p.type !== "tool_result" || standalone.has(p))
   const positions = squares.map(part => allParts.indexOf(part))
   const quiet = density === "quiet"
-  const minimal = density === "minimal"
-  const collapsed = minimal && !expanded
+  const pulse = density === "pulse"
+  const compact = isCompactFrieze(density)
+  const collapsed = compact && !expanded
   const twinOf = (job: ChatJob) => collapsed && job.state !== "needs-you" ? null
     : <JobTwin key={`job:${job.id}`} job={job} quiet={quiet} onOpen={() => openJob(job)} />
   const trailingJobs = drawsJobs ? rowJobs?.filter(job => (launchAt.get(job.id) ?? -1) === -1) ?? [] : []
@@ -855,18 +862,21 @@ function PartFrieze({ blockId, parts, allParts, toolResults, turnOrigins, isLive
     const description = toolActivityDescription(part, result)
     return { part, turnActive, backgroundActive, queueStatus, waitingApproval, color, failed, description }
   })
-  const visibleJobs = minimal
+  const visibleJobs = compact
     ? [...(rowJobs ?? []).filter(job => positions.includes(launchAt.get(job.id) ?? -1)), ...trailingJobs] : []
   const collapsedVisibleCount = markers.filter(({ part, queueStatus }) =>
     part.type === "provider_switch" || part.type === "question_activity" || queueStatus?.pending).length
   const count = markers.length - collapsedVisibleCount + visibleJobs.length
-  const failed = minimal
+  const failed = compact
     ? markers.filter(marker => marker.failed).length + visibleJobs.filter(job => job.state === "failed").length : 0
-  const activeMarker = minimal
+  const activeMarker = compact
     ? markers.filter(marker => marker.turnActive).at(-1) ?? markers.filter(marker => marker.backgroundActive).at(-1) : undefined
   const activeJob = visibleJobs.filter(job => job.state === "running").at(-1)
   const workingColor = activeMarker?.color ?? (activeJob ? jobTwinColor(activeJob)
-    : minimal && isLive && !eventOnly ? PART_COLOR.readOnly : undefined)
+    : compact && isLive && !eventOnly ? PART_COLOR.readOnly : undefined)
+  const pulseNeedsAttention = pulse && (needsAttention || markers.some(marker => marker.waitingApproval)
+    || visibleJobs.some(job => job.state === "needs-you"))
+  const showDisclosure = compact && (count > 0 || pulse && (!!workingColor || pulseNeedsAttention))
   const originsBefore = (i: number) => (turnOrigins ?? []).filter(entry =>
     entry.before <= positions[i]! && entry.before > (i > 0 ? positions[i - 1]! : -1))
   const trailingOrigins = (turnOrigins ?? []).filter(entry => entry.before > (positions.at(-1) ?? -1))
@@ -890,13 +900,14 @@ function PartFrieze({ blockId, parts, allParts, toolResults, turnOrigins, isLive
 
   return (
     <>
-      {(!minimal || count > 0 || collapsedVisibleCount > 0 || !!turnOrigins?.length) && (
+      {(!compact || showDisclosure || collapsedVisibleCount > 0 || !!turnOrigins?.length) && (
         <div ref={friezeRef} className="flex flex-wrap items-center gap-[3px] py-1.5 px-0.5"
           style={quiet ? { gap: 2.5 } : collapsed ? { columnGap: 8 } : undefined}>
-          {minimal && count > 0 && (
+          {showDisclosure && (
             <div className={expanded ? "basis-full" : undefined}>
-              <FriezeDisclosure count={count} eventOnly={eventOnly} failed={failed} workingColor={workingColor}
-                expanded={expanded} onToggle={() => setExpanded(value => !value)} />
+              <FriezeDisclosure pulse={pulse} count={count} eventOnly={eventOnly} failed={failed}
+                needsAttention={pulseNeedsAttention} workingColor={workingColor}
+                expanded={expanded} onToggle={count > 0 ? () => setExpanded(value => !value) : undefined} />
             </div>
           )}
           {markers.flatMap(({ part, turnActive, backgroundActive, queueStatus, waitingApproval, color, failed, description }, i) => {

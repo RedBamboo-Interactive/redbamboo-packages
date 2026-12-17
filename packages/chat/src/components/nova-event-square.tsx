@@ -3,7 +3,7 @@ import { useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@redbamboo/ui"
 import type { NovaEvent } from "../lib/nova-event"
 import type { FriezeDensity } from "../types"
-import { friezeMarkerPaint } from "../lib/frieze-presentation"
+import { friezeMarkerPaint, isCompactFrieze } from "../lib/frieze-presentation"
 import { FriezeDisclosure } from "./frieze-disclosure"
 
 const EVENT_COLOR = "var(--color-status-live)"
@@ -47,9 +47,9 @@ export function NovaEventSquare({ event, queueStatus, friezeDensity = "detailed"
 
   return (
     <div className="py-1.5 px-0.5">
-      {friezeDensity === "minimal" ? (
+      {isCompactFrieze(friezeDensity) && !(friezeDensity === "pulse" && queueStatus?.pending) ? (
         <>
-          <FriezeDisclosure count={1} eventOnly failed={queueStatus?.failed ? 1 : 0}
+          <FriezeDisclosure pulse={friezeDensity === "pulse"} count={1} eventOnly failed={queueStatus?.failed ? 1 : 0}
             expanded={expanded} onToggle={() => setExpanded(value => !value)} />
           {expanded && <div className="flex pt-1">{marker}</div>}
         </>

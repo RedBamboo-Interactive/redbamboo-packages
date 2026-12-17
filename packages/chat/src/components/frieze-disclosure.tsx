@@ -1,14 +1,51 @@
-import { friezeSummaryText } from "../lib/frieze-presentation"
+import type { CSSProperties } from "react"
+import { friezeSummaryText, pulsePresentation } from "../lib/frieze-presentation"
 import { PART_COLOR } from "../lib/part-colors"
 
-export function FriezeDisclosure({ count, eventOnly, failed, workingColor, expanded, onToggle }: {
+export function FriezeDisclosure({ count, eventOnly = false, failed = 0, workingColor, expanded = false, onToggle, pulse = false, needsAttention = false }: {
   count: number
-  eventOnly: boolean
-  failed: number
+  eventOnly?: boolean
+  failed?: number
   workingColor?: string
-  expanded: boolean
-  onToggle: () => void
+  expanded?: boolean
+  onToggle?: () => void
+  pulse?: boolean
+  needsAttention?: boolean
 }) {
+  if (pulse) {
+    const presentation = pulsePresentation(count, failed, !!workingColor, needsAttention)
+    if (!presentation) return null
+    const { state, label } = presentation
+    const failureStyle = state === "done" && failed > 0
+      ? { "--frieze-pulse-square-color": PART_COLOR.error, opacity: 1 } as CSSProperties
+      : undefined
+    const contents = (
+      <>
+        <span aria-hidden="true" className="frieze-pulse-squares">
+          <span />
+          <span style={failureStyle} />
+          <span />
+        </span>
+        {state === "needs-you" && <span className="frieze-pulse-label">Needs you</span>}
+      </>
+    )
+    const style = workingColor ? { "--frieze-pulse-working-color": workingColor } as CSSProperties : undefined
+    if (!onToggle) {
+      return (
+        <span role="status" aria-label={label} data-pulse-state={state} className="frieze-pulse" style={style}>
+          {contents}
+        </span>
+      )
+    }
+    return (
+      <button type="button" data-slot="frieze-disclosure" data-pulse-state={state}
+        aria-label={label} aria-expanded={expanded} onClick={onToggle} style={style}
+        className="frieze-pulse cursor-pointer focus-visible:outline-2 focus-visible:outline-ring">
+        {contents}
+      </button>
+    )
+  }
+
   return (
     <button
       type="button"
