@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
-  CACHE_EXPIRING_WINDOW_MS,
+  CACHE_EXPIRING_MAX_WINDOW_MS,
+  CACHE_EXPIRING_TTL_FRACTION,
   CACHE_MIN_CONTEXT_TOKENS,
+  cacheExpiringWindowMs,
   deriveSessionHealth,
   formatTokenCount,
   formatTtl,
@@ -84,10 +86,62 @@ test("cache expiring counts whole minutes up and ticks at each minute boundary",
   assert.equal(six.signals[0].label, "Cache 6m")
   assert.equal(six.nextChangeAt, NOW + MIN)
 
-  // The last minute's next change is expiry itself.
-  const last = deriveSessionHealth({ stats: stats({}, 59 * MIN + 59_000) }, NOW)
-  assert.equal(last.signals[0].label, "Cache 1m")
-  assert.equal(last.nextChangeAt, NOW + 1000)
+  // Just over a minute left still reads in whole minutes.
+  const two = deriveSessionHealth({ stats: stats({}, 58 * MIN + 59_000) }, NOW)
+  assert.equal(two.signals[0].label, "Cache 2m")
+  assert.equal(two.nextChangeAt, NOW + 1000)
+
+  // The last minute reads "<1m", and its next change is expiry itself.
+  const last = deriveSessionHealth({ stats: stats({}, 59 * MIN) }, NOW)
+  assert.deepEqual(
+    [last.signals[0].label, last.signals[0].title, last.signals[0].detail],
+    ["Cache <1m", "Prompt cache expires in under a minute", "Send within a minute to keep it warm. After that, the next message rewrites about 184k tokens."],
+  )
+  assert.equal(last.nextChangeAt, NOW + MIN)
+})
+
+test("the expiring window is the last sixth of the TTL, at most ten minutes", () => {
+  assert.equal(CACHE_EXPIRING_MAX_WINDOW_MS, 10 * MIN)
+  assert.equal(CACHE_EXPIRING_TTL_FRACTION, 1 / 6)
+  assert.equal(cacheExpiringWindowMs(3600), 10 * MIN)
+  assert.equal(cacheExpiringWindowMs(300), 50_000)
+  assert.equal(cacheExpiringWindowMs(90), 15_000)
+  // Long TTLs cap at ten minutes.
+  assert.equal(cacheExpiringWindowMs(24 * 3600), 10 * MIN)
+})
+
+test("a five-minute TTL shows expiring only in its last 50 seconds", () => {
+  const cache = (idleMs: number) => ({ stats: stats({ promptCache: { lastRequestAt: iso(NOW - idleMs), ttlSeconds: 300 } }) })
+
+  // Right after a turn: quiet, next change at the window start.
+  const fresh = deriveSessionHealth(cache(10_000), NOW)
+  assert.deepEqual(fresh.signals, [])
+  assert.equal(fresh.nextChangeAt, NOW + 240_000)
+
+  const justBefore = deriveSessionHealth(cache(250_000 - 1), NOW)
+  assert.deepEqual(justBefore.signals, [])
+  assert.equal(justBefore.nextChangeAt, NOW + 1)
+
+  const at = deriveSessionHealth(cache(250_000), NOW)
+  assert.equal(at.signals[0].label, "Cache <1m")
+  assert.equal(at.nextChangeAt, NOW + 50_000)
+
+  assert.equal(deriveSessionHealth(cache(300_000), NOW).signals[0].kind, "cache-cold")
+})
+
+test("an odd TTL of 90 seconds has a 15-second window", () => {
+  const cache = (idleMs: number) => ({ stats: stats({ promptCache: { lastRequestAt: iso(NOW - idleMs), ttlSeconds: 90 } }) })
+  const before = deriveSessionHealth(cache(74_999), NOW)
+  assert.deepEqual(before.signals, [])
+  assert.equal(before.nextChangeAt, NOW + 1)
+
+  const at = deriveSessionHealth(cache(75_000), NOW)
+  assert.deepEqual(at.signals.map(signal => signal.label), ["Cache <1m"])
+  assert.equal(at.nextChangeAt, NOW + 15_000)
+
+  const cold = deriveSessionHealth(cache(90_000), NOW)
+  assert.equal(cold.signals[0].kind, "cache-cold")
+  assert.match(cold.signals[0].detail, /^Idle 1m, past the 90 s cache\./)
 })
 
 test("before the expiring window the next change is the window start", () => {
@@ -372,9 +426,8 @@ test("re-deriving at nextChangeAt changes the result", () => {
   }
   assert.deepEqual(seen, [
     "healthy", "Cache 10m", "Cache 9m", "Cache 8m", "Cache 7m", "Cache 6m", "Cache 5m",
-    "Cache 4m", "Cache 3m", "Cache 2m", "Cache 1m", "Cache cold · 184k to rewrite", "Cache cold · 184k to rewrite",
+    "Cache 4m", "Cache 3m", "Cache 2m", "Cache <1m", "Cache cold · 184k to rewrite", "Cache cold · 184k to rewrite",
   ])
-  assert.equal(CACHE_EXPIRING_WINDOW_MS, 10 * MIN)
 })
 
 // --- formatting -----------------------------------------------------------

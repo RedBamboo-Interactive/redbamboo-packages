@@ -8,8 +8,17 @@ import { formatProviderUsageWindow } from "./provider-usage.ts"
 
 /** Below this much context, rewriting the cache costs too little to mention. */
 export const CACHE_MIN_CONTEXT_TOKENS = 20_000
-/** "Cache expiring" shows only in the last part of the TTL. */
-export const CACHE_EXPIRING_WINDOW_MS = 10 * 60_000
+/**
+ * "Cache expiring" shows only in the last part of the TTL: the last sixth of it, at most ten
+ * minutes (1 h -> 10 min, 5 min -> 50 s), so a short TTL does not show it after every turn.
+ */
+export const CACHE_EXPIRING_MAX_WINDOW_MS = 10 * 60_000
+export const CACHE_EXPIRING_TTL_FRACTION = 1 / 6
+
+/** How long before expiry "Cache expiring" starts, for a TTL in seconds. */
+export function cacheExpiringWindowMs(ttlSeconds: number): number {
+  return Math.min(CACHE_EXPIRING_MAX_WINDOW_MS, Math.round(ttlSeconds * 1000 * CACHE_EXPIRING_TTL_FRACTION))
+}
 /** One or two compactions are normal; from this many, early detail is mostly lost. */
 export const COMPACTION_WARNING_COUNT = 3
 /** Provider usage, percent of the most used window: muted from here... */
@@ -135,20 +144,23 @@ function cacheSignal(stats: SessionStats, now: number, changes: number[]): Sessi
   }
 
   const remaining = expiresAt - now
-  if (remaining > CACHE_EXPIRING_WINDOW_MS) {
-    changes.push(expiresAt - CACHE_EXPIRING_WINDOW_MS)
+  const expiringWindow = cacheExpiringWindowMs(ttlSeconds)
+  if (remaining > expiringWindow) {
+    changes.push(expiresAt - expiringWindow)
     return null
   }
   const minutes = Math.ceil(remaining / MINUTE)
   // The label drops a minute at each whole-minute boundary, and the last one is expiry itself.
   changes.push(expiresAt - (minutes - 1) * MINUTE)
+  // The last minute reads "<1m": a short TTL's whole window can sit inside it.
+  const underMinute = minutes <= 1
   return {
     kind: "cache-expiring",
     tone: "muted",
     icon: "ph-timer",
-    label: `Cache ${minutes}m`,
-    title: `Prompt cache expires in ${minutes} min`,
-    detail: `Send within ${minutes} min to keep it warm. After that, the next message rewrites about ${rewrite} tokens.`,
+    label: underMinute ? "Cache <1m" : `Cache ${minutes}m`,
+    title: underMinute ? "Prompt cache expires in under a minute" : `Prompt cache expires in ${minutes} min`,
+    detail: `Send within ${underMinute ? "a minute" : `${minutes} min`} to keep it warm. After that, the next message rewrites about ${rewrite} tokens.`,
   }
 }
 
