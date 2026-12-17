@@ -7,7 +7,7 @@ export type {
   AppShellBrand,
   AppShellShare,
   AppShellLink,
-  AppShellProps,
+  AppShellProps
 } from "./app-shell-types"
 export type { ShareDialogProps } from "./share-dialog"
 
@@ -20,7 +20,7 @@ export {
   registerUiSurface,
   runUiSurfaceAction,
   useUiSurface,
-  useUiSurfaces,
+  useUiSurfaces
 } from "./ui-surface"
 export type {
   UiSurfaceActionError,
@@ -28,7 +28,7 @@ export type {
   UiSurfaceInputCapability,
   UiSurfaceRegistration,
   UiSurfaceSnapshot,
-  UiSurfaceState,
+  UiSurfaceState
 } from "./ui-surface"
 export { CommandPalette, openCommandPalette } from "./command-palette"
 export { ShellLayerOutlet, ShellLayerProvider, useShellLayerTargetApp } from "./shell-layer"
@@ -41,7 +41,7 @@ export type {
   SwitcherAppLiveStatus,
   SwitcherAppLiveStatusTone,
   SwitcherAppSection,
-  SwitcherAppStatus,
+  SwitcherAppStatus
 } from "./app-switcher"
 export { AppMenu, AppHeaderPins } from "./app-menu"
 export type { AppMenuProps, AppHeaderPinsProps } from "./app-menu"
@@ -54,12 +54,12 @@ export type {
   LeafPluginCommandContext,
   LeafPluginExtensionProps,
   LeafPluginSettingsPanel,
-  LeafPluginContextMenu,
+  LeafPluginContextMenu
 } from "./leaf-plugin"
 export { PluginExtensionSlot, registerPluginExtension } from "./plugin-extension"
 export type {
   LeafPluginExtensionRegistration,
-  PluginExtensionSlotProps,
+  PluginExtensionSlotProps
 } from "./plugin-extension"
 export { ShareDialog } from "./share-dialog"
 export { useInstallPrompt } from "./use-install-prompt"
@@ -69,7 +69,7 @@ export type { AboutApp, AboutDialogProps } from "./about-dialog"
 
 export {
   FeedbackDialog,
-  collectSystemInfo,
+  collectSystemInfo
 } from "./feedback-dialog"
 export type {
   FeedbackCategory,
@@ -77,7 +77,7 @@ export type {
   FeedbackDestination,
   FeedbackSubmission,
   FeedbackResult,
-  SystemInfo,
+  SystemInfo
 } from "./feedback-types"
 export type { FeedbackDialogProps } from "./feedback-dialog"
 
@@ -95,13 +95,13 @@ export {
   getEntityEmbedHref,
   getEntityHref,
   parseEntityEmbedHref,
-  parseEntityHref,
+  parseEntityHref
 } from "./entity-links"
 export type {
   EntityEmbedDisplay,
   EntityEmbedHrefOptions,
   EntityEmbedHrefParts,
-  EntityHrefParts,
+  EntityHrefParts
 } from "./entity-links"
 
 export { createRemoteConnection, applyConnectionParams, autoConnect } from "./remote-connection"
@@ -133,7 +133,7 @@ export {
   SIGNED_OUT_EVENT,
   SIGNED_IN_EVENT,
   SESSION_REVOKED_ERROR,
-  SESSION_UPGRADE_REQUIRED_ERROR,
+  SESSION_UPGRADE_REQUIRED_ERROR
 } from "./session-renewal"
 export type { RenewalResult, RenewOptions, SessionLostReason, SessionRenewal, SessionRenewalDeps } from "./session-renewal"
 
@@ -155,7 +155,7 @@ export type {
   ExecutionIdentity,
   ExecutionTokenClient,
   ExecutionTokenResponse,
-  ExecutionTrace,
+  ExecutionTrace
 } from "./execution-token"
 
 export { TunnelSettingsPanel } from "./tunnel-settings-panel"
@@ -170,7 +170,7 @@ export type {
   LogFilter,
   LogsResponse,
   LogSummaryResponse,
-  LogStreamEvent,
+  LogStreamEvent
 } from "./log-types"
 export { LOG_LEVELS, LOG_LEVEL_SEVERITY, LOG_LEVEL_COLORS } from "./log-types"
 
@@ -184,7 +184,7 @@ export { createWebSocket, reconnectDelay, MAX_RECONNECT_MS, SESSION_REVOKED_CLOS
 export type {
   WsEvent,
   CreateWebSocketOptions,
-  WebSocketHandle,
+  WebSocketHandle
 } from "./create-websocket"
 
 export { WsEventContext, useWsSubscribe, useWsSubscribeByType } from "./ws-events"
@@ -210,12 +210,12 @@ export {
   formatContextMessage,
   resolveActiveAppIdentity,
   scrapeDOMContext,
-  VisibleAppContextCaptureError,
+  VisibleAppContextCaptureError
 } from "./nova-context"
 export type {
   ActiveAppIdentity,
   CaptureVisibleAppContextOptions,
   ContextImageAttachment,
   VisibleAppContext,
-  VisibleAppContextCaptureResult,
+  VisibleAppContextCaptureResult
 } from "./nova-context"

@@ -18,7 +18,7 @@ export {
   registerMessages,
   setUiLanguage,
   translate,
-  useUiTranslation,
+  useUiTranslation
 } from "./localization"
 export type { LocaleFormatter, MessageValues, UiLanguage } from "./localization"
 
@@ -32,7 +32,7 @@ export { Button, buttonVariants } from "./components/button"
 
 export {
   Badge,
-  badgeVariants,
+  badgeVariants
 } from "./components/badge"
 
 export {
@@ -42,7 +42,7 @@ export {
   CardTitle,
   CardAction,
   CardDescription,
-  CardContent,
+  CardContent
 } from "./components/card"
 
 export { EntityCard, EntityIdentity, queryEntityCards } from "./components/entity-card"
@@ -54,28 +54,28 @@ export type {
   EntityCardProps,
   EntityCardVisual,
   EntityCardWidth,
-  EntityIdentityProps,
+  EntityIdentityProps
 } from "./components/entity-card"
 export {
   EntityInteractionProvider,
   isPlainEntityActivation,
-  useEntityInteraction,
+  useEntityInteraction
 } from "./components/entity-interaction"
 export type {
   EntityActivationEvent,
   EntityInspectRequest,
   EntityInteractionProviderProps,
-  EntityInteractionValue,
+  EntityInteractionValue
 } from "./components/entity-interaction"
 export {
   EntityPresentationProvider,
-  useEntityCardPresentation,
+  useEntityCardPresentation
 } from "./components/entity-presentation"
 export type {
   EntityCardPresentation,
   EntityPresentationProviderProps,
   EntityPresentationRequest,
-  EntityPresentationResolver,
+  EntityPresentationResolver
 } from "./components/entity-presentation"
 
 export {
@@ -83,7 +83,7 @@ export {
   entityPickerItemMatches,
   useEntityPickerResolution,
   useEntityPickerSearch,
-  useEntityPickerSource,
+  useEntityPickerSource
 } from "./components/entity-picker-source"
 export type {
   EntityPickerItem,
@@ -95,7 +95,7 @@ export type {
   EntityPickerSearchState,
   EntityPickerSearchStatus,
   EntityPickerSource,
-  EntityPickerSourceOverride,
+  EntityPickerSourceOverride
 } from "./components/entity-picker-source"
 export { EntityPickerDialog, EntityRefField, EntityRefListField } from "./components/entity-picker"
 export type {
@@ -103,7 +103,7 @@ export type {
   EntityPickerMultipleDialogProps,
   EntityPickerSingleDialogProps,
   EntityRefFieldProps,
-  EntityRefListFieldProps,
+  EntityRefListFieldProps
 } from "./components/entity-picker"
 
 export { findUiComponents, UI_COMPONENT_CATALOG } from "./component-catalog"
@@ -122,7 +122,7 @@ export {
   nodeColor,
   nodeIconClass,
   nodeIdentity,
-  platformNodeIcon,
+  platformNodeIcon
 } from "./components/node-identity"
 export type { NodeColorChoice, NodeIconChoice, NodeIdentity, NodeLook } from "./components/node-identity"
 export {
@@ -135,7 +135,7 @@ export {
   runOnSessionDefaultNodeId,
   runOnStatusWords,
   runOnUnavailableReason,
-  runOnView,
+  runOnView
 } from "./components/run-on-choice-core"
 export type { RunOnCapability, RunOnNode, RunOnOption, RunOnView } from "./components/run-on-choice-core"
 export type {
@@ -144,7 +144,7 @@ export type {
   ProtectedValueKind,
   ProtectedValueStatus,
   ProtectedValueProtection,
-  ProtectedValueVerification,
+  ProtectedValueVerification
 } from "./components/protected-value-field"
 
 export {
@@ -152,7 +152,7 @@ export {
   TabsList,
   TabsTrigger,
   TabsContent,
-  tabsListVariants,
+  tabsListVariants
 } from "./components/tabs"
 
 export {
@@ -163,7 +163,7 @@ export {
   SelectLabel,
   SelectSeparator,
   SelectTrigger,
-  SelectValue,
+  SelectValue
 } from "./components/select"
 
 export { Separator } from "./components/separator"
@@ -177,7 +177,7 @@ export {
   PopoverDescription,
   PopoverHeader,
   PopoverTitle,
-  PopoverTrigger,
+  PopoverTrigger
 } from "./components/popover"
 
 export {
@@ -194,7 +194,7 @@ export {
   DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
+  DropdownMenuSubContent
 } from "./components/dropdown-menu"
 
 export { ContextMenu, ContextMenuTrigger, ContextMenuContent } from "./components/context-menu"
@@ -205,7 +205,7 @@ export {
   RowActionsMenu,
   useContextMenuConfig,
   useContextMenuEnabled,
-  useContextTarget,
+  useContextTarget
 } from "./components/action-menu"
 export type { ActionMenuItemsProps, RowActionsMenuProps } from "./components/action-menu"
 export { ContextMenuHost } from "./components/context-menu-host"
@@ -225,7 +225,7 @@ export {
   normalizeContextMenuEntries,
   registerBuiltinContextMenuProviders,
   registerContextMenuProvider,
-  registerContextTarget,
+  registerContextTarget
 } from "./context-menu-core"
 export type {
   ContextMenuCommandInfo,
@@ -242,13 +242,13 @@ export type {
   FileSubject,
   LinkSubject,
   MediaSubject,
-  SelectionSubject,
+  SelectionSubject
 } from "./context-menu-core"
 
 export {
   Collapsible,
   CollapsibleTrigger,
-  CollapsibleContent,
+  CollapsibleContent
 } from "./components/collapsible"
 
 export {
@@ -259,14 +259,14 @@ export {
   TableHead,
   TableRow,
   TableCell,
-  TableCaption,
+  TableCaption
 } from "./components/table"
 
 export {
   ModalBase,
   ModalHeader,
   ModalSection,
-  ModalFooter,
+  ModalFooter
 } from "./components/modal"
 
 export type {
@@ -274,19 +274,19 @@ export type {
   ModalBaseProps,
   ModalHeaderProps,
   ModalSectionProps,
-  ModalFooterProps,
+  ModalFooterProps
 } from "./components/modal"
 
 export {
   Tooltip,
   TooltipTrigger,
   TooltipContent,
-  TooltipProvider,
+  TooltipProvider
 } from "./components/tooltip"
 
 export {
   ScrollArea,
-  ScrollBar,
+  ScrollBar
 } from "./components/scroll-area"
 
 export {
@@ -300,7 +300,7 @@ export {
   DialogPortal,
   DialogSearchField,
   DialogTitle,
-  DialogTrigger,
+  DialogTrigger
 } from "./components/dialog"
 
 export type { DialogMotion } from "./components/dialog"
@@ -311,7 +311,7 @@ export {
   dismissToast,
   toast,
   updateToast,
-  useToast,
+  useToast
 } from "./components/toast"
 
 export type {
@@ -321,7 +321,7 @@ export type {
   ToastInput,
   ToastOptions,
   ToastUpdate,
-  ToastVariant,
+  ToastVariant
 } from "./components/toast"
 
 export { NavTabs, NavTab, navTabClass } from "./components/nav-tabs"
@@ -341,7 +341,7 @@ export type {
   MediaViewerContext,
   MediaViewerItem,
   MediaViewerProps,
-  MediaViewerSlot,
+  MediaViewerSlot
 } from "./components/media-viewer"
 export type { MediaViewerZoom } from "./components/media-viewer-gestures"
 
@@ -357,7 +357,7 @@ export {
   DockPanel,
   useDockController,
   useDockPanel,
-  useIsInDockPanel,
+  useIsInDockPanel
 } from "./components/dock/dock"
 export type {
   DockController,
@@ -366,7 +366,7 @@ export type {
   DockPanelHandle,
   DockPanelInfo,
   DockPanelOptions,
-  DockPanelProps,
+  DockPanelProps
 } from "./components/dock/dock"
 export {
   DOCK_CENTER_FLOOR,
@@ -374,7 +374,7 @@ export {
   DOCK_ZONES,
   dockStorageKey,
   parseLayout as parseDockLayout,
-  sanitizeLayout as sanitizeDockLayout,
+  sanitizeLayout as sanitizeDockLayout
 } from "./components/dock/layout"
 export type { DockAffinity, DockGroup, DockLane, DockLayout, DockTarget, DockZone } from "./components/dock/layout"
 export { DockDropIndicator } from "./components/dock/drop-indicator"
@@ -387,13 +387,13 @@ export { FilterBar, FilterPillGroup } from "./components/filter-bar"
 export type {
   FilterBarProps,
   FilterPillGroupProps,
-  FilterPillOption,
+  FilterPillOption
 } from "./components/filter-bar"
 
 export {
   ResizablePanelGroup,
   ResizablePanel,
-  ResizableHandle,
+  ResizableHandle
 } from "./components/resizable"
 
 export { PanelHeader, panelHeaderVariants } from "./components/panel-header"
@@ -410,11 +410,11 @@ export {
   RbBarChart,
   RbAreaChart,
   RbDonutChart,
-  CHART_PALETTE,
+  CHART_PALETTE
 } from "./components/charts"
 
 export type {
   BarChartSeries,
   AreaChartSeries,
-  DonutSegment,
+  DonutSegment
 } from "./components/charts"
