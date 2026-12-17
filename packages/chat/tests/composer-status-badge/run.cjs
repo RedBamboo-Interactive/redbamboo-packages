@@ -150,6 +150,39 @@ async function main() {
       check("red: provider recovery badge, its Reconnect link in the popover")
     }
 
+    // ── Text never runs under the badge: overflowing, unbroken, scrolled, narrow ──
+    {
+      const { page, errors } = await open("red")
+      const textarea = page.locator('[data-slot="composer"] textarea')
+      const texts = {
+        lines: Array.from({ length: 40 }, (_, i) => `line ${i} ` + "lorem ipsum dolor sit amet ".repeat(3)).join("\n"),
+        unbroken: "x".repeat(600),
+        url: "https://example.com/" + "a1b2c3d4".repeat(60),
+      }
+      for (const width of [1100, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        for (const [name, text] of Object.entries(texts)) {
+          await textarea.fill(text)
+          for (const position of ["top", "bottom"]) {
+            const m = await textarea.evaluate((element, position) => {
+              element.scrollTop = position === "top" ? 0 : element.scrollHeight
+              const rect = element.getBoundingClientRect()
+              const badge = document.querySelector('[data-slot="session-status-badge"]').getBoundingClientRect()
+              // The content box's right edge, after any scrollbar and the right padding.
+              const contentRight = rect.left + element.clientLeft + element.clientWidth - parseFloat(getComputedStyle(element).paddingRight)
+              return { contentRight, badgeLeft: badge.left, horizontal: element.scrollWidth > element.clientWidth }
+            }, position)
+            assert(m.contentRight <= m.badgeLeft, `${width}px ${name} ${position}: text reaches ${m.contentRight}, badge starts at ${m.badgeLeft}`)
+            assert(!m.horizontal, `${width}px ${name}: no horizontal scroll`)
+          }
+        }
+      }
+      await page.setViewportSize({ width: 1100, height: 900 })
+      assert.deepEqual(errors, [])
+      await page.close()
+      check("no overlap: 40 lines, an unbroken word and a long URL, scrolled top and bottom, at 1100px and 390px")
+    }
+
     // ── Many: worst tone wins, popover lists them all ────────────────────────
     {
       const { page, errors } = await open("many")
