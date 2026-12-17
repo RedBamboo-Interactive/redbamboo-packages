@@ -1,0 +1,25 @@
+/*
+ * The design tokens and class sources of shared cards (./share-runtime.tsx), for a host that builds the card
+ * runtime's own stylesheet. The stylesheet is loaded into each card's shadow root, so nothing here reaches the
+ * host page. Use it after Tailwind, then give :host the token values in the host page's palette:
+ *
+ *   @import "tailwindcss";
+ *   @import "@redbamboo/chat/cards/share-runtime.css";
+ *   :host { --background: ...; --foreground: ...; --primary: ...; ... }
+ *
+ * Inside a shadow root `:root` matches nothing, so the palettes in tokens.css stay inert and :host decides.
+ */
+@import "@redbamboo/ui/tokens.css";
+
+/* Every class a card can render: the card components, the lightbox, and the UI components cards use. */
+@source "./";
+@source "../components/media-lightbox.tsx";
+@source "../../node_modules/@redbamboo/ui/src/components/badge.tsx";
+@source "../../node_modules/@redbamboo/ui/src/components/button.tsx";
+@source "../../node_modules/@redbamboo/ui/src/components/card.tsx";
+@source "../../node_modules/@redbamboo/ui/src/components/input.tsx";
+@source "../../node_modules/@redbamboo/ui/src/components/label.tsx";
+@source "../../node_modules/@redbamboo/ui/src/components/separator.tsx";
+@source "../../node_modules/@redbamboo/ui/src/components/slider.tsx";
+@source "../../node_modules/@redbamboo/ui/src/components/switch.tsx";
+@source "../../node_modules/@redbamboo/ui/src/components/table.tsx";

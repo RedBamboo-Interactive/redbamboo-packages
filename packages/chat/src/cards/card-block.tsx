@@ -19,8 +19,14 @@ const clock = (iso: string) => {
  * While its message streams it renders progressively with inputs disabled and stores nothing. Once complete,
  * every change goes to the host (debounced there), and a remote revision (a reload, another client) re-mounts it
  * with that state. Send is the person's own turn, through the host.
+ *
+ * Without a host (a public share), `initialState` opens the card where its person left it: the viewer can play with
+ * it locally, nothing is stored and Send stays unavailable. A host's stored state always wins over it.
  */
-export const CardBlock = memo(function CardBlock({ source, messageKey, blockKey, streaming, resolveMediaSrc }: ChatBlockProps) {
+export const CardBlock = memo(function CardBlock({ source, messageKey, blockKey, streaming, resolveMediaSrc, initialState: seeded }: ChatBlockProps & {
+  /** Renderer state (`$name` keys) to open on when no host stores this card. */
+  initialState?: Record<string, unknown>
+}) {
   const host = useCardHost()
   const key = useMemo<CardKey | null>(
     () => (host && messageKey && !streaming ? { messageKey, blockKey } : null),
@@ -35,7 +41,7 @@ export const CardBlock = memo(function CardBlock({ source, messageKey, blockKey,
   if (loaded?.remote && loaded.revision > remoteSeen.current) remoteSeen.current = loaded.revision
   const mountKey = streaming ? "streaming" : `${blockKey}:${remoteSeen.current}`
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const initialState = useMemo(() => (streaming ? undefined : loaded?.state), [mountKey])
+  const initialState = useMemo(() => (streaming ? undefined : loaded?.state ?? (key ? undefined : seeded)), [mountKey])
 
   const title = useMemo(() => cardTitle(source), [source])
   const latest = useRef<Record<string, unknown>>(initialState ?? {})

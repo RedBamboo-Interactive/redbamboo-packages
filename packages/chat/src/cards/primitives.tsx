@@ -1,5 +1,5 @@
 import { cn } from "@redbamboo/ui"
-import { openMediaGallery } from "../components/streaming-text"
+import { openMediaGallery } from "../components/media-lightbox"
 
 /**
  * Pieces shared by Agent-written cards and the native question card. No OpenUI here: the question card renders

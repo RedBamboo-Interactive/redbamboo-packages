@@ -38,7 +38,7 @@ import { CardMediaContext, CardSendContext, CardStatusContext, FieldLabel, ITEM_
 import { progressRatio, sparklinePath, trendPoints } from "./chart-data"
 import { Calendar, DateField, ImageCompare, Rank } from "./interactive"
 import { MapCard } from "./map"
-import { openMediaGallery } from "../components/streaming-text"
+import { openMediaGallery } from "../components/media-lightbox"
 import { IMAGE_OPTION_GRID, ImageOptionTile, openImageOptions } from "./primitives"
 
 /*

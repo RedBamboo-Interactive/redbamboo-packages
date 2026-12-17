@@ -92,6 +92,15 @@
     "./cards/library": {
       "types": "./src/cards/library.tsx",
       "default": "./src/cards/library.tsx"
+    },
+    "./cards/share-runtime": {
+      "types": "./src/cards/share-runtime.tsx",
+      "default": "./src/cards/share-runtime.tsx"
+    },
+    "./cards/share-runtime.css": "./src/cards/share-runtime.css",
+    "./block-key": {
+      "types": "./src/lib/block-key.ts",
+      "default": "./src/lib/block-key.ts"
     }
   },
   "files": [
