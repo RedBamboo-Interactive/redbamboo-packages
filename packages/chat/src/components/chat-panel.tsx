@@ -984,7 +984,8 @@ export function ChatPanel(props: ChatPanelProps) {
           growth and the mobile keyboard can all resize it independently. */}
       <div className="relative flex-1 min-h-0">
         <div ref={scrollRef} onScroll={handleScroll} className="h-full overflow-y-auto overflow-x-hidden py-3">
-          <div ref={contentRef} className="max-w-3xl mx-auto px-4 min-w-0">
+          {/* Desktop message actions sit in the gutters beside the transcript. */}
+          <div ref={contentRef} className="max-w-3xl mx-auto px-4 md:px-8 min-w-0">
             {(startIndex > 0 || hasEarlierMessages) && (
               <button
                 onClick={revealEarlier}
