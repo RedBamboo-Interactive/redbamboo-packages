@@ -1,4 +1,4 @@
-import { useUiTranslation } from "@redbamboo/ui"
+import { useUiText } from "./localization"
 import type { ReactNode } from "react"
 import {
   cn,
@@ -46,7 +46,7 @@ function AboutDialog({
   onOpenChange,
   banner,
 }: AboutDialogProps) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   const hasUpdate = latestVersion && latestVersion !== app.version
 
   return (

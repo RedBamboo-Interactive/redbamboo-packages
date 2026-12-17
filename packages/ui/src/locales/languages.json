@@ -1,0 +1,32 @@
+{
+  "source": "en",
+  "missing": "Text unavailable",
+  "glossary": "localization-glossary.md",
+  "languages": [
+    {
+      "tag": "en",
+      "name": "English",
+      "fallback": [],
+      "register": "Direct, plain English. Use sentence case."
+    },
+    {
+      "tag": "fr",
+      "name": "Français",
+      "fallback": [
+        "en"
+      ],
+      "register": "Address the reader as « vous ». Use French typographic apostrophes."
+    }
+  ],
+  "pseudo": {
+    "tag": "en-XA",
+    "name": "Pseudo-English",
+    "fallback": [
+      "en"
+    ]
+  },
+  "draftRules": {
+    "de": "Address the reader as « Sie ».",
+    "es": "Address the reader as « usted »."
+  }
+}

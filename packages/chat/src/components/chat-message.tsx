@@ -1,5 +1,5 @@
-import { getLocaleFormatter, useUiTranslation } from "@redbamboo/ui"
-import { translateUi } from "../localization"
+import { getLocaleFormatter } from "@redbamboo/ui"
+import { translateUi, useUiText } from "../localization"
 import { EventQueueStatusBar, type ResolveEventQueueStatus } from "./event-queue-status"
 import { memo, useState, useRef, useEffect, useCallback, useContext } from "react"
 import Markdown from "react-markdown"
@@ -258,7 +258,7 @@ export const ChatMessage = memo(function ChatMessage({
   jobs,
   onStopJob,
 }: ChatMessageProps) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   // Entrance is a mount-time decision. Queue reconciliation can remove the
   // outgoing bridge immediately after this row mounts; changing the prop then
   // must not start (or cancel) an animation on an already-present message.
@@ -1029,7 +1029,7 @@ interface PartNavigation {
 }
 
 function PartNavigationControls({ navigation }: { navigation: PartNavigation }) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const { position, total, onStep } = navigation
   // aria-disabled rather than disabled: a button that disables under focus
   // drops focus out of the dialog, and the arrow keys would stop working.
@@ -1097,7 +1097,7 @@ function childKey(part: MessagePart, siblings: readonly MessagePart[]): string {
  * children. The path is kept by identity, so live updates never reset it.
  */
 export function PartModal(props: PartModalProps) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const { part, pairedResult, open, navigation } = props
   const [scope, setScope] = useState(props.toolDetailScopeKey)
   const [scopeChanged, setScopeChanged] = useState(false)
@@ -1189,7 +1189,7 @@ function PartModalView({ part, job, onStopJob, pairedResult, open, onClose, navi
   breadcrumb?: React.ReactNode
   background?: React.ReactNode
 }) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const onKeyDown = navigation ? (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isEditableTarget(e.target) || isInMenu(e.target)) return
@@ -1554,7 +1554,7 @@ function PlanCard({ onExecute, permissionMode, planText, resolveImageSrc }: {
   planText?: string
   resolveImageSrc?: (src: string) => string | undefined
 }) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const alreadyExecuting = permissionMode === "bypassPermissions"
   const [showPlan, setShowPlan] = useState(false)
 
@@ -1753,7 +1753,7 @@ function MessageMetadata({ block, inline, trigger = true, open: openProp, onOpen
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const [ownOpen, setOwnOpen] = useState(false)
   const open = openProp ?? ownOpen
   const setOpen = onOpenChange ?? setOwnOpen
@@ -1900,7 +1900,7 @@ function visibleMessageText(row: HTMLElement | null, messageId: string): string 
 
 /** The message's ⋮ in its hover rail: the same items as its context menu. */
 function MessageActionsMenu({ getEntries }: { getEntries: () => ContextMenuEntry[] }) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const [entries, setEntries] = useState<ContextMenuEntry[] | null>(null)
   return (
     <DropdownMenu onOpenChange={next => { if (next) setEntries(getEntries()) }}>
@@ -1920,7 +1920,7 @@ function MessageActionsMenu({ getEntries }: { getEntries: () => ContextMenuEntry
 
 /** A long value (an outfit description) folded to one line until asked for. */
 function FoldedMetaRow({ label, value }: { label: string; value: string }) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const [open, setOpen] = useState(false)
   return (
     <div data-slot="message-info-folded-row" className="flex justify-between items-baseline gap-4 text-xs">
@@ -1948,7 +1948,7 @@ function MetaRow({ label, value, mono }: { label: string; value: string; mono?: 
 }
 
 function TaskNotificationSquare({ notification }: { notification: TaskNotification }) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const [open, setOpen] = useState(false)
   const failed = notification.status !== "completed"
 

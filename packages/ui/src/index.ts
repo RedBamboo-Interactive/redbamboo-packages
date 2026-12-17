@@ -9,13 +9,15 @@ export type { UiEnvironment } from "./ui-environment"
 
 export {
   detectUiLanguage,
+  enablePseudoLocale,
+  getAvailableUiLanguages,
   getLocaleFormatter,
   getUiLanguage,
+  getUiLanguageChoice,
   isUiLanguage,
   registerMessages,
   setUiLanguage,
   translate,
-  UI_LANGUAGES,
   useUiTranslation,
 } from "./localization"
 export type { LocaleFormatter, MessageValues, UiLanguage } from "./localization"

@@ -1,4 +1,4 @@
-import { useUiTranslation } from "@redbamboo/ui"
+import { useUiText } from "./localization"
 import {
   useState,
   useEffect,
@@ -88,7 +88,7 @@ export function CommandPalette({
   onOpenChange,
   placeholder = "Search commands…",
 }: CommandPaletteProps) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   const [internalOpen, setInternalOpen] = useState(false)
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : internalOpen

@@ -1,0 +1,4 @@
+{
+  "dismissNotification": "Accessible name for the close button on a toast notification.",
+  "notifications": "Label for the live region that announces toast notifications."
+}

@@ -1,4 +1,4 @@
-import { useUiTranslation } from "@redbamboo/ui"
+import { useUiText } from "./localization"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import {
   cn,
@@ -120,7 +120,7 @@ function PinnedAppButton({
   onSelect: () => void
   onUnpin?: () => void
 }) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   const ref = useRef<HTMLButtonElement>(null)
   useContextTarget(ref, () => onUnpin
     ? [{ id: "app-menu-unpin", label: uiText("unpinFromHeader"), icon: "ph-bold ph-push-pin-slash", run: onUnpin }]
@@ -181,7 +181,7 @@ interface RowHandlers {
 }
 
 function PinToggle({ app, pinned, onToggle }: { app: SwitcherApp; pinned: boolean; onToggle: () => void }) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   return (
     <button
       type="button"
@@ -372,7 +372,7 @@ function GroupHeading({
   locked?: boolean
   onToggle?: () => void
 }) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   const text = (
     <>
       <span>{label}</span>
@@ -422,7 +422,7 @@ function AppMenu({
   onCollapsedGroupsChange,
   children: triggerChildren,
 }: AppMenuProps) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const isOpen = open ?? uncontrolledOpen
   const [query, setQuery] = useState("")
@@ -761,7 +761,7 @@ export interface AppHeaderPinsProps {
 
 /** Pinned apps as icon buttons on the header bar, after the app chip. Renders nothing without pins. */
 function AppHeaderPins({ apps, pinnedIds, onPinnedChange }: AppHeaderPinsProps) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   const pinned = useMemo(() => resolvePinnedApps(apps, pinnedIds), [apps, pinnedIds])
   if (pinned.length === 0) return null
   return (

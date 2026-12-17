@@ -1,4 +1,4 @@
-import { useUiTranslation } from "@redbamboo/ui"
+import { useUiText } from "../localization"
 import { useEffect, useRef, useState } from "react"
 import { Input, ModalBase, ModalHeader } from "@redbamboo/ui"
 
@@ -46,7 +46,7 @@ export function ConversationSearchDialog({
   ariaLabel = "Search conversations",
   minQueryLength = 2,
 }: ConversationSearchDialogProps) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<ConversationSearchResult[]>([])
   const [searching, setSearching] = useState(false)

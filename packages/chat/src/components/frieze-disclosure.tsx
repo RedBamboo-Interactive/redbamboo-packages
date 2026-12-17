@@ -1,5 +1,5 @@
+import { useUiText } from "../localization"
 import type { CSSProperties } from "react"
-import { useUiTranslation } from "@redbamboo/ui"
 import { pulseState } from "../lib/frieze-presentation"
 import { PART_COLOR } from "../lib/part-colors"
 
@@ -13,7 +13,7 @@ export function FriezeDisclosure({ count, eventOnly = false, failed = 0, working
   pulse?: boolean
   needsAttention?: boolean
 }) {
-  const { t } = useUiTranslation("chat")
+  const { t } = useUiText()
   if (pulse) {
     const state = pulseState(count, !!workingColor, needsAttention)
     if (!state) return null

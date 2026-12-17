@@ -1,0 +1,5 @@
+{
+  "user": "Label for the account control in the header, as a noun.",
+  "switchApp": "Accessible name for the app switcher.",
+  "switchApp2": "Command palette action that opens the app switcher."
+}

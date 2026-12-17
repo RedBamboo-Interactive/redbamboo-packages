@@ -1,4 +1,4 @@
-import { useUiTranslation } from "@redbamboo/ui"
+import { useUiText } from "../localization"
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react"
 import { composerDelivery } from "../lib/composer-delivery"
 import type { ActivityStatusItem, BackgroundTaskInfo, ChatInputPart, ChatPanelProps, ImageAttachment, MessageBlock as MessageBlockType, MessagePart, OutgoingMessageDraft, SendOptions, UploadedAttachment } from "../types"
@@ -52,7 +52,7 @@ function hasExitPlanPart(block: MessageBlockType): boolean {
 }
 
 export function ChatPanel(props: ChatPanelProps) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const internal = useChatStream(props.backend ?? null)
 
   const sourceMessages = props.messages ?? internal.messages

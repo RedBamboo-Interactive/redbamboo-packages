@@ -1,4 +1,4 @@
-import { useUiTranslation } from "@redbamboo/ui"
+import { useUiText } from "./localization"
 import { useState, useCallback, useEffect, useRef } from "react"
 import {
   Button,
@@ -46,7 +46,7 @@ function ShellCommands({
   install: () => void
   switchAppEnabled: boolean
 }) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   const { user, logout } = useAuth()
 
   useCommand("app-shell:sign-out", {
@@ -115,7 +115,7 @@ function openExternalLink(url: string) {
 }
 
 function LinkCommand({ link }: { link: AppShellLink }) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   useCommand(`app-shell:link-${link.id}`, {
     label: uiText("open2", { v0: link.label }),
     description: link.description ?? `Open ${link.label} in a new tab`,
@@ -127,7 +127,7 @@ function LinkCommand({ link }: { link: AppShellLink }) {
 }
 
 function SuiteAppCommand({ app, enabled }: { app: (typeof SUITE_APPS)[number]; enabled: boolean }) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   useCommand(`app-shell:open-${app.name.toLowerCase()}`, {
     label: uiText("open2", { v0: app.name }),
     description: uiText("port", { v0: app.description, v1: app.port }),
@@ -155,7 +155,7 @@ function SuiteAppCommands() {
 }
 
 function ProvidedAppCommand({ app }: { app: SwitcherApp }) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   useCommand(`app-shell:open-${app.id}`, {
     label: uiText("open2", { v0: app.name }),
     description: app.description
@@ -200,7 +200,7 @@ function AppShellInner({
   onAppMenuOpenChange,
   aboutBanner,
 }: AppShellProps) {
-  const { t: uiText } = useUiTranslation("utility")
+  const { t: uiText } = useUiText()
   const { user } = useAuth()
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const [appMenuOpen, setAppMenuOpen] = useState(false)

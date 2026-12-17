@@ -1,4 +1,4 @@
-import { useUiTranslation } from "@redbamboo/ui"
+import { useUiText } from "../localization"
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, forwardRef, useImperativeHandle } from "react"
 import type { AttachmentTransport, DraftAttachment, ImageAttachment, SendOptions, SessionHealthProps, UploadedAttachment } from "../types"
 import { AttachmentCard } from "./attachment-card"
@@ -149,7 +149,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   draftStorageKey,
   sessionHealth,
 }, ref) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const environment = useUiEnvironment()
   const health = useSessionHealth(sessionHealth?.stats, sessionHealth?.providerUsage)
   const showHealth = !!sessionHealth && health.signals.length > 0

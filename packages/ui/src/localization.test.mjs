@@ -2,6 +2,10 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {
   detectUiLanguage,
+  enablePseudoLocale,
+  getAvailableUiLanguages,
+  getUiLanguage,
+  getUiLanguageChoice,
   getLocaleFormatter,
   registerMessages,
   setUiLanguage,
@@ -9,8 +13,11 @@ import {
 } from "./localization.ts"
 
 test("detects the first supported browser language", () => {
-  assert.equal(detectUiLanguage(["de-CH", "FR-ch", "en-US"]), "fr")
-  assert.equal(detectUiLanguage(["en-GB", "fr"]), "en")
+  registerMessages("shell", { en: { title: "Leaf settings" } }, {
+    fr: { coverage: 100, load: async () => ({ default: { title: "Paramètres Leaf" } }) },
+  })
+  assert.equal(detectUiLanguage(["de-CH", "FR-ch", "en-US"]), "fr-CH")
+  assert.equal(detectUiLanguage(["en-GB", "fr"]), "en-GB")
   assert.equal(detectUiLanguage(["de-CH"]), "en")
 })
 
@@ -42,4 +49,50 @@ test("late plugin registration uses the active locale and English fallback", asy
   await setUiLanguage("en")
   assert.equal(translate("fixture", "files", { count: 1 }), "1 file")
   assert.equal(getLocaleFormatter().number(1.5), "1.5")
+})
+
+test("loads only supported catalogue parents and keeps the latest language choice", async () => {
+  const calls = []
+  let resolveFrench
+  const french = new Promise(resolve => { resolveFrench = resolve })
+  registerMessages("shell", { en: { title: "Leaf settings", sourceOnly: "Settings" } }, {
+    fr: { coverage: 50, load: () => {
+      calls.push("fr")
+      return french
+    } },
+    de: { coverage: 50, load: async () => {
+      calls.push("de")
+      return { default: { title: "Leaf-Einstellungen" } }
+    } },
+  })
+  assert.deepEqual(calls, [])
+  const first = setUiLanguage("fr-CH")
+  await setUiLanguage("en")
+  resolveFrench({ default: { title: "Paramètres Leaf" } })
+  await first
+  assert.equal(getUiLanguage(), "en")
+  assert.equal(translate("shell", "title"), "Leaf settings")
+  assert.equal(translate("shell", "sourceOnly"), "Settings")
+  await setUiLanguage("fr-CH")
+  assert.equal(translate("shell", "title"), "Paramètres Leaf")
+  assert.equal(getUiLanguageChoice(), "fr")
+  assert.deepEqual(calls, ["fr"])
+  assert.equal(getAvailableUiLanguages().find(option => option.language === "fr").name, "Français")
+  assert.equal(getAvailableUiLanguages().some(option => option.language === "de"), false)
+})
+
+test("generates a pseudo locale without modifying ICU syntax or interpolated values", async () => {
+  registerMessages("pseudo-fixture", { en: {
+    welcome: "Hello, {name}",
+    files: "{count, plural, one {# file} other {# files}}",
+  } })
+  assert.equal(getAvailableUiLanguages().some(option => option.language === "en-XA"), false)
+  enablePseudoLocale()
+  await setUiLanguage("en-XA")
+  const welcome = translate("pseudo-fixture", "welcome", { name: "Leaf" })
+  assert.match(welcome, /^⟦[^,]+, Leaf⟧$/)
+  assert.ok(welcome.length > "Hello, Leaf".length)
+  assert.match(translate("pseudo-fixture", "files", { count: 2 }), /^⟦2 .+⟧$/)
+  assert.equal(getAvailableUiLanguages().filter(option => option.language === "en-XA").length, 1)
+  await setUiLanguage("en")
 })

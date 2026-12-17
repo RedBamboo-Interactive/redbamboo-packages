@@ -1,4 +1,4 @@
-import { useUiTranslation } from "@redbamboo/ui"
+import { useUiText } from "../localization"
 import type { ComponentProps } from "react"
 import { ActionMenuItems, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, type ContextMenuEntry } from "@redbamboo/ui"
 
@@ -14,7 +14,7 @@ export interface ConversationActionsMenuProps {
  * the header and the list cannot drift.
  */
 export function ConversationActionsMenu({ entries, triggerRef }: ConversationActionsMenuProps) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger

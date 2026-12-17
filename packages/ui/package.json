@@ -19,7 +19,8 @@
       "default": "./src/components/property-editor.tsx"
     },
     "./tokens.css": "./src/tokens.css",
-    "./check-ui-copy": "./scripts/check-ui-copy.cjs"
+    "./check-ui-copy": "./scripts/check-ui-copy.cjs",
+    "./check-locales": "./scripts/check-locales.cjs"
   },
   "files": [
     "dist",
@@ -31,7 +32,7 @@
     "dev": "vite build --watch",
     "typecheck": "tsc --noEmit",
     "lint": "echo ok",
-    "test": "node --experimental-strip-types --test \"src/**/*.test.mjs\"",
+    "test": "pnpm locales:check && node --experimental-strip-types --test \"src/**/*.test.mjs\"",
     "test:browser": "node tests/media-overlays/run.mjs",
     "test:entity-picker": "node tests/entity-picker/run.mjs",
     "test:protected-value-field": "node tests/protected-value-field/run.mjs",
@@ -40,7 +41,10 @@
     "test:context-menu": "node tests/context-menu/run.mjs",
     "test:toast": "node tests/toast/run.mjs",
     "test:run-on-choice": "node tests/run-on-choice/run.mjs",
-    "clean": "rimraf dist"
+    "clean": "rimraf dist",
+    "locales:check": "node -e \"require('./scripts/check-locales.cjs').checkLocales()\"",
+    "locales:sync": "node -e \"require('./scripts/check-locales.cjs').checkLocales({ write: true, args: process.argv.slice(1) })\" --",
+    "locales:draft": "node -e \"require('./scripts/check-locales.cjs').draftLocale(process.argv[1])\" --"
   },
   "peerDependencies": {
     "@base-ui/react": "^1.4.0",
@@ -56,7 +60,8 @@
     "i18next": "^25.10.10",
     "i18next-icu": "^2.7.1",
     "react-i18next": "^16.6.6",
-    "tailwind-merge": "^3.5.0"
+    "tailwind-merge": "^3.5.0",
+    "@formatjs/icu-messageformat-parser": "^3.5.23"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -65,5 +70,11 @@
     "typescript": "~5.9.3",
     "vite": "^8.0.1",
     "vite-plugin-dts": "^4.5.4"
+  },
+  "imports": {
+    "#pseudo-localization": "./src/pseudo-localization.ts"
+  },
+  "leafLocalization": {
+    "core": true
   }
 }

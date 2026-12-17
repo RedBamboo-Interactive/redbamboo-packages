@@ -1,5 +1,4 @@
-import { useUiTranslation } from "@redbamboo/ui"
-import { translateUi } from "../localization"
+import { translateUi, useUiText } from "../localization"
 import { useEffect, useId, useMemo, useState } from "react"
 import { Popover, PopoverContent, PopoverTrigger } from "@redbamboo/ui"
 import type { SessionHealthProps } from "../types"
@@ -67,7 +66,7 @@ interface SessionHealthPillProps extends Omit<SessionHealthProps, "stats" | "pro
  * with a +N count, opening a popover that lists every signal.
  */
 export function SessionHealthPill({ health, sessionLabel, onOpenDetails, onStartFresh, onCompact }: SessionHealthPillProps) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const [open, setOpen] = useState(false)
   const titleId = useId()
   const [top, ...rest] = health.signals
@@ -145,7 +144,7 @@ export function SessionHealthPill({ health, sessionLabel, onOpenDetails, onStart
 }
 
 function SignalRow({ signal, onAction }: { signal: SessionHealthSignal; onAction?: () => void }) {
-  const { t: uiText } = useUiTranslation("chat")
+  const { t: uiText } = useUiText()
   const action = signal.action ? ACTIONS[signal.action] : null
   const percent = signal.progress != null ? Math.round(signal.progress * 100) : null
   return (
