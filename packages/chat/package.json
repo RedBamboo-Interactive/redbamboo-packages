@@ -41,6 +41,10 @@
       "types": "./src/lib/chat-status.ts",
       "default": "./src/lib/chat-status.ts"
     },
+    "./session-health": {
+      "types": "./src/lib/session-health.ts",
+      "default": "./src/lib/session-health.ts"
+    },
     "./provider-retry": {
       "types": "./src/lib/provider-retry.ts",
       "default": "./src/lib/provider-retry.ts"

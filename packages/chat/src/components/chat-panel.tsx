@@ -880,6 +880,7 @@ export function ChatPanel(props: ChatPanelProps) {
       renderInlineAction={inlineAction}
       renderComposerAttachments={renderComposerAttachments}
       renderAttachmentActions={renderAttachmentActions}
+      sessionHealth={props.sessionHealth}
     />
   )
 

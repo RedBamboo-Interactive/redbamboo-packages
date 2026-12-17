@@ -402,7 +402,15 @@ export interface PromptCacheUsage {
   partial?: boolean
   /** One provider request, which may be part of a user turn. */
   latestRequest?: PromptCacheCounts | null
+  /** ISO time of the latest provider request, which refreshes the cache. */
+  lastRequestAt?: string | null
+  /** How long the provider keeps an idle cache. Null when the provider does not say. */
+  ttlSeconds?: number | null
+  /** Set when something has already discarded the cache, whatever the time. */
+  invalidatedBy?: PromptCacheInvalidation | null
 }
+
+export type PromptCacheInvalidation = "model-changed" | "tools-changed" | "system-prompt-changed" | "compacted"
 
 export interface SessionStats {
   name?: string | null
@@ -420,6 +428,8 @@ export interface SessionStats {
   promptCache?: PromptCacheUsage | null
   contextTokens?: number | null
   contextWindow?: number | null
+  /** How many times the conversation has been compacted. */
+  compactionCount?: number | null
   effort?: string | null
   qualityTier?: string | null
   provider?: string | null
@@ -430,6 +440,21 @@ export interface SessionStats {
   supportedAccessLevels?: AccessLevel[] | null
   /** Hard cap set when the session started; levels above it cannot be chosen. */
   maxAccessLevel?: AccessLevel | null
+}
+
+/**
+ * What the composer's session health pill reads, and what its popover can do. Each callback
+ * enables its control; without one the control is not shown.
+ */
+export interface SessionHealthProps {
+  stats: SessionStats | null
+  providerUsage?: ProviderUsageSnapshot | null
+  /** The popover footer's "Session details". Hosts open their session stats modal. */
+  onOpenDetails?: () => void
+  /** "Start fresh with handoff" on the compaction row. */
+  onStartFresh?: () => void
+  /** "Compact now" on the context row. */
+  onCompact?: () => void
 }
 
 /**
@@ -1212,6 +1237,11 @@ export interface ChatPanelProps extends ToolDetailProps {
   queuedEventsWait?: boolean
   /** Opt-in sender treatment for prose-led experiences such as roleplay. */
   senderPresentation?: "compact" | "portrait"
+  /**
+   * Shows a session health pill at the composer's bottom left when the prompt cache, compaction,
+   * usage limits or context need attention. Without it the composer is unchanged.
+   */
+  sessionHealth?: SessionHealthProps
 
   // Render props
   /**

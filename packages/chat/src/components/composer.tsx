@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, forwardRef, useImperativeHandle } from "react"
-import type { AttachmentTransport, DraftAttachment, ImageAttachment, SendOptions, UploadedAttachment } from "../types"
+import type { AttachmentTransport, DraftAttachment, ImageAttachment, SendOptions, SessionHealthProps, UploadedAttachment } from "../types"
 import { AttachmentCard } from "./attachment-card"
+import { SessionHealthPill, sessionHealthLabel, useSessionHealth } from "./session-health-pill"
 import { acceptedAttachmentFiles } from "../lib/attachment-selection"
 import { shouldAutoFocusComposer } from "../lib/composer-focus"
 import type { ComposerAutoFocusMode } from "../lib/composer-focus"
@@ -44,6 +45,8 @@ interface ComposerProps {
   enableFileAttachments?: boolean
   attachmentTransport?: AttachmentTransport
   draftStorageKey?: string
+  /** Bottom-left session health pill. Absent: nothing is shown. */
+  sessionHealth?: SessionHealthProps
 }
 
 export interface ComposerHandle {
@@ -143,8 +146,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   enableFileAttachments,
   attachmentTransport,
   draftStorageKey,
+  sessionHealth,
 }, ref) {
   const environment = useUiEnvironment()
+  const health = useSessionHealth(sessionHealth?.stats, sessionHealth?.providerUsage)
+  const showHealth = !!sessionHealth && health.signals.length > 0
   const [value, setValue] = useState("")
   const [images, setImages] = useState<ImageAttachment[]>([])
   const [attachments, setAttachments] = useState<DraftAttachment[]>([])
@@ -589,8 +595,20 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             disabled={inputDisabled}
             placeholder={placeholder || defaultPlaceholder}
             rows={1}
-            className="message-input-textarea w-full flex-1 resize-none bg-transparent px-3 py-2 text-sm font-serif placeholder:text-text-muted focus:outline-none disabled:opacity-50 min-h-[6.5rem]"
+            // With the health pill, the textarea's scroll area ends above the bottom row so the pill
+            // never covers text (padding would not do: a scrolled caret line can sit in it). The
+            // margin and smaller minimum add up to the usual 6.5rem, so the box keeps its height.
+            className={`message-input-textarea w-full flex-1 resize-none bg-transparent px-3 py-2 text-sm font-serif placeholder:text-text-muted focus:outline-none disabled:opacity-50 ${showHealth ? "mb-9 min-h-[4.25rem]" : "min-h-[6.5rem]"}`}
           />
+          {sessionHealth && showHealth && (
+            <SessionHealthPill
+              health={health}
+              sessionLabel={sessionHealthLabel(sessionHealth)}
+              onOpenDetails={sessionHealth.onOpenDetails}
+              onStartFresh={sessionHealth.onStartFresh}
+              onCompact={sessionHealth.onCompact}
+            />
+          )}
           {renderInlineAction?.({ value, isStreaming, disabled: inputDisabled, hasImages: images.length > 0, hasAttachments: attachments.length > 0 })}
         </div>
         <div className="flex flex-col justify-end gap-1.5 shrink-0 min-w-16">

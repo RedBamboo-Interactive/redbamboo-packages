@@ -59,6 +59,10 @@ export type {
   VoiceInputState,
   VoiceInputHandle,
   SessionStats,
+  SessionHealthProps,
+  PromptCacheUsage,
+  PromptCacheCounts,
+  PromptCacheInvalidation,
   SessionConfigChange,
   SessionInferenceSettingsClient,
   SessionNodeSettingsClient,
@@ -131,6 +135,28 @@ export {
   usageToneColor,
 } from "./lib/provider-usage"
 export type { ProviderUsageThresholdAlert } from "./lib/provider-usage"
+export { SessionHealthPill, sessionHealthLabel, useSessionHealth } from "./components/session-health-pill"
+export {
+  deriveSessionHealth,
+  formatTokenCount,
+  formatTtl,
+  SESSION_HEALTH_PRIORITY,
+  CACHE_MIN_CONTEXT_TOKENS,
+  CACHE_EXPIRING_WINDOW_MS,
+  COMPACTION_WARNING_COUNT,
+  USAGE_NOTICE_PERCENT,
+  USAGE_WARNING_PERCENT,
+  CONTEXT_NOTICE_RATIO,
+  CONTEXT_WARNING_RATIO,
+} from "./lib/session-health"
+export type {
+  SessionHealth,
+  SessionHealthAction,
+  SessionHealthInput,
+  SessionHealthSignal,
+  SessionHealthSignalKind,
+  SessionHealthTone,
+} from "./lib/session-health"
 export { ChatStatusLine, ProviderRetryStatusLine, StreamingStatusLine, useSecondClock } from "./components/streaming-status-line"
 export { formatProviderRetry, readProviderRetry, PROVIDER_RETRY_COLOR, PROVIDER_RETRY_ICON } from "./lib/provider-retry"
 export type { ProviderRetryPresentation, ProviderRetryStatus } from "./lib/provider-retry"
