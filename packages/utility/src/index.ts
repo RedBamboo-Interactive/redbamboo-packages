@@ -1,3 +1,5 @@
+import "./localization"
+
 export type { Command, CommandPaletteProps, CommandSource } from "./types"
 export type { CommandProviderProps } from "./command-provider"
 export type {

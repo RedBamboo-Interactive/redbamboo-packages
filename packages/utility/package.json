@@ -23,7 +23,7 @@
     "dev": "vite build --watch",
     "typecheck": "tsc --noEmit",
     "lint": "echo ok",
-    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\"",
+    "test": "node -e \"require('@redbamboo/ui/check-ui-copy').checkUiCopy()\" && node --experimental-strip-types --test \"src/**/*.test.ts\"",
     "clean": "rimraf dist"
   },
   "peerDependencies": {

@@ -1,0 +1,18 @@
+{
+  "note": "Existing copy debt. New user-facing strings belong in a catalogue. Remove entries as their call sites are migrated.",
+  "scopes": [
+    "src/components/chat-message.tsx",
+    "src/components/chat-panel.tsx",
+    "src/components/composer.tsx",
+    "src/components/conversation-actions-menu.tsx",
+    "src/components/conversation-search.tsx",
+    "src/components/frieze-disclosure.tsx",
+    "src/components/session-health-pill.tsx"
+  ],
+  "existing": {
+    "src/components/chat-message.tsx": {
+      "expr: {v0}: {v1}": 3,
+      "expr: {v0} · {v1}": 1
+    }
+  }
+}

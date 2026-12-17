@@ -1,4 +1,5 @@
 import "./chat.css"
+import "./localization"
 
 export type {
   ConversationRollback,

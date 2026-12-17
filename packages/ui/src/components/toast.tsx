@@ -1,6 +1,7 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
 import { cn } from "../utils"
+import { registerMessages, useUiTranslation } from "../localization"
 import { useUiEnvironment } from "../ui-environment"
 import {
   activeToaster,
@@ -17,6 +18,11 @@ import {
   type ToastUpdate,
   type ToastVariant,
 } from "./toast-store"
+
+registerMessages("ui", {
+  en: { notifications: "Notifications", dismissNotification: "Dismiss" },
+  fr: { notifications: "Notifications", dismissNotification: "Fermer la notification" },
+})
 
 export type { Toast, ToastAction, ToastInput, ToastOptions, ToastUpdate, ToastVariant } from "./toast-store"
 export { dismissToast, toast, updateToast } from "./toast-store"
@@ -74,6 +80,7 @@ const variantColor: Record<ToastVariant, string> = {
  * container. Mount exactly one per document; a second one for the same document stays empty.
  */
 export function Toaster() {
+  const { t } = useUiTranslation("ui")
   const { document: target, portalContainer } = useUiEnvironment()
   const [key] = React.useState(() => Symbol("toaster"))
   React.useEffect(() => registerToaster(target, key), [target, key])
@@ -99,7 +106,7 @@ export function Toaster() {
     <div
       data-slot="toaster"
       role="region"
-      aria-label="Notifications"
+      aria-label={t("notifications")}
       aria-live="polite"
       onPointerEnter={() => pauseToasts(target)}
       onPointerLeave={() => resumeToasts(target)}
@@ -114,6 +121,7 @@ export function Toaster() {
 }
 
 function ToastItem({ toast: t }: { toast: ToastRecord }) {
+  const { t: text } = useUiTranslation("ui")
   // Entering until the arrival motion has played; the slot clips its growing height meanwhile.
   const [entering, setEntering] = React.useState(true)
 
@@ -154,7 +162,7 @@ function ToastItem({ toast: t }: { toast: ToastRecord }) {
             </div>
             <button
               type="button"
-              aria-label="Dismiss"
+              aria-label={text("dismissNotification")}
               data-slot="toast-dismiss"
               onClick={() => dismissToast(t.id)}
               className="text-muted-foreground hover:text-foreground transition-colors text-xs p-0.5"

@@ -18,11 +18,13 @@
     "./property-editor": {
       "default": "./src/components/property-editor.tsx"
     },
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./check-ui-copy": "./scripts/check-ui-copy.cjs"
   },
   "files": [
     "dist",
-    "src"
+    "src",
+    "scripts"
   ],
   "scripts": {
     "build": "vite build",

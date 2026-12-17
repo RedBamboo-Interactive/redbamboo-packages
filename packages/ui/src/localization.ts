@@ -19,6 +19,7 @@ void runtime.use(new ICU()).init({
   initAsync: false,
   showSupportNotice: false,
   keySeparator: false,
+  nsSeparator: false,
   returnEmptyString: false,
   parseMissingKeyHandler: () => "Text unavailable",
   interpolation: { escapeValue: false },
@@ -60,8 +61,9 @@ function messageLanguage(language: UiLanguage, namespace: string, key: string): 
 }
 
 /** Also usable in callbacks and non-React helpers. */
-export function translate(namespace: string, key: string, values?: MessageValues): string {
+export function translate(namespace: string, key: string, values?: MessageValues, fallback?: string): string {
   const lng = messageLanguage(getUiLanguage(), namespace, key)
+  if (fallback !== undefined && !runtime.exists(key, { lng, ns: namespace })) return fallback
   return runtime.t(key, { lng, ns: namespace, replace: values })
 }
 
@@ -86,6 +88,16 @@ function createLocaleFormatter(language: UiLanguage) {
       new Intl.DateTimeFormat(language, options ?? { timeStyle: "short" }).format(value),
     relativeTime: (value: number, unit: Intl.RelativeTimeFormatUnit, options?: Intl.RelativeTimeFormatOptions) =>
       new Intl.RelativeTimeFormat(language, options).format(value, unit),
+    relativeFrom: (value: Date | number, now = Date.now()) => {
+      const minutes = Math.floor((now - Number(value)) / 60_000)
+      if (!Number.isFinite(minutes)) return ""
+      if (minutes < 1) return new Intl.RelativeTimeFormat(language, { numeric: "auto" }).format(0, "second")
+      const format = new Intl.RelativeTimeFormat(language, { style: "short" })
+      if (minutes < 60) return format.format(-minutes, "minute")
+      const hours = Math.floor(minutes / 60)
+      if (hours < 24) return format.format(-hours, "hour")
+      return format.format(-Math.floor(hours / 24), "day")
+    },
     number: (value: number | bigint, options?: Intl.NumberFormatOptions) =>
       new Intl.NumberFormat(language, options).format(value),
     list: (values: Iterable<string>, options?: Intl.ListFormatOptions) =>

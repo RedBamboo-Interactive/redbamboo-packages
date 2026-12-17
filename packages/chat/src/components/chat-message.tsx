@@ -1,4 +1,5 @@
 import { getLocaleFormatter, useUiTranslation } from "@redbamboo/ui"
+import { translateUi } from "../localization"
 import { EventQueueStatusBar, type ResolveEventQueueStatus } from "./event-queue-status"
 import { memo, useState, useRef, useEffect, useCallback, useContext } from "react"
 import Markdown from "react-markdown"
@@ -290,6 +291,7 @@ export const ChatMessage = memo(function ChatMessage({
     copyMarkdown: () => { void copyTextToClipboard(messageMarkdown(messageBlock), environment.document) },
     extra: getMessageActions?.(messageBlock, blockIndex),
     openInfo: () => setInfoOpen(true),
+    labels: { copyText: uiText("copyText"), copyMarkdown: uiText("copyMarkdown"), info: uiText("info") },
   })
   useContextTarget(rowRef, () => hasMessageActions ? messageEntries() : null)
   // While the Leaf menu is on, a row whose side actions are all reachable from
@@ -894,6 +896,9 @@ function PartFrieze({ blockId, parts, allParts, toolResults, turnOrigins, isLive
     const result = part.type === "tool_use" ? findPairedResult(allParts, part, toolResults) : undefined
     const file = resolveFileLink ? extractToolFile(part) ?? result?.toolActivity?.target : null
     return partActionEntries({
+      labels: {
+        details: translateUi("openDetails"), editor: translateUi("openEditor"), compute: translateUi("openJobInCompute"),
+      },
       openDetails: () => { setMinHeight(0); select({ rowId: blockId, index }) },
       openFile: file ? resolveFileLink?.(file.path, { line: file.line }) : undefined,
       jobHref: part.type === "tool_use" ? getAgentJobHref(part.toolName, part.toolInput, part.toolActivity?.jobId ?? result?.toolActivity?.jobId) : undefined,

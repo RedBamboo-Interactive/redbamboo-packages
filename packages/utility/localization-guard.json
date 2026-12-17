@@ -1,0 +1,24 @@
+{
+  "note": "Existing copy debt. New user-facing strings belong in a catalogue. Remove entries as their call sites are migrated.",
+  "scopes": [
+    "src/about-dialog.tsx",
+    "src/app-menu.tsx",
+    "src/app-shell.tsx",
+    "src/command-palette.tsx"
+  ],
+  "existing": {
+    "src/about-dialog.tsx": {
+      "jsx: RedBamboo Interactive": 2
+    },
+    "src/app-shell.tsx": {
+      "expr: ⌘K": 1,
+      "expr: Ctrl+K": 1
+    },
+    "src/command-palette.tsx": {
+      "expr: command": 1,
+      "expr: commands": 1,
+      "expr: ⌘K": 1,
+      "expr: Ctrl+K": 1
+    }
+  }
+}

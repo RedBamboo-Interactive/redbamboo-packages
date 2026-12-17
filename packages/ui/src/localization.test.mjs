@@ -20,12 +20,14 @@ test("late plugin registration uses the active locale and English fallback", asy
     en: {
       files: "{count, plural, one {# file} other {# files}}",
       saved: "Saved by {name}",
+      "marker.tool:read-only": "Reads",
       onlyEnglish: "{count, plural, one {# item} other {# items}}",
       owner: "{gender, select, feminine {She owns it} other {They own it}}",
     },
     fr: {
       files: "{count, plural, one {# fichier} other {# fichiers}}",
       saved: "Enregistré par {name}",
+      "marker.tool:read-only": "Lectures",
       owner: "{gender, select, feminine {Elle en est propriétaire} other {Iel en est propriétaire}}",
     },
   })
@@ -33,6 +35,7 @@ test("late plugin registration uses the active locale and English fallback", asy
   assert.equal(translate("fixture", "onlyEnglish", { count: 0 }), "0 items")
   assert.equal(translate("fixture", "saved", { name: "<Nova>" }), "Enregistré par <Nova>")
   assert.equal(translate("fixture", "owner", { gender: "feminine" }), "Elle en est propriétaire")
+  assert.equal(translate("fixture", "marker.tool:read-only"), "Lectures")
   assert.equal(translate("fixture", "missing"), "Text unavailable")
   assert.equal(getLocaleFormatter().number(1.5), "1,5")
   assert.equal(getLocaleFormatter().list(["a", "b"]), "a et b")

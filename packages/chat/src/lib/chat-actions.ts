@@ -27,14 +27,15 @@ export interface MessageActionOptions {
   extra?: readonly ContextMenuEntry[]
   /** Opens the message's info dialog; omitted while the message is still streaming. */
   openInfo?: () => void
+  labels?: { copyText: string; copyMarkdown: string; info: string }
 }
 
 export function messageActionEntries(options: MessageActionOptions): ContextMenuEntry[] {
   const entries: ContextMenuEntry[] = []
   if (options.markdown.trim()) {
     entries.push(
-      { id: "message-copy-text", label: "Copy text", icon: "ph-bold ph-copy", run: () => options.copyText() },
-      { id: "message-copy-markdown", label: "Copy as Markdown", icon: "ph-bold ph-markdown-logo", run: () => options.copyMarkdown() },
+      { id: "message-copy-text", label: options.labels?.copyText ?? "Copy text", icon: "ph-bold ph-copy", run: () => options.copyText() },
+      { id: "message-copy-markdown", label: options.labels?.copyMarkdown ?? "Copy as Markdown", icon: "ph-bold ph-markdown-logo", run: () => options.copyMarkdown() },
     )
   }
   if (options.extra?.length) entries.push({ id: "message-extra-separator", separator: true }, ...options.extra)
@@ -42,7 +43,7 @@ export function messageActionEntries(options: MessageActionOptions): ContextMenu
     const openInfo = options.openInfo
     entries.push(
       { id: "message-info-separator", separator: true },
-      { id: "message-info", label: "Info", icon: "ph-bold ph-info", run: () => openInfo() },
+      { id: "message-info", label: options.labels?.info ?? "Info", icon: "ph-bold ph-info", run: () => openInfo() },
     )
   }
   return entries
@@ -82,19 +83,20 @@ export interface PartActionOptions {
   openFile?: () => void
   /** The Compute job a launching square ran as (`/apps/compute/jobs?select=…`). */
   jobHref?: string
+  labels?: { details: string; editor: string; compute: string }
 }
 
 export function partActionEntries(options: PartActionOptions): ContextMenuEntry[] {
   const entries: ContextMenuEntry[] = [
-    { id: "part-open-details", label: "Open details", icon: "ph-bold ph-arrows-out-simple", run: () => options.openDetails() },
+    { id: "part-open-details", label: options.labels?.details ?? "Open details", icon: "ph-bold ph-arrows-out-simple", run: () => options.openDetails() },
   ]
   if (options.openFile) {
     const openFile = options.openFile
-    entries.push({ id: "part-open-file", label: "Open in editor", icon: "ph-bold ph-code", run: () => openFile() })
+    entries.push({ id: "part-open-file", label: options.labels?.editor ?? "Open in editor", icon: "ph-bold ph-code", run: () => openFile() })
   }
   if (options.jobHref) {
     const href = options.jobHref
-    entries.push({ id: "part-open-job", label: "Open job in Compute", icon: "ph-bold ph-arrow-square-out", run: (ctx) => ctx.navigate(href) })
+    entries.push({ id: "part-open-job", label: options.labels?.compute ?? "Open job in Compute", icon: "ph-bold ph-arrow-square-out", run: (ctx) => ctx.navigate(href) })
   }
   return entries
 }
