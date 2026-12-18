@@ -258,7 +258,7 @@
   }
   :root[data-theme="terminal"] [data-slot="app-header"] [data-slot="nav-tab"][data-command-shortcut]::before {
     content: attr(data-command-shortcut);
-    color: var(--color-text-disabled);
+    color: var(--color-text-muted);
   }
 }
 
