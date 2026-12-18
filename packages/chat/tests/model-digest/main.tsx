@@ -4,17 +4,26 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, Icon } from "@r
 import { SessionInfoButton } from "../../src/components/context-indicator"
 import { ModelDigestMenu } from "../../src/components/model-digest-menu"
 import { ModelDigestDetails } from "../../src/components/model-digest-section"
-import type { ModelDigestClient, SessionConfigChange, SessionInferenceChange, SessionInferenceOptions, SessionInferenceSettingsClient, SessionStats } from "../../src/types"
+import type {
+  DiscussionUsage, MessageBlock, ModelDigest, ModelDigestClient, ProviderUsageSnapshot, SessionConfigChange, SessionInferenceChange,
+  SessionInferenceOptions, SessionInferenceSettingsClient, SessionInfoTab, SessionStats, UsageSessionCost,
+} from "../../src/types"
 import { DIGEST, DIGEST_PROVIDER_OPTIONS, DIGEST_TIER_OPTIONS, OPUS_DEEP } from "../../src/lib/__fixtures__/model-digest"
 import "./fixture.css"
 
 // ?view=provider | tier: the shared picker rows inside a real DropdownMenuContent.
 // ?view=card&variant=noplan | local | nobench | estimated: the Settings card alone, at 712 px.
 // ?view=modal: the Info button and modal on its Settings tab, with the model digest client.
+//   &tab=usage opens it on the Usage tab instead.
 //   &digest=none (no client) | fail (rejects) | slow (resolves after 400 ms, to prove the abort)
 //   &tier=max (a tier the digest has no entry for: the Provider menu keeps its plain list)
 //   Settings' Provider menu changes through the inference settings client, its Quality menu
 //   through onConfigChange; both are recorded.
+// ?view=usage: the modal for the v4 mockup's discussion, on the Usage tab (&tab=overview for the tile).
+//   &usage=mockup (default: this session $21.23 on Opus plus 4 delegated, Claude Ultra at $1,973.97)
+//     | mixed (Claude Ultra, ChatGPT Pro and an API key) | own (no discussionUsage: Code)
+//     | loading | failed | legacy (no discussionUsage, the deprecated usageCost and overviewUsageCost)
+//   &digest=none | fail as above.
 declare global {
   interface Window {
     __selected: string[]
@@ -35,13 +44,20 @@ const params = new URLSearchParams(location.search)
 const view = params.get("view") ?? "modal"
 const digestMode = params.get("digest")
 
+// The mockup's Claude Ultra week: $1,973.97 of API use.
+const USAGE_DIGEST: ModelDigest = {
+  ...DIGEST,
+  entries: DIGEST.entries.map(entry => entry.plan?.slug === "claude-max-20x"
+    ? { ...entry, plan: { ...entry.plan, weeklyApiValueUsd: 1973.97 } } : entry),
+}
+
 const modelDigestClient: ModelDigestClient = {
   load: signal => {
     window.__digestLoads++
     if (digestMode === "fail") return Promise.reject(new Error("RedCompute unavailable"))
     const delay = digestMode === "slow" ? 400 : 0
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => resolve(DIGEST), delay)
+      const timer = setTimeout(() => resolve(view === "usage" ? USAGE_DIGEST : DIGEST), delay)
       signal?.addEventListener("abort", () => {
         window.__digestAborts++
         clearTimeout(timer)
@@ -119,10 +135,96 @@ function ModalFixture() {
         providerOptions={DIGEST_PROVIDER_OPTIONS}
         qualityTierOptions={DIGEST_TIER_OPTIONS}
         node={{ name: "Leaf PC", icon: "ph-bold ph-desktop-tower" }}
-        initialTab="settings"
+        initialTab={(params.get("tab") as SessionInfoTab | null) ?? "settings"}
         inferenceSettingsClient={inferenceSettingsClient}
         onConfigChange={async change => { window.__configChanges.push(change) }}
         modelDigestClient={digestMode === "none" ? undefined : modelDigestClient}
+      />
+    </div>
+  )
+}
+
+function delegated(title: string, costUsd: number | null, extra: Partial<UsageSessionCost> = {}): UsageSessionCost {
+  return {
+    sessionId: title.toLowerCase().replace(/\W+/g, "-"), title, href: "#/sessions/" + title.toLowerCase().replace(/\W+/g, "-"),
+    role: "delegated", provider: "anthropic-direct", qualityTier: "deep", model: "claude-opus-5-5", costUsd, costEstimated: false, ...extra,
+  }
+}
+
+const CURRENT: UsageSessionCost = {
+  sessionId: "session-1", title: "API Probe: benchlm.ai Endpoints", role: "current",
+  provider: "anthropic-direct", qualityTier: "deep", model: "claude-opus-5-5", costUsd: 21.23, costEstimated: false,
+}
+
+const DISCUSSIONS: Record<string, DiscussionUsage> = {
+  mockup: {
+    unavailableCount: 0,
+    sessions: [
+      CURRENT,
+      delegated("Model Digest Endpoint with BenchLM Ranks", 11.59),
+      delegated("Wire model digest into Code worktree", 4.87),
+      delegated("Model digest UI component work", 4.72),
+      delegated("Wire model digest into new-discussion picker", 3.54),
+    ],
+  },
+  mixed: {
+    unavailableCount: 1,
+    sessions: [
+      CURRENT,
+      delegated("Port the digest client to Codex", 6, { provider: "codex", model: "gpt-6.2-sol", costEstimated: true }),
+      delegated("Translate the release notes", 0.84, { provider: "venice", model: "deepseek-v4.1-flash-uncensored", href: null }),
+    ],
+  },
+}
+
+const PROVIDER_USAGE: ProviderUsageSnapshot = {
+  provider: "claude-code",
+  displayName: "Claude Code",
+  planType: "max",
+  fetchedAt: "2026-12-18T14:50:00Z",
+  buckets: [{ id: "claude", name: "Claude Code", windows: [{ id: "weekly", usedPercent: 5, windowDurationMinutes: 60 * 24 * 7, resetsAt: "2026-12-25T20:00:00Z" }] }],
+}
+
+// 41 messages, 612 tool calls, as in the mockup.
+const USAGE_MESSAGES = Array.from({ length: 41 }, (_, index): MessageBlock => ({
+  id: "m" + index,
+  role: index % 2 ? "assistant" : "user",
+  timestamp: "2026-12-18T07:15:00Z",
+  parts: index % 2 ? Array.from({ length: (index - 1) / 2 < 12 ? 31 : 30 }, () => ({ type: "tool_use" }) as unknown as MessageBlock["parts"][number]) : [],
+}))
+
+function UsageFixture() {
+  const mode = params.get("usage") ?? "mockup"
+  const usageStats: SessionStats = {
+    ...stats,
+    costUsd: 21.23,
+    startedAt: "2026-12-18T07:15:00Z",
+    messageCount: 41,
+    outputTokens: 142_000,
+    contextTokens: 61_700,
+    contextWindow: 340_000,
+  }
+  const discussion = mode === "loading" ? { discussionUsage: undefined }
+    : mode === "failed" ? { discussionUsage: null }
+    : DISCUSSIONS[mode] ? { discussionUsage: DISCUSSIONS[mode] }
+    : {}
+  const legacy = mode === "legacy" ? {
+    usageCost: <div data-slot="fixture-legacy-cost">Host cost panel</div>,
+    overviewUsageCost: <span data-slot="fixture-legacy-overview">+ $24.72 delegated</span>,
+  } : {}
+  return (
+    <div className="p-6">
+      <SessionInfoButton
+        stats={usageStats}
+        messages={USAGE_MESSAGES}
+        agent={{ id: "nova", name: "Nova" }}
+        providerOptions={DIGEST_PROVIDER_OPTIONS}
+        qualityTierOptions={DIGEST_TIER_OPTIONS}
+        initialTab={(params.get("tab") as SessionInfoTab | null) ?? "usage"}
+        loadProviderUsage={async () => PROVIDER_USAGE}
+        modelDigestClient={digestMode === "none" ? undefined : modelDigestClient}
+        {...discussion}
+        {...legacy}
       />
     </div>
   )
@@ -139,5 +241,5 @@ function CardFixture() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  view === "modal" ? <ModalFixture /> : view === "card" ? <CardFixture /> : <MenuFixture mode={view === "tier" ? "tier" : "provider"} />,
+  view === "modal" ? <ModalFixture /> : view === "usage" ? <UsageFixture /> : view === "card" ? <CardFixture /> : <MenuFixture mode={view === "tier" ? "tier" : "provider"} />,
 )

@@ -108,6 +108,8 @@ export type {
   ModelDigestPace,
   ModelDigestPrice,
   ModelDigestSource,
+  UsageSessionCost,
+  DiscussionUsage,
 } from "./types"
 
 export { ChatPanel } from "./components/chat-panel"
@@ -159,6 +161,16 @@ export {
   formatDigestScore,
 } from "./lib/model-digest"
 export type { ModelDigestMenuMode, ModelDigestRow } from "./lib/model-digest"
+export {
+  computeDiscussionUsageShares,
+  currentSessionUsage,
+  findSessionPlan,
+  formatUsageCost,
+  formatUsagePercent,
+  formatUsageWholeCost,
+  groupUsagePercent,
+} from "./lib/discussion-usage"
+export type { DigestSlugOptions, DiscussionUsageShares, UsagePlanShare, UsageSessionShare } from "./lib/discussion-usage"
 export { SessionHealthPill, SessionStatusBadge, sessionHealthLabel, useSessionHealth } from "./components/session-health-pill"
 export type { SessionStatusBadgeProps, SessionStatusInput } from "./components/session-health-pill"
 export {

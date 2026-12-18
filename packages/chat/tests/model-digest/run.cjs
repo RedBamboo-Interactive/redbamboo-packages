@@ -6,7 +6,8 @@ const { pathToFileURL } = require("node:url")
 const { chromium } = require(require.resolve("playwright", { paths: [path.resolve(__dirname, "../../../testing")] }))
 
 // Mounted fixture for the model digest: the shared provider and quality picker rows inside a real
-// dropdown, and the Info modal's hero badge and Settings sections, with and without the client.
+// dropdown, the Info modal's hero badge, Settings dropdowns and Usage tab model card, with and
+// without the client, and the Usage tab's share of the subscription (the v4 mockup).
 // Screenshots go to <scratch>/chat-model-digest. PHOSPHOR_BOLD_DIR, when set to a folder holding
 // Phosphor's bold style.css and font, inlines the icon font so the screenshots show the icons.
 async function main() {
@@ -150,10 +151,10 @@ async function main() {
       await close()
     }
 
-    // ── v3: the Info modal's Settings tab ──
-    const openModal = async page => {
+    // ── v3: the model card, now on the Info modal's Usage tab ──
+    const openModal = async (page, slot = "session-info-settings") => {
       await page.locator('[data-slot="session-info-trigger"]').click()
-      await page.locator('[data-slot="session-info-settings"]').waitFor()
+      await page.locator(`[data-slot="${slot}"]`).waitFor()
     }
     const settingsHtml = page => page.locator('[data-slot="session-info-settings"]').evaluate(el => el.outerHTML)
     const heroHtml = page => page.locator('[data-slot="session-info-hero"]').evaluate(el => el.outerHTML)
@@ -169,8 +170,8 @@ async function main() {
     }
 
     for (const phone of [false, true]) {
-      const { page, errors, close } = await open("view=modal", { phone })
-      await openModal(page)
+      const { page, errors, close } = await open("view=modal&tab=usage", { phone })
+      await openModal(page, "session-info-usage")
       const details = page.locator('[data-slot="model-digest-details"]')
       await details.waitFor()
       assert.equal(await text(page.locator('[data-slot="model-digest-rank-badge"]')), "#8")
@@ -224,7 +225,7 @@ async function main() {
       const dialog = page.locator('[data-slot="dialog-content"]')
       const suffix = phone ? "phone" : "desktop"
       await details.evaluate(el => el.scrollIntoView({ block: "end" }))
-      await shot(dialog, `v3-settings-card-${suffix}`)
+      await shot(dialog, `v3-usage-model-card-${suffix}`)
       assert.deepEqual(errors, [])
       await close()
     }
@@ -259,7 +260,9 @@ async function main() {
     {
       const { page, errors, close } = await open("view=modal")
       await openModal(page)
-      await page.locator('[data-slot="model-digest-details"]').waitFor()
+      await page.locator('[data-slot="model-digest-rank-badge"]').waitFor()
+      assert.equal(await page.locator('[data-slot="session-info-settings"] [data-slot="model-digest-details"]').count(), 0,
+        "the model card moved to Usage")
       const menu = await openSetting(page, "provider")
       const digestMenu = menu.locator('[data-slot="model-digest-menu"][data-mode="provider"]')
       assert.equal(await digestMenu.count(), 1)
@@ -286,7 +289,7 @@ async function main() {
     {
       const { page, errors, close } = await open("view=modal")
       await openModal(page)
-      await page.locator('[data-slot="model-digest-details"]').waitFor()
+      await page.locator('[data-slot="model-digest-rank-badge"]').waitFor()
       const menu = await openSetting(page, "quality")
       const digestMenu = menu.locator('[data-slot="model-digest-menu"][data-mode="tier"]')
       assert.equal(await digestMenu.count(), 1)
@@ -308,7 +311,7 @@ async function main() {
     {
       const { page, errors, close } = await open("view=modal&tier=max")
       await openModal(page)
-      await page.locator('[data-slot="model-digest-details"]').waitFor()
+      await page.locator('[data-slot="model-digest-rank-badge"]').waitFor()
       const providers = await openSetting(page, "provider")
       assert.equal(await providers.locator('[data-slot="model-digest-menu"]').count(), 0)
       assert.equal(await providers.getByRole("menuitemradio").count(), 7)
@@ -356,13 +359,173 @@ async function main() {
       await page.locator('[data-slot="session-info-settings"]').waitFor({ state: "detached" })
       assert.deepEqual(await page.evaluate(() => [window.__digestLoads, window.__digestAborts]), [1, 1])
       await openModal(page)
-      await page.locator('[data-slot="model-digest-details"]').waitFor()
+      await page.locator('[data-slot="model-digest-rank-badge"]').waitFor()
       await page.getByRole("tab", { name: "Usage" }).click()
       await page.getByRole("tab", { name: "Settings" }).click()
       assert.deepEqual(await page.evaluate(() => [window.__digestLoads, window.__digestAborts]), [2, 1])
       assert.deepEqual(errors, [])
       await close()
       check("the digest loads once per open and the request is aborted on close")
+    }
+
+    // ── v4: the Usage tab, the discussion's share of the subscription ──
+    const usageCard = page => page.locator('[data-slot="discussion-usage"]')
+    const rows = (page, slot) => usageCard(page).locator(`[data-slot="${slot}"]`).evaluateAll(all => all.map(el => el.innerText.replace(/\s+/g, " ").trim()))
+    const primary = async page => page.evaluate(() => {
+      const probe = document.createElement("span")
+      probe.className = "text-primary"
+      document.body.append(probe)
+      const value = getComputedStyle(probe).color
+      probe.remove()
+      return value
+    })
+    const openUsage = async (query, slot = "discussion-usage-source") => {
+      const opened = await open("view=usage&" + query)
+      await openModal(opened.page, "session-info-usage")
+      if (slot) await opened.page.locator(`[data-slot="${slot}"]`).waitFor()
+      return opened
+    }
+    const sections = page => page.locator('[data-slot="session-info-usage"] > div').evaluateAll(all => all.map(el => el.dataset.slot))
+
+    {
+      const { page, errors, close } = await openUsage("usage=mockup")
+      const card = usageCard(page)
+      assert.equal(await text(card.locator("h3")), "This discussion, with its delegations")
+      assert.equal(await text(card.locator('[data-slot="discussion-usage-source"]')), "Approximation · Plan value: Wokey (opens in a new tab)")
+      assert.equal(await card.locator('[data-slot="discussion-usage-source"] a').getAttribute("href"), "https://wokey.ai/claude-usage-limits")
+      assert.equal(await text(card.locator('[data-slot="discussion-usage-plan"]')), "≈ 2.3% of a Claude Ultra week")
+      assert.equal(await text(card.locator('[data-slot="discussion-usage-total"]')), "$45.95 at API prices")
+      assert.deepEqual(await rows(page, "discussion-usage-current"), ["This session Opus 5.5 $21.23 1.1%"])
+      assert.deepEqual(await rows(page, "discussion-usage-delegated"), ["Delegated · 4 sessions $24.72 1.3%"])
+      assert.deepEqual(await rows(page, "discussion-usage-delegated-session"), [
+        "Model Digest Endpoint with BenchLM Ranks Opus 5.5 $11.59 0.6%",
+        "Wire model digest into Code worktree Opus 5.5 $4.87 0.2%",
+        "Model digest UI component work Opus 5.5 $4.72 0.2%",
+        "Wire model digest into new-discussion picker Opus 5.5 $3.54 0.2%",
+      ])
+      assert.equal(await card.locator('[data-slot="discussion-usage-notes"]').count(), 0)
+      check("v4 Usage card: ≈ 2.3% of a Claude Ultra week, $45.95, the mockup's rows and Wokey credit")
+
+      const link = card.locator('[data-slot="discussion-usage-delegated-session"] a').first()
+      assert.equal(await link.getAttribute("href"), "#/sessions/model-digest-endpoint-with-benchlm-ranks")
+      const tealColor = await teal(page)
+      assert.equal(await color(link), await primary(page), "links use the primary link style")
+      for (const slot of ["discussion-usage-plan", "discussion-usage-total", "discussion-usage-current", "discussion-usage-delegated"]) {
+        assert.notEqual(await color(card.locator(`[data-slot="${slot}"] span`).first()), tealColor, slot + " has no teal accent")
+      }
+      check("v4 delegated sessions link out in the primary link colour; no teal accents")
+
+      const plan = page.locator('[data-slot="provider-usage"]')
+      assert.equal(await text(plan.locator("h3")), "Claude Ultra")
+      assert.equal(await text(plan.locator('[data-slot="provider-usage-plan-summary"]')), "$200 a month · ≈ $1,974 of API use a week")
+      assert.equal(await text(plan.locator("[data-provider-usage-window]")), "Weekly 95% left 5% used Resets Fri 25 Dec, 21:00")
+      assert.deepEqual(await sections(page), ["discussion-usage", "provider-usage", "model-digest-details", "session-info-session-stats", "session-info-prompt-cache"])
+      const statsSection = page.locator('[data-slot="session-info-session-stats"]')
+      assert.equal(await text(statsSection.locator("h3")), "This session")
+      assert.equal(await text(statsSection.locator("h3 + span")), "Context 18%")
+      assert.ok(!(await text(statsSection)).includes("Cost"), "no cost tile")
+      assert.ok(!(await text(statsSection)).includes("$"), "no dollars among the session stats")
+      assert.equal(await text(page.locator('[data-slot="model-digest-details"] h3')), "Opus 5.5")
+      check("v4 Usage order: share card, Claude Ultra windows with price and weekly value, model card, session stats, prompt cache")
+
+      // The whole tab in one picture: a tall viewport and the scroll area at its natural height.
+      await page.setViewportSize({ width: 1280, height: 1900 })
+      await page.locator('[data-slot="session-stats-scroll"]').evaluate(el => { el.style.height = "auto" })
+      await shot(page.locator('[data-slot="dialog-content"]'), "v4-a-usage-tab")
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.getByRole("tab", { name: "Overview" }).click()
+      const tile = page.locator('[data-slot="session-info-tile-usage"]')
+      await tile.waitFor()
+      assert.ok((await text(tile)).startsWith("Usage ≈ 2.3% of a Claude Ultra week $45.95 at API prices · 4 delegations"), await text(tile))
+      assert.ok((await text(tile)).endsWith("95% left · Weekly"))
+      await shot(tile, "v4-b-overview-tile")
+      check("v4 Overview tile: ≈ 2.3% of a Claude Ultra week, $45.95 at API prices · 4 delegations, the weekly bar")
+      assert.deepEqual(errors, [])
+      await close()
+    }
+
+    {
+      const { page, errors, close } = await openUsage("usage=mixed")
+      const card = usageCard(page)
+      assert.deepEqual(await card.locator('[data-slot="discussion-usage-plan"]').evaluateAll(all => all.map(el => [el.dataset.plan, el.innerText.replace(/\s+/g, " ").trim()])),
+        [["claude-max-20x", "≈ 1.1% of a Claude Ultra week"], ["chatgpt-pro", "≈ 0.6% of a ChatGPT Pro week"]])
+      assert.equal(await text(card.locator('[data-slot="discussion-usage-api-key"]')), "$0.84 paid on API keys")
+      assert.equal(await text(card.locator('[data-slot="discussion-usage-total"]')), "$28.07 at API prices")
+      assert.deepEqual(await rows(page, "discussion-usage-delegated"), ["Delegated · 2 sessions $6.84"], "different plans don't add up to one percent")
+      assert.deepEqual(await rows(page, "discussion-usage-delegated-session"), [
+        "Port the digest client to Codex GPT-6.2 Sol $6.00 0.6%",
+        "Translate the release notes DeepSeek V4.1 Flash, uncensored $0.84",
+      ])
+      assert.equal(await card.locator('[data-slot="discussion-usage-delegated-session"] a').count(), 1, "no link without an href")
+      assert.equal(await text(card.locator('[data-slot="discussion-usage-notes"]')), "Includes estimated costs. No cost yet for 1 session.")
+      await page.locator('[data-slot="session-stats-scroll"]').evaluate(el => el.scrollTop = 0)
+      await shot(card, "v4-c-mixed-plans")
+      await page.getByRole("tab", { name: "Overview" }).click()
+      assert.ok((await text(page.locator('[data-slot="session-info-tile-usage"]'))).startsWith(
+        "Usage ≈ 1.1% of a Claude Ultra week ≈ 0.6% of a ChatGPT Pro week · $28.07 at API prices · 2 delegations"))
+      await shot(page.locator('[data-slot="session-info-tile-usage"]'), "v4-c-mixed-overview-tile")
+      assert.deepEqual(errors, [])
+      await close()
+      check("v4 mixed plans: a line per plan, API-key spend in dollars, estimates and unavailable noted quietly")
+    }
+
+    {
+      const { page, errors, close } = await openUsage("usage=own")
+      const card = usageCard(page)
+      assert.equal(await text(card.locator("h3")), "This session")
+      assert.equal(await text(card.locator('[data-slot="discussion-usage-plan"]')), "≈ 1.1% of a Claude Ultra week")
+      assert.deepEqual(await rows(page, "discussion-usage-current"), ["This session Opus 5.5 $21.23 1.1%"])
+      assert.equal(await card.locator('[data-slot="discussion-usage-delegated"]').count(), 0)
+      assert.equal(await text(page.locator('[data-slot="session-info-session-stats"] h3')), "Activity")
+      await page.getByRole("tab", { name: "Overview" }).click()
+      assert.ok((await text(page.locator('[data-slot="session-info-tile-usage"]'))).startsWith("Usage ≈ 1.1% of a Claude Ultra week $21.23 at API prices 95% left"))
+      assert.deepEqual(errors, [])
+      await close()
+      check("v4 without discussionUsage (Code): This session alone, from the session's own stats")
+    }
+
+    {
+      for (const mode of ["none", "fail"]) {
+        const { page, errors, close } = await openUsage("usage=mockup&digest=" + mode, "discussion-usage")
+        if (mode === "fail") await page.waitForFunction(() => window.__digestLoads === 1)
+        const card = usageCard(page)
+        assert.equal(await card.getAttribute("data-plans"), "0")
+        assert.equal(await card.locator('[data-slot="discussion-usage-source"], [data-slot="discussion-usage-plan"], [data-slot="discussion-usage-percent"]').count(), 0)
+        assert.equal(await text(card.locator('[data-slot="discussion-usage-total"]')), "$45.95 at API prices")
+        assert.deepEqual(await rows(page, "discussion-usage-current"), ["This session claude-opus-5-5 $21.23"])
+        assert.deepEqual(await rows(page, "discussion-usage-delegated"), ["Delegated · 4 sessions $24.72"])
+        assert.equal(await text(page.locator('[data-slot="provider-usage"] h3')), "Subscription usage")
+        assert.equal(await page.locator('[data-slot="model-digest-details"]').count(), 0)
+        await page.getByRole("tab", { name: "Overview" }).click()
+        assert.ok((await text(page.locator('[data-slot="session-info-tile-usage"]'))).startsWith("Usage $45.95 at API prices · 4 delegations"))
+        assert.deepEqual(errors, [])
+        await close()
+      }
+      check("v4 without a digest client, or when it fails: dollars only, no shares, no source note")
+    }
+
+    {
+      const { page, errors, close } = await openUsage("usage=loading", "discussion-usage-loading")
+      assert.equal(await text(page.locator('[data-slot="discussion-usage-loading"]')), "Loading delegated sessions")
+      await page.getByRole("tab", { name: "Overview" }).click()
+      assert.ok((await text(page.locator('[data-slot="session-info-tile-usage"]'))).startsWith("Usage $21.23 · 7h 40m 95% left"))
+      await close()
+      const failed = await openUsage("usage=failed", "discussion-usage-notes")
+      assert.equal(await text(failed.page.locator('[data-slot="discussion-usage-notes"]')), "Delegated sessions couldn’t be loaded.")
+      assert.deepEqual(await rows(failed.page, "discussion-usage-current"), ["This session Opus 5.5 $21.23 1.1%"])
+      assert.deepEqual([...errors, ...failed.errors], [])
+      await failed.close()
+      check("v4 loading keeps the Overview's current value; a failure keeps this session and says so")
+    }
+
+    {
+      const { page, errors, close } = await openUsage("usage=legacy", "fixture-legacy-cost")
+      assert.equal(await usageCard(page).count(), 0)
+      await page.getByRole("tab", { name: "Overview" }).click()
+      assert.ok((await text(page.locator('[data-slot="session-info-tile-usage"]'))).startsWith("Usage $21.23 · 7h 40m + $24.72 delegated"))
+      assert.deepEqual(errors, [])
+      await close()
+      check("v4 deprecated usageCost and overviewUsageCost still render while discussionUsage is omitted")
     }
 
     for (const name of checks) console.log("ok - " + name)

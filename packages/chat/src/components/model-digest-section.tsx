@@ -41,15 +41,17 @@ export function DigestRankBadge({ entry }: { entry: ModelDigestEntry }) {
 const CATEGORIES = ["coding", "agentic", "reasoning"] as const
 
 /**
- * The session model's digest on the Settings tab, in one card: rank and score, the three category
+ * The session model's digest on the Usage tab, in one card: rank and score, the three category
  * bars, and the price (the plan's full-week price as the headline, the API key price under it).
  * Without a plan the API key price is the headline; a local model is Free. Without a benchmark
  * only the price is drawn. Below 480 px the categories go under the rank and price.
  */
-export function ModelDigestDetails({ entry, totalRanked, sources }: {
+export function ModelDigestDetails({ entry, totalRanked, sources, className }: {
   entry: ModelDigestEntry
   totalRanked: number | null
   sources?: readonly ModelDigestSource[] | null
+  /** Replaces the default top margin. */
+  className?: string
 }) {
   const { t } = useUiText()
   const { benchmark, price, plan, local } = entry
@@ -76,7 +78,7 @@ export function ModelDigestDetails({ entry, totalRanked, sources }: {
   const columns = !!benchmark && !!priced
 
   return (
-    <div className="mt-4" data-slot="model-digest-details">
+    <div className={className ?? "mt-4"} data-slot="model-digest-details">
       <SectionLabel trailing={
         <span className="text-[11px] text-text-muted">{t("digest.approximations")} · <DigestSourceLinks sources={sources} /></span>
       }>

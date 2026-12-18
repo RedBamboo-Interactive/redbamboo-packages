@@ -800,6 +800,29 @@ export interface ModelDigestClient {
   load: (signal?: AbortSignal) => Promise<ModelDigest>
 }
 
+/** One session's API-equivalent cost, for the Usage tab's share of the subscription. */
+export interface UsageSessionCost {
+  sessionId: string | null
+  title?: string | null
+  /** The host's link to a delegated session. */
+  href?: string | null
+  role: "current" | "delegated"
+  /** RedCompute provider entity slug: the same value space as `ModelDigestEntry.provider`. */
+  provider?: string | null
+  qualityTier?: string | null
+  model?: string | null
+  /** API-equivalent cost in US dollars; null when it isn't known. */
+  costUsd: number | null
+  costEstimated: boolean
+}
+
+/** The current session and the sessions it delegated to. */
+export interface DiscussionUsage {
+  sessions: UsageSessionCost[]
+  /** Sessions the host knows of but couldn't price. */
+  unavailableCount: number
+}
+
 export interface SessionNodeDestination {
   nodeId: string
   name: string
@@ -840,9 +863,22 @@ export interface SessionInfoButtonProps {
   providerOptions?: SessionConfigOption[]
   loadProviderUsage?: ProviderUsageLoader
   resetProviderUsage?: ProviderUsageReset
-  /** Replaces the session cost tile for hosts that show a discussion cost breakdown. */
+  /**
+   * The discussion's sessions and their cost: the current one and its delegations. The Usage tab
+   * shows each one's share of its subscription week. `undefined` while loading, `null` when it
+   * failed. Omit the prop altogether when the host has none: the modal then uses the session's own
+   * cost from `stats`.
+   */
+  discussionUsage?: DiscussionUsage | null
+  /**
+   * @deprecated Pass `discussionUsage`. Still rendered, in place of the cost card, while
+   * `discussionUsage` is omitted.
+   */
   usageCost?: React.ReactNode
-  /** Additional cost shown below the session's own value on the Usage overview tile. */
+  /**
+   * @deprecated Pass `discussionUsage`. Still rendered on the Usage overview tile, with the
+   * session's own cost as its value, while `discussionUsage` is omitted.
+   */
   overviewUsageCost?: React.ReactNode
   inferenceSettingsClient?: SessionInferenceSettingsClient
   nodeSettingsClient?: SessionNodeSettingsClient

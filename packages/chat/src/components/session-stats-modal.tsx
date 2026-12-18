@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import type { AccessLevel, MessageBlock, ModelDigest, SessionStats, PromptCacheUsage, SessionConfigChange, SessionConfigOption, SessionInferenceSettingsClient, SessionInferenceOptions, SessionInferenceChange, ProviderUsageSnapshot, SessionInfoButtonProps, SessionInfoTab, SessionNodeSettings, SessionNodeDestination, SessionNodeMoveReceipt, SessionNodeSettingsClient, SessionInfoNode } from "../types"
+import type { AccessLevel, DiscussionUsage, MessageBlock, ModelDigest, ModelDigestPlan, SessionStats, PromptCacheUsage, SessionConfigChange, SessionConfigOption, SessionInferenceSettingsClient, SessionInferenceOptions, SessionInferenceChange, ProviderUsageSnapshot, SessionInfoButtonProps, SessionInfoTab, SessionNodeSettings, SessionNodeDestination, SessionNodeMoveReceipt, SessionNodeSettingsClient, SessionInfoNode } from "../types"
 import {
   Button,
   Dialog,
@@ -35,6 +35,9 @@ import { ACCESS_LEVEL_LABELS, accessLevelChoices, isAccessLevel, type AccessLeve
 import { digestCoversMenu, findCurrentDigestEntry } from "../lib/model-digest"
 import { DigestRankBadge, ModelDigestDetails, useModelDigest } from "./model-digest-section"
 import { ModelDigestMenu } from "./model-digest-menu"
+import { computeDiscussionUsageShares, currentSessionUsage } from "../lib/discussion-usage"
+import { DiscussionUsageCard, discussionUsageGlance, planUsageSummary } from "./discussion-usage-section"
+import { useUiText } from "../localization"
 
 interface Props extends Omit<SessionInfoButtonProps, "loadProviderUsage" | "resetProviderUsage" | "open" | "onOpenChange" | "stats"> {
   open: boolean
@@ -80,11 +83,6 @@ function formatTokens(n?: number | null): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
   if (n >= 1000) return `${(n / 1000).toFixed(1)}K`
   return n.toLocaleString()
-}
-
-function formatCost(cost?: number | null): string {
-  if (cost == null) return "--"
-  return `$${cost.toFixed(4)}`
 }
 
 /** Two decimals once it is a cent or more; a smaller amount keeps its digits. */
@@ -195,22 +193,35 @@ function FullResets({ usage, onResetUsage, resetting }: Pick<Props, "onResetUsag
   )
 }
 
-function ProviderUsageBlock({ usage, loading, onResetUsage, resetting }: Pick<Props, "onResetUsage" | "resetting"> & { usage?: ProviderUsageSnapshot | null; loading?: boolean }) {
+/**
+ * The subscription's usage windows. Titled with the session's plan from the model digest, its
+ * price and its week's API value, when there is one; otherwise "Subscription usage".
+ */
+function ProviderUsageBlock({ usage, loading, onResetUsage, resetting, plan }: Pick<Props, "onResetUsage" | "resetting"> & {
+  usage?: ProviderUsageSnapshot | null
+  loading?: boolean
+  plan?: ModelDigestPlan | null
+}) {
+  const { t } = useUiText()
   if (!usage && !loading) return null
+  const hasWindows = !!usage?.buckets.some(bucket => bucket.windows.length > 0)
+  const hasResets = usage?.resetCreditsAvailable != null && usage.resetCreditsAvailable > 0
 
   return (
-    <div className="py-2" data-slot="provider-usage">
-      <div className="flex items-center justify-between py-1.5 gap-3">
-        <span className="text-xs text-text-muted">Subscription usage</span>
-        {loading && !usage ? (
-          <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
-            <MorphSpinner color="var(--muted-foreground)" />
-            Loading
-          </span>
-        ) : (
-          usage?.planType ? <span className="text-sm font-medium text-contrast">{formatPlan(usage.planType)}</span> : null
-        )}
-      </div>
+    <div data-slot="provider-usage">
+      <SectionLabel trailing={loading && !usage ? (
+        <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+          <MorphSpinner color="var(--muted-foreground)" />
+          Loading
+        </span>
+      ) : plan ? (
+        <span className="text-[11px] text-text-muted" data-slot="provider-usage-plan-summary">{planUsageSummary(plan, t)}</span>
+      ) : usage?.planType ? (
+        <span className="text-xs font-medium text-contrast">{formatPlan(usage.planType)}</span>
+      ) : undefined}>
+        {plan?.label ?? "Subscription usage"}
+      </SectionLabel>
+      {(hasWindows || hasResets) && <Tile className="px-4 py-1.5">
 
       {usage?.buckets.flatMap(bucket => bucket.windows.map(window => {
         const used = Math.max(0, Math.min(100, window.usedPercent))
@@ -243,9 +254,10 @@ function ProviderUsageBlock({ usage, loading, onResetUsage, resetting }: Pick<Pr
         )
       }))}
 
-      {usage?.resetCreditsAvailable != null && usage.resetCreditsAvailable > 0 && (
+      {hasResets && usage && (
         <FullResets key={usage.resetOffer ?? usage.provider} usage={usage} onResetUsage={onResetUsage} resetting={resetting} />
       )}
+      </Tile>}
     </div>
   )
 }
@@ -767,12 +779,14 @@ function TabCount({ n }: { n: number }) {
 
 const EMPTY: never[] = []
 
-export function SessionStatsModal({
-  open, onOpenChange, stats, messages, agent, modelOptions, effortOptions, qualityTierOptions, providerOptions,
-  providerUsage, providerUsageLoading, onResetUsage, resetting, onConfigChange, onAccessLevelChange, onAccessCapRaise, inferenceSettingsClient, nodeSettingsClient, modelDigestClient, subscribeInferenceSettings, fullAccessEnabled, fullAccessSettingsHref,
-  children, behaviourSummary, subtitle, skills, node, workspace, memory, instructions, workingOn, nodeExtra, workspaceExtra, primaryLink,
-  initialTab = "overview", historyPartial, titleLeading, group, usageCost, overviewUsageCost,
-}: Props) {
+export function SessionStatsModal(props: Props) {
+  const {
+    open, onOpenChange, stats, messages, agent, modelOptions, effortOptions, qualityTierOptions, providerOptions,
+    providerUsage, providerUsageLoading, onResetUsage, resetting, onConfigChange, onAccessLevelChange, onAccessCapRaise, inferenceSettingsClient, nodeSettingsClient, modelDigestClient, subscribeInferenceSettings, fullAccessEnabled, fullAccessSettingsHref,
+    children, behaviourSummary, subtitle, skills, node, workspace, memory, instructions, workingOn, nodeExtra, workspaceExtra, primaryLink,
+    initialTab = "overview", historyPartial, titleLeading, group, discussionUsage, usageCost, overviewUsageCost,
+  } = props
+  const { t } = useUiText()
   const s = stats ?? {} as SessionStats
   const maxContext = getMaxContext(s)
   const pct = getContextPercent(s)
@@ -856,6 +870,19 @@ export function SessionStatsModal({
   const usageWindow = providerUsage?.buckets[0]?.windows[0]
   const usageWindowLeft = usageWindow ? remainingProviderUsage(usageWindow) : null
   const cost = s.costUsd != null ? `${formatCostShort(s.costUsd)}${s.costEstimated ? " est." : ""}` : null
+
+  // The discussion's sessions when the host passes them (undefined while loading, null on a
+  // failure); otherwise this session alone, from its stats. The deprecated nodes stand in only
+  // while the host passes no discussion usage.
+  const hostUsage = "discussionUsage" in props
+  const usageLoading = hostUsage && discussionUsage === undefined
+  const usageFailed = hostUsage && discussionUsage === null
+  const legacyCard = !hostUsage && usageCost != null
+  const legacyGlance = !hostUsage && overviewUsageCost != null
+  const usage: DiscussionUsage = discussionUsage ?? { sessions: [currentSessionUsage(s)], unavailableCount: 0 }
+  const shares = computeDiscussionUsageShares(usage, digest, { providerOptions, qualityTierOptions })
+  const glance = legacyGlance || usageLoading ? null : discussionUsageGlance(shares, t)
+  const currentPlan = shares.sessions.find(item => item.session.role === "current")?.plan ?? null
   const duration = s.startedAt ? formatDuration(s.startedAt) : null
   const skillsResolved = skills ? resolveCapabilities(skills, usedSkills, usedMcp) : null
   const usedChips = skillsResolved?.used.slice(0, 4) ?? []
@@ -932,8 +959,11 @@ export function SessionStatsModal({
           </GlanceTile>
         )}
         <GlanceTile slot="session-info-tile-usage" icon="ph-bold ph-chart-bar" title="Usage"
-          value={[cost, duration].filter(Boolean).join(" · ") || "--"} onClick={() => setTab("usage")}>
-          {overviewUsageCost}
+          value={legacyGlance || usageLoading ? [cost, duration].filter(Boolean).join(" · ") || "--" : glance?.value ?? "--"}
+          onClick={() => setTab("usage")}>
+          {legacyGlance ? overviewUsageCost : glance?.sub && (
+            <span className="text-[11px] tabular-nums text-text-muted" data-slot="session-info-usage-sub">{glance.sub}</span>
+          )}
           {usageWindow && usageWindowLeft != null && (
             <span className="flex items-center gap-2 text-[11px] text-text-muted">
               <Bar pct={usageWindow.usedPercent} color={usageToneColor(usageWindow.usedPercent)} className="flex-1" />
@@ -1012,9 +1042,6 @@ export function SessionStatsModal({
           <span>Restarting session...</span>
         </div>
       )}
-      {digestEntry && digest && (
-        <ModelDigestDetails entry={digestEntry} totalRanked={digest.totalRanked} sources={digest.sources} />
-      )}
       {children && (
         <div className="mt-4">
           <SectionLabel>Behaviour</SectionLabel>
@@ -1024,25 +1051,34 @@ export function SessionStatsModal({
     </div>
   )
 
+  // The cost and its share of the plan, the plan's windows, the model, then this session's activity.
   const usageTab = (
     <div className="flex flex-col gap-5" data-slot="session-info-usage">
-      {pct != null && (
-        <div>
-          <SectionLabel trailing={<span className="text-[11px] text-text-muted">{pct}%</span>}>Context</SectionLabel>
-          <Bar pct={pct} color={usageToneColor(pct)} />
-        </div>
+      {legacyCard ? open && activeTab === "usage" && usageCost : (
+        <DiscussionUsageCard shares={shares} discussion={hostUsage} loading={usageLoading} failed={usageFailed}
+          sources={digest?.sources} onNavigate={close} />
       )}
-      <div className="grid grid-cols-2 gap-2.5 min-[560px]:grid-cols-3">
-        <StatTile label="Context" value={formatTokens(getContextTokens(s) || null)} sub={getContextTokens(s) ? `/ ${formatTokens(maxContext)}` : undefined} />
-        <StatTile label="Output" value={formatTokens(s.outputTokens)} />
-        <StatTile label="Messages" value={String(s.messageCount || messages.length)} sub={`${userMessages} from you`} />
-        <StatTile label="Tool calls" value={String(toolCalls)} />
-        {usageCost == null && s.costUsd != null && <StatTile label={s.costEstimated ? "Est. standard API cost" : "Cost"} value={formatCost(s.costUsd)} />}
-        {duration && <StatTile label="Duration" value={duration} />}
+      <ProviderUsageBlock usage={providerUsage} loading={providerUsageLoading} onResetUsage={onResetUsage} resetting={resetting}
+        plan={currentPlan} />
+      {digestEntry && digest && (
+        <ModelDigestDetails entry={digestEntry} totalRanked={digest.totalRanked} sources={digest.sources} className="" />
+      )}
+      <div data-slot="session-info-session-stats">
+        <SectionLabel trailing={pct != null ? (
+          <span className="text-[11px] text-text-muted">{t("usage.contextPercent", { percent: pct })}</span>
+        ) : undefined}>
+          {hostUsage ? t("usage.thisSession") : t("usage.activity")}
+        </SectionLabel>
+        {pct != null && <Bar pct={pct} color={usageToneColor(pct)} className="mb-2.5" />}
+        <div className="grid grid-cols-2 gap-2.5 min-[560px]:grid-cols-3">
+          <StatTile label="Context" value={formatTokens(getContextTokens(s) || null)} sub={getContextTokens(s) ? `/ ${formatTokens(maxContext)}` : undefined} />
+          <StatTile label="Output" value={formatTokens(s.outputTokens)} />
+          <StatTile label="Messages" value={String(s.messageCount || messages.length)} sub={`${userMessages} from you`} />
+          <StatTile label="Tool calls" value={String(toolCalls)} />
+          {duration && <StatTile label="Duration" value={duration} />}
+        </div>
       </div>
-      {open && activeTab === "usage" && usageCost}
       <PromptCacheBlock usage={s.promptCache} />
-      <ProviderUsageBlock usage={providerUsage} loading={providerUsageLoading} onResetUsage={onResetUsage} resetting={resetting} />
     </div>
   )
 
