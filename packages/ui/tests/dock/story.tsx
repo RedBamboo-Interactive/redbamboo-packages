@@ -9,14 +9,18 @@ import {
   PanelHeader,
   UiEnvironmentProvider,
   useDockController,
+  useDockDragSource,
+  type DockDragSource,
 } from "../../src/index"
 import "./story.css"
 
 declare global {
   interface Window {
     __mounts: Record<string, number>
+    __drops: string[]
   }
 }
+window.__drops = []
 window.__mounts = {}
 
 /** Counts real mounts. The story does not use StrictMode, so one mount means no remount. */
@@ -134,11 +138,36 @@ function HeaderlessPanel() {
   return <div data-testid="notes-panel" className="h-full p-3 text-xs">Notes have no PanelHeader.</div>
 }
 
-function Controls({ app, setApp, open, toggle }: {
+/** External drag sources, like a discussion row: each drags a panel that only exists once dropped. */
+const SOURCES: (DockDragSource & { testId: string })[] = [
+  { testId: "source-pane", panelId: "pane:a", title: "Discussion A", icon: "ph-bold ph-push-pin", tabs: false },
+  { testId: "source-tabbable", panelId: "pane:b", title: "Discussion B", icon: "ph-bold ph-push-pin" },
+]
+
+function DragSources({ onDrop }: { onDrop: (panelId: string) => void }) {
+  const startDrag = useDockDragSource({ onDrop })
+  return (
+    <>
+      {SOURCES.map(({ testId, ...source }) => (
+        <div
+          key={testId}
+          data-testid={testId}
+          onPointerDown={(event) => startDrag(event, source)}
+          className="w-28 shrink-0 cursor-grab select-none truncate rounded border border-overlay-12 px-2 py-1"
+        >
+          {source.title}
+        </div>
+      ))}
+    </>
+  )
+}
+
+function Controls({ app, setApp, open, toggle, onDrop }: {
   app: string
   setApp: (app: string) => void
   open: Record<string, boolean>
   toggle: (name: string) => void
+  onDrop: (panelId: string) => void
 }) {
   const dock = useDockController()
   return (
@@ -151,6 +180,8 @@ function Controls({ app, setApp, open, toggle }: {
         </button>
       ))}
       <button type="button" data-testid="reset" onClick={() => dock?.resetLayout()}>Reset layout</button>
+      <button type="button" data-testid="lock" aria-pressed={!!dock?.locked} onClick={() => dock?.setLocked(!dock.locked)}>Lock</button>
+      <DragSources onDrop={onDrop} />
       <span data-testid="dock-state">{JSON.stringify(dock?.panels.map((panel) => [panel.id, panel.zone, panel.collapsed]) ?? [])}</span>
     </div>
   )
@@ -164,6 +195,12 @@ function Story() {
   const [open, setOpen] = React.useState<Record<string, boolean>>({})
   const toggle = (name: string) => setOpen((current) => ({ ...current, [name]: !current[name] }))
   const close = (name: string) => setOpen((current) => ({ ...current, [name]: false }))
+  // Panels created by a drop from an external source, by id.
+  const [panes, setPanes] = React.useState<string[]>([])
+  const dropped = (panelId: string) => {
+    window.__drops.push(panelId)
+    setPanes((current) => (current.includes(panelId) ? current : [...current, panelId]))
+  }
 
   React.useLayoutEffect(() => {
     document.documentElement.classList.add("dark")
@@ -172,7 +209,7 @@ function Story() {
   return (
     <DockHost layoutId={app} storagePrefix="story:dock" enabled={!narrow}>
       <div className="flex h-full flex-col">
-        <Controls app={app} setApp={setApp} open={open} toggle={toggle} />
+        <Controls app={app} setApp={setApp} open={open} toggle={toggle} onDrop={dropped} />
         <DockFrame>
           <main data-testid="main" className="h-full">
             {app === "a" ? <NovaLikeApp /> : <div className="p-4 text-sm" data-testid="app-b-content">App B has no list.</div>}
@@ -192,6 +229,15 @@ function Story() {
         <DockPanel id="notes" title="Notes" icon="ph-bold ph-note" defaultZone="bottom" open={!!open.notes}>
           <HeaderlessPanel />
         </DockPanel>
+        {panes.map((panelId) => {
+          const source = SOURCES.find((entry) => entry.panelId === panelId)!
+          const remove = () => setPanes((current) => current.filter((id) => id !== panelId))
+          return (
+            <DockPanel key={panelId} id={panelId} title={source.title} icon={source.icon} tabs={source.tabs} onClose={remove}>
+              <ToolPanel name={panelId} title={source.title} onClose={remove} />
+            </DockPanel>
+          )
+        })}
       </div>
     </DockHost>
   )

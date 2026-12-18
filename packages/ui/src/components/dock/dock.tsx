@@ -37,7 +37,7 @@ import {
   type VisibleDockGroup,
   type VisibleDockLane,
 } from "./layout"
-import { DockStore, DOCK_DEFAULT_ZONE_SIZE, type DockDragState, type DockPanelMeta, type DockSize, type DockSnapshot, type DockSurface } from "./store"
+import { DockStore, DOCK_DEFAULT_ZONE_SIZE, type DockDragSourceMeta, type DockDragState, type DockPanelMeta, type DockSize, type DockSnapshot, type DockSurface } from "./store"
 import { DockDropIndicator } from "./drop-indicator"
 import { HostSlot, useStableHost } from "./host-slot"
 import { ResizablePanel, ResizablePanelGroup } from "../resizable"
@@ -141,6 +141,8 @@ export interface DockPanelOptions {
   collapsible?: boolean
   /** Opt in to moving this panel between its dock and an in-page window. */
   floating?: DockFloatOptions
+  /** False: the panel only splits, never joins a tab group (its drags offer no tab targets). */
+  tabs?: false
   content: ReactNode
   onClose?: () => void
   /** Register only while true (default true). Closing unregisters and unmounts the content. */
@@ -173,10 +175,11 @@ export function useDockPanel(id: string, options: DockPanelOptions): DockPanelHa
   const {
     title, icon, defaultZone = "right", order, minSize, maxSize, defaultSize, surface = "elevated", affinity = "tools", collapsible = false, floating,
   } = options
+  const tabs = options.tabs === false ? false : undefined
   const closable = typeof options.onClose === "function"
   const meta = useMemo<DockPanelMeta>(
-    () => ({ title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating }),
-    [title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating],
+    () => ({ title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs }),
+    [title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs],
   )
   const metaRef = useRef(meta)
   metaRef.current = meta
@@ -423,24 +426,71 @@ type PointerDownLike = Pick<PointerEvent, "button" | "isPrimary" | "pointerId" |
   currentTarget: EventTarget | null
 }
 
-function startDragFrom(store: DockStore | null, panelId: string | null, event: PointerDownLike) {
-  if (!store || !panelId || store.isLocked()) return
-  if (event.button !== 0 || !event.isPrimary) return
+/** The pressed element, when a pointer-down there may start a drag: primary button, not on a control inside it. */
+function dragHandleOf(event: PointerDownLike): HTMLElement | null {
+  if (event.button !== 0 || !event.isPrimary) return null
   const handle = event.currentTarget as HTMLElement | null
-  if (!handle) return
+  if (!handle) return null
   const origin = event.target as Element | null
   const interactive = origin?.closest(INTERACTIVE)
   // The grip is a button but also the handle: a click opens its menu, a drag moves the panel.
   if (interactive && interactive !== handle && handle.contains(interactive)
-    && !interactive.hasAttribute("data-dock-grip")) return
-  trackPointerDrag(store, panelId, handle, event)
+    && !interactive.hasAttribute("data-dock-grip")) return null
+  return handle
+}
+
+function startDragFrom(store: DockStore | null, panelId: string | null, event: PointerDownLike) {
+  if (!store || !panelId || store.isLocked()) return
+  const handle = dragHandleOf(event)
+  if (handle) trackPointerDrag(store, panelId, handle, event)
+}
+
+/** What an external drag source carries: the id the panel will register with, and how it looks while dragged. */
+export interface DockDragSource extends DockDragSourceMeta {
+  panelId: string
+}
+
+export interface DockDragSourceOptions {
+  /**
+   * Runs after a drop placed the panel. The placement is already recorded under
+   * `panelId`: render a `DockPanel` with that id and it registers into it.
+   */
+  onDrop?: (panelId: string) => void
+}
+
+/**
+ * Lets an element outside the dock (a list row, a page header) drag a panel
+ * that does not exist yet onto the dock's drop targets. Returns a pointer-down
+ * handler; call it with the panel the drop should create. Nothing registers
+ * while dragging, and a cancelled drag (Escape, a release off target) leaves
+ * nothing behind. Inert without a `DockHost`, while docking is off (narrow
+ * screens) and while the dock is locked.
+ */
+export function useDockDragSource(options: DockDragSourceOptions = {}) {
+  const store = useContext(DockStoreContext)
+  const onDropRef = useRef(options.onDrop)
+  onDropRef.current = options.onDrop
+  return useCallback((event: PointerDownLike, source: DockDragSource) => {
+    if (!store || !store.isEnabled() || store.isLocked()) return
+    const handle = dragHandleOf(event)
+    if (!handle) return
+    const { panelId, title, icon, tabs } = source
+    trackPointerDrag(store, panelId, handle, event, { title, icon, tabs }, () => onDropRef.current?.(panelId))
+  }, [store])
 }
 
 function useDragHandle(store: DockStore | null, panelId: string | null) {
   return useCallback((event: ReactPointerEvent<HTMLElement>) => startDragFrom(store, panelId, event), [store, panelId])
 }
 
-function trackPointerDrag(store: DockStore, panelId: string, handle: HTMLElement, event: PointerDownLike) {
+function trackPointerDrag(
+  store: DockStore,
+  panelId: string,
+  handle: HTMLElement,
+  event: PointerDownLike,
+  source?: DockDragSourceMeta,
+  onDrop?: () => void,
+) {
   const doc = handle.ownerDocument
   const view = doc.defaultView ?? window
   const pointerId = event.pointerId
@@ -453,7 +503,7 @@ function trackPointerDrag(store: DockStore, panelId: string, handle: HTMLElement
     if (moveEvent.pointerId !== pointerId) return
     if (!dragging) {
       if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < DRAG_THRESHOLD) return
-      if (!store.startDrag(panelId, moveEvent.clientX, moveEvent.clientY)) {
+      if (!store.startDrag(panelId, moveEvent.clientX, moveEvent.clientY, source)) {
         cleanup()
         return
       }
@@ -482,8 +532,11 @@ function trackPointerDrag(store: DockStore, panelId: string, handle: HTMLElement
     }
     view.addEventListener("click", swallow, { capture: true, once: true })
     view.setTimeout(() => view.removeEventListener("click", swallow, { capture: true }), 0)
-    if (commit) store.drop()
-    else store.cancelDrag()
+    if (!commit) {
+      store.cancelDrag()
+      return
+    }
+    if (store.drop()) onDrop?.()
   }
 
   const onUp = (upEvent: PointerEvent) => {
@@ -498,18 +551,22 @@ function trackPointerDrag(store: DockStore, panelId: string, handle: HTMLElement
     keyEvent.stopPropagation()
     finish(false)
   }
+  // Leaving the window mid-drag (Alt+Tab) never delivers the pointerup: drop nothing.
+  const onBlur = () => finish(false)
 
   function cleanup() {
     view.removeEventListener("pointermove", onMove)
     view.removeEventListener("pointerup", onUp)
     view.removeEventListener("pointercancel", onCancel)
     view.removeEventListener("keydown", onKey, { capture: true })
+    view.removeEventListener("blur", onBlur)
   }
 
   view.addEventListener("pointermove", onMove, { passive: false })
   view.addEventListener("pointerup", onUp)
   view.addEventListener("pointercancel", onCancel)
   view.addEventListener("keydown", onKey, { capture: true })
+  view.addEventListener("blur", onBlur)
 }
 
 function DockDragOverlay({ store }: { store: DockStore }) {

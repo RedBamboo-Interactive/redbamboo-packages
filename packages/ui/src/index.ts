@@ -356,11 +356,14 @@ export {
   DockHost,
   DockPanel,
   useDockController,
+  useDockDragSource,
   useDockPanel,
   useIsInDockPanel
 } from "./components/dock/dock"
 export type {
   DockController,
+  DockDragSource,
+  DockDragSourceOptions,
   DockFrameProps,
   DockHostProps,
   DockPanelHandle,

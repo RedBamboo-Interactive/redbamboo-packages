@@ -7,6 +7,7 @@ import {
   ensurePanel,
   findPanel,
   moveToOwnLane,
+  removePanel,
   moveToZone,
   movePanel,
   parseLayout,
@@ -51,6 +52,16 @@ export interface DockPanelMeta {
   collapsible: boolean
   closable: boolean
   floating?: DockFloatOptions
+  /** False: the panel is never dropped into a tab group (no tab targets while it is dragged). */
+  tabs?: false
+}
+
+/** A drag that starts outside the dock (a list row) for a panel that is not registered yet. */
+export interface DockDragSourceMeta {
+  title: string
+  icon?: string
+  /** False: no tab targets, as for a registered panel with `tabs: false`. */
+  tabs?: false
 }
 
 export interface DockSnapshot {
@@ -76,6 +87,8 @@ export interface DockDragState {
   title: string
   icon?: string
   floating: boolean
+  /** The panel is not registered: the drag came from an external source and the drop records its placement. */
+  external: boolean
   x: number
   y: number
   candidates: DockDropCandidate[]
@@ -652,12 +665,25 @@ export class DockStore {
     this.frame = frame
   }
 
-  startDrag(panelId: string, x: number, y: number) {
+  /**
+   * Starts dragging a panel. A registered panel drags as itself. A panel that is
+   * not registered yet can be dragged from an external `source` (a list row):
+   * nothing is registered or placed until the drop, which records its placement
+   * so the panel registers into it once its host renders it.
+   */
+  startDrag(panelId: string, x: number, y: number, source?: DockDragSourceMeta) {
+    if (!this.config.enabled || this.isLocked()) return false
     const meta = this.registrations.get(panelId)?.meta
-    if (!meta || !this.config.enabled || this.isLocked()) return false
+    if (!meta) {
+      if (!source) return false
+      const candidates = this.dropCandidates(panelId, source.tabs !== false)
+      this.drag = { panelId, title: source.title, icon: source.icon, floating: false, external: true, x, y, candidates, active: findDockDropCandidate(candidates, x, y) }
+      this.emitDrag()
+      return true
+    }
     const floating = this.isFloating(panelId)
-    const candidates = floating ? this.floatingDropTargets(meta.defaultSize) : this.dropCandidates(panelId)
-    this.drag = { panelId, title: meta.title, icon: meta.icon, floating, x, y, candidates, active: findDockDropCandidate(candidates, x, y) }
+    const candidates = floating ? this.floatingDropTargets(meta.defaultSize) : this.dropCandidates(panelId, meta.tabs !== false)
+    this.drag = { panelId, title: meta.title, icon: meta.icon, floating, external: false, x, y, candidates, active: findDockDropCandidate(candidates, x, y) }
     this.emitDrag()
     return true
   }
@@ -674,12 +700,28 @@ export class DockStore {
     this.emitDrag()
     if (!drag?.active) return false
     const { panelId, active: { target } } = drag
-    if (drag.floating && target.kind === "zone" && target.zone === this.zoneOf(panelId)) {
+    if (drag.external && !this.registrations.has(panelId)) {
+      this.placeExternal(panelId, target)
+    } else if (drag.floating && target.kind === "zone" && target.zone === this.zoneOf(panelId)) {
       this.setFloating(panelId, false)
     } else {
       this.move(panelId, target)
     }
     return true
+  }
+
+  /**
+   * Records where an external drop puts a panel that is not registered. A
+   * placement it kept from an earlier life (a closed slot) is forgotten first,
+   * so the drop alone decides where it goes; its recorded kind is kept.
+   */
+  private placeExternal(panelId: string, target: DockTarget) {
+    if (this.isLocked()) return
+    const affinity = this.layout.affinity[panelId]
+    let base = removePanel(this.layout, panelId)
+    if (affinity && base !== this.layout) base = { ...base, affinity: { ...base.affinity, [panelId]: affinity } }
+    const next = movePanel(base, panelId, target)
+    this.apply(next === base ? this.layout : next, true)
   }
 
   cancelDrag() {
@@ -722,7 +764,7 @@ export class DockStore {
     ]
   }
 
-  private dropCandidates(panelId: string): DockDropCandidate[] {
+  private dropCandidates(panelId: string, tabs = true): DockDropCandidate[] {
     const frame = this.frame
     if (!frame) return []
     const candidates: DockDropCandidate[] = []
@@ -806,7 +848,7 @@ export class DockStore {
         preview: half("after"),
         label: `Split ${horizontal ? "right of" : "below"} ${groupLabel}`,
       })
-      candidates.push({ target: { kind: "tab", groupId }, hit: centre, preview: rect, label: `Tab with ${groupLabel}` })
+      if (tabs) candidates.push({ target: { kind: "tab", groupId }, hit: centre, preview: rect, label: `Tab with ${groupLabel}` })
     }
 
     const column = frame.querySelector<HTMLElement>("[data-dock-column]")
@@ -890,7 +932,7 @@ function toRect(rect: DOMRect): DockRect {
 function sameMeta(a: DockPanelMeta, b: DockPanelMeta): boolean {
   return a.title === b.title && a.icon === b.icon && a.defaultZone === b.defaultZone && a.order === b.order
     && a.minSize === b.minSize && a.maxSize === b.maxSize && a.defaultSize === b.defaultSize && a.surface === b.surface
-    && a.collapsible === b.collapsible && a.closable === b.closable
+    && a.collapsible === b.collapsible && a.closable === b.closable && a.tabs === b.tabs
     && !!a.floating === !!b.floating
     && a.floating?.defaultPlacement === b.floating?.defaultPlacement
     && a.floating?.anchor === b.floating?.anchor

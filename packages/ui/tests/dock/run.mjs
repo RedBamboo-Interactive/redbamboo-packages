@@ -779,6 +779,110 @@ try {
   assert.equal(await zoneOf(page, "console"), "bottom")
   assert.equal((await mounts(page)).console, mountsBeforeSnap)
 
+  // --- an external source (a list row) drags a panel that does not exist yet --
+  await page.goto(`${baseUrl}?app=source`, { waitUntil: "networkidle" })
+  await page.getByTestId("toggle-history").click()
+  await page.getByTestId("toggle-settings").click()
+  assert.deepEqual(await dockState(page), [["history", "right", false], ["settings", "right", false]])
+  const sourceOverlay = page.locator('[data-slot="dock-drag-overlay"]')
+  const candidateTargets = () => sourceOverlay.locator("[data-dock-drop-candidate]").evaluateAll((els) => els.map((el) => el.dataset.dockDropCandidate))
+  const sourceMounts = await mounts(page)
+  assert.deepEqual(sourceMounts, { story: 1, history: 1, settings: 1 })
+  const storedSource = () => page.evaluate(() => localStorage.getItem("story:dock:source:v2"))
+  const noPane = async (step) => {
+    assert.equal(await page.locator('[data-dock-panel^="pane:"]').count(), 0, `${step}: no pane host`)
+    assert.deepEqual(await dockState(page), [["history", "right", false], ["settings", "right", false]], `${step}: dock unchanged`)
+    assert.deepEqual(await mounts(page), sourceMounts, `${step}: nothing mounted or remounted`)
+    assert.deepEqual(await page.evaluate(() => window.__drops), [], `${step}: onDrop not called`)
+    assert.equal((await storedSource())?.includes("pane:"), false, `${step}: no placement recorded`)
+  }
+  /** Presses on a source and moves past the threshold without releasing. */
+  const pressAndMove = async (testId, to) => {
+    const from = await pointIn(page.getByTestId(testId), 0.5, 0.5)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x + 2, from.y + 1)
+    await page.mouse.move(to.x, to.y, { steps: 12 })
+  }
+
+  // Locked: the source starts no drag.
+  await page.getByTestId("lock").click()
+  assert.equal(await page.getByTestId("lock").getAttribute("aria-pressed"), "true")
+  await pressAndMove("source-pane", await pointIn(groupOf(page, "settings"), 0.5, 0.94))
+  assert.equal(await sourceOverlay.count(), 0, "locked: no drag overlay")
+  await page.mouse.up()
+  await noPane("locked")
+  await page.getByTestId("lock").click()
+  assert.equal(await page.getByTestId("lock").getAttribute("aria-pressed"), "false")
+
+  // Escape mid-drag: nothing is created.
+  const escaped = await drag(page, page.getByTestId("source-pane"), await pointIn(groupOf(page, "settings"), 0.5, 0.94), { escape: true })
+  assert.match(escaped, /^split:.*:after$/, "the split target was active when Escape cancelled")
+  await noPane("escape")
+
+  // tabs: false offers no tab target anywhere; a source without it does.
+  await pressAndMove("source-pane", await pointIn(groupOf(page, "settings"), 0.5, 0.5))
+  await sourceOverlay.waitFor()
+  const paneTargets = await candidateTargets()
+  assert.ok(paneTargets.some((target) => target.startsWith("split:")), "tabs:false still splits")
+  assert.deepEqual(paneTargets.filter((target) => target.startsWith("tab:")), [], "tabs:false: no tab candidate")
+  assert.equal(await sourceOverlay.getAttribute("data-dock-drop-target"), "none", "a group's centre is no target")
+  await page.screenshot({ path: path.join(outputDir, "11-source-no-tabs.png") })
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  await sourceOverlay.waitFor({ state: "detached" })
+  await pressAndMove("source-tabbable", await pointIn(groupOf(page, "settings"), 0.5, 0.5))
+  await sourceOverlay.waitFor()
+  assert.equal(await sourceOverlay.getAttribute("data-dock-drop-target"), `tab:${await groupOf(page, "settings").getAttribute("data-dock-group")}`)
+  assert.deepEqual((await candidateTargets()).filter((target) => !target.startsWith("tab:")), paneTargets, "only the tab candidates differ")
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  await sourceOverlay.waitFor({ state: "detached" })
+  await noPane("tabs probe")
+
+  // Drop on a split target: the panel appears there, and nothing else remounts.
+  const sourceDrop = await drag(page, page.getByTestId("source-pane"), await pointIn(groupOf(page, "settings"), 0.5, 0.94), { screenshot: "12-source-dragging.png" })
+  assert.match(sourceDrop, /^split:g:settings:after$/)
+  await host(page, "pane:a").waitFor()
+  assert.deepEqual(await page.evaluate(() => window.__drops), ["pane:a"], "onDrop ran once, with the panel id")
+  assert.deepEqual(await dockState(page), [["history", "right", false], ["settings", "right", false], ["pane:a", "right", false]])
+  const rightGroups = await page.locator('[data-dock-zone="right"] [data-dock-group]').evaluateAll((els) =>
+    els.map((el) => [...el.querySelectorAll("[data-dock-panel]")].map((panel) => panel.dataset.dockPanel)))
+  assert.deepEqual(rightGroups, [["history"], ["settings"], ["pane:a"]], "split below Settings, in its own group")
+  const paneGroup = groupOf(page, "pane:a")
+  assert.equal(await paneGroup.locator("[data-dock-group-header]").getByText("Discussion A", { exact: true }).count(), 1)
+  assert.equal(await paneGroup.getByRole("tablist").count(), 0)
+  assert.deepEqual(await mounts(page), { ...sourceMounts, "pane:a": 1 }, "existing panels keep their mounts")
+  assert.ok((await storedSource()).includes("pane:a"), "the placement is saved")
+  await page.screenshot({ path: path.join(outputDir, "13-source-dropped.png") })
+
+  // The dropped panel is an ordinary panel now: its own tabs:false applies to its drags.
+  await pressAndMove("source-tabbable", await pointIn(paneGroup, 0.5, 0.5))
+  await sourceOverlay.waitFor()
+  assert.ok((await candidateTargets()).includes(`tab:${await paneGroup.getAttribute("data-dock-group")}`), "others may still tab onto it")
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  await sourceOverlay.waitFor({ state: "detached" })
+  const paneHeader = paneGroup.locator("[data-dock-group-header]")
+  const paneFrom = await pointIn(paneHeader, 0.55, 0.5)
+  await page.mouse.move(paneFrom.x, paneFrom.y)
+  await page.mouse.down()
+  await page.mouse.move(paneFrom.x - 10, paneFrom.y - 40, { steps: 4 })
+  await sourceOverlay.waitFor()
+  assert.deepEqual((await candidateTargets()).filter((target) => target.startsWith("tab:")), [], "a registered tabs:false panel drags without tab targets")
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  await sourceOverlay.waitFor({ state: "detached" })
+  assert.deepEqual(await mounts(page), { ...sourceMounts, "pane:a": 1 })
+
+  // Narrow: docking is off and the source is inert.
+  await page.setViewportSize({ width: 900, height: 900 })
+  await pressAndMove("source-tabbable", { x: 450, y: 450 })
+  assert.equal(await sourceOverlay.count(), 0, "narrow: no drag overlay")
+  await page.mouse.up()
+  assert.deepEqual(await page.evaluate(() => window.__drops), ["pane:a"], "narrow: no drop")
+  await page.setViewportSize({ width: 1440, height: 900 })
+
   assert.deepEqual(errors, [])
   console.log(`dock story passed; screenshots in ${outputDir}`)
 } finally {
