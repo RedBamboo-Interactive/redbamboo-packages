@@ -27,8 +27,6 @@ export interface ModelDigestMenuProps {
   onValueChange?: (value: string) => void
   /** Disables a row the host can't switch to. A row with no model for it is always disabled. */
   optionDisabled?: (option: SessionConfigOption) => boolean
-  /** Teal for the best rank and the lowest plan price. Default: on in `provider` mode, off in `tier` mode. */
-  highlight?: boolean
   className?: string
 }
 
@@ -74,7 +72,7 @@ export function DigestSourceLinks({ sources, className }: { sources?: readonly M
  */
 export function ModelDigestMenu({
   mode, entries, sources, providerOptions, qualityTierOptions, qualityTier, provider, value, onValueChange,
-  optionDisabled, highlight = mode === "provider", className,
+  optionDisabled, className,
 }: ModelDigestMenuProps) {
   const { t } = useUiText()
   const rows = useMemo(() => deriveModelDigestRows({
@@ -83,10 +81,9 @@ export function ModelDigestMenu({
     options: mode === "provider" ? providerOptions : qualityTierOptions,
     provider,
     qualityTier,
-    highlight,
     providerOptions,
     qualityTierOptions,
-  }), [mode, entries, providerOptions, qualityTierOptions, provider, qualityTier, highlight])
+  }), [mode, entries, providerOptions, qualityTierOptions, provider, qualityTier])
 
   const tierOption = qualityTier ? qualityTierOptions.find(option => option.value === qualityTier) : undefined
   const providerOption = provider ? providerOptions.find(option => option.value === provider) : undefined
@@ -145,7 +142,6 @@ function DigestMenuRow({ row, mode, columns, tierLabel, disabled }: {
   return (
     <DropdownMenuRadioItem value={option.value} label={option.label} closeOnClick disabled={disabled}
       data-slot="model-digest-row" data-value={option.value}
-      data-best-rank={row.bestRank || undefined} data-lowest-plan={row.lowestPlan || undefined}
       className={cn("grid gap-x-2.5", columns, "data-checked:text-primary data-checked:focus:text-primary")}>
       <DigestOptionIcon option={option} />
       <span className="truncate">{option.label}</span>
@@ -153,13 +149,13 @@ function DigestMenuRow({ row, mode, columns, tierLabel, disabled }: {
       {entry && (
         <>
           <span data-slot="model-digest-rank" className={cn("text-right text-xs tabular-nums",
-            row.bestRank ? "font-medium text-accent-teal" : !entry.benchmark && muted)}>{row.rank}</span>
+            !entry.benchmark && muted)}>{row.rank}</span>
           <span data-slot="model-digest-score" className="text-right text-xs tabular-nums text-text-muted">{row.score}</span>
           <span data-slot="model-digest-api" className={cn("truncate text-right text-xs tabular-nums text-text-muted", API_COLUMN)}>
             {row.free ? t("digest.free") : row.api}
           </span>
           <span data-slot="model-digest-plan" className={cn("truncate text-right text-xs tabular-nums",
-            row.lowestPlan ? "font-medium text-accent-teal" : row.free || !entry.plan?.effective ? muted : "text-foreground")}>
+            row.free || !entry.plan?.effective ? muted : "text-foreground")}>
             {row.free ? t("digest.free") : row.plan}
           </span>
         </>

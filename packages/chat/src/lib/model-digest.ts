@@ -52,11 +52,6 @@ export function formatDigestInterval(interval: { lower: number; upper: number } 
   return Math.round(interval.lower) + "–" + Math.round(interval.upper)
 }
 
-/** Input and output together: how two prices are compared to find the cheaper one. */
-function blended(price: ModelDigestPrice): number {
-  return price.inputPerM + price.outputPerM
-}
-
 function same(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase()
 }
@@ -114,10 +109,6 @@ export interface ModelDigestRow {
   api: string
   /** The plan's full-week effective price. */
   plan: string
-  /** The best (lowest) rank among the rows. */
-  bestRank: boolean
-  /** The lowest plan price among the rows. */
-  lowestPlan: boolean
 }
 
 /** The options, followed by one plain option for each digest slug none of them stands for. */
@@ -131,10 +122,10 @@ export function withDigestOptions(options: readonly SessionConfigOption[] | unde
 
 /**
  * Picker rows. `provider` mode compares one tier across the options (providers); `tier` mode
- * compares the options (tiers) on one provider. A local runtime is `free`. Highlights mark the best
- * rank and the lowest plan price, and only when at least two rows have one to compare.
+ * compares the options (tiers) on one provider. A local runtime is `free`. No row is singled out:
+ * the numbers are approximations and the best ones often sit within each other's range.
  */
-export function deriveModelDigestRows({ mode, entries, options, provider, qualityTier, highlight = true, providerOptions, qualityTierOptions }: {
+export function deriveModelDigestRows({ mode, entries, options, provider, qualityTier, providerOptions, qualityTierOptions }: {
   mode: ModelDigestMenuMode
   entries: readonly ModelDigestEntry[]
   /** The rows: providers in `provider` mode, tiers in `tier` mode. */
@@ -143,7 +134,6 @@ export function deriveModelDigestRows({ mode, entries, options, provider, qualit
   provider?: string
   /** The fixed tier, in `provider` mode. */
   qualityTier?: string
-  highlight?: boolean
   /** Used to resolve the fixed side's aliases. */
   providerOptions?: readonly SessionConfigOption[]
   qualityTierOptions?: readonly SessionConfigOption[]
@@ -152,7 +142,7 @@ export function deriveModelDigestRows({ mode, entries, options, provider, qualit
   const relevant = fixed == null ? [] : entries.filter(entry => mode === "provider"
     ? sameDigestSlug(qualityTierOptions, fixed, entry.qualityTier)
     : sameDigestSlug(providerOptions, fixed, entry.provider))
-  const rows = options.map(option => {
+  return options.map(option => {
     const entry = relevant.find(candidate => optionMatches(option, mode === "provider" ? candidate.provider : candidate.qualityTier)) ?? null
     return {
       option,
@@ -162,22 +152,8 @@ export function deriveModelDigestRows({ mode, entries, options, provider, qualit
       free: !!entry?.local,
       api: entry?.local ? "" : formatDigestPrice(entry?.price),
       plan: entry?.local ? "" : formatDigestPrice(entry?.plan?.effective),
-      bestRank: false,
-      lowestPlan: false,
     }
   })
-  if (!highlight) return rows
-  const ranked = rows.filter(row => row.entry?.benchmark)
-  if (ranked.length > 1) {
-    const best = Math.min(...ranked.map(row => row.entry!.benchmark!.rank))
-    for (const row of ranked) row.bestRank = row.entry!.benchmark!.rank === best
-  }
-  const priced = rows.filter(row => row.entry && !row.entry.local && row.entry.plan?.effective)
-  if (priced.length > 1) {
-    const lowest = Math.min(...priced.map(row => blended(row.entry!.plan!.effective!)))
-    for (const row of priced) row.lowestPlan = blended(row.entry!.plan!.effective!) === lowest
-  }
-  return rows
 }
 
 /**

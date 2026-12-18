@@ -17,6 +17,8 @@ declare global {
     __digestLoads: number
     __digestAborts: number
     __inferenceChanges: SessionInferenceChange[]
+    /** Finishes the pending inference change: the test holds it open to see the saving state. */
+    __finishInferenceChange?: () => void
   }
 }
 window.__selected = []
@@ -54,7 +56,7 @@ const inferenceSettingsClient: SessionInferenceSettingsClient = {
   load: async () => inference,
   set: async (_id, change) => {
     window.__inferenceChanges.push(change)
-    await new Promise(resolve => setTimeout(resolve, 300))
+    await new Promise<void>(resolve => { window.__finishInferenceChange = resolve })
     inference = { ...inference, pendingChanges: [{ id: "switch-1", state: "pending", ...change }] }
     return inference
   },

@@ -52,7 +52,7 @@ test("rank is #n, score a rounded integer, the interval a rounded range", () => 
   assert.equal(formatDigestInterval(null), null)
 })
 
-test("provider rows: one per option, Deep on each, with the best rank and lowest plan price marked", () => {
+test("provider rows: one per option, Deep on each, none singled out", () => {
   const rows = deriveModelDigestRows({
     mode: "provider", entries: DIGEST_ENTRIES, options: DIGEST_PROVIDER_OPTIONS, qualityTier: "deep",
   })
@@ -65,8 +65,7 @@ test("provider rows: one per option, Deep on each, with the best rank and lowest
     [byValue["claude-code"].rank, byValue["claude-code"].score, byValue["claude-code"].api, byValue["claude-code"].plan],
     ["#8", "82", "$4 / $20", "$0.09 / $0.47"])
 
-  assert.deepEqual(rows.filter(row => row.bestRank).map(row => row.option.value), ["antigravity"])
-  assert.deepEqual(rows.filter(row => row.lowestPlan).map(row => row.option.value), ["antigravity"])
+  assert.equal(rows.some(row => "bestRank" in row || "lowestPlan" in row), false)
   assert.equal(byValue.antigravity.plan, "$0.06 / $0.31")
 })
 
@@ -79,9 +78,7 @@ test("provider rows: unmapped models, missing prices, local runtimes and a missi
   assert.deepEqual([byValue["muse-spark"].rank, byValue["muse-spark"].api, byValue["muse-spark"].plan], ["–", "–", "–"])
   assert.equal(byValue.ollama.free, true)
   assert.equal(byValue.ollama.rank, "–")
-  assert.equal(byValue.ollama.lowestPlan, false, "Free is not compared with plan prices")
   assert.equal(byValue.opencode.entry, null)
-  assert.equal(byValue.opencode.bestRank || byValue.opencode.lowestPlan, false)
 })
 
 test("tier rows: every tier on one provider", () => {
@@ -98,19 +95,6 @@ test("tier rows: every tier on one provider", () => {
   // A tier with no mode on the provider is a row without an entry.
   const opencode = deriveModelDigestRows({ mode: "tier", entries: DIGEST_ENTRIES, options: DIGEST_TIER_OPTIONS, provider: "opencode" })
   assert.deepEqual(opencode.map(row => !!row.entry), [false, true, false, false])
-})
-
-test("highlights: off on request, need two comparable rows, and mark every tie", () => {
-  const off = deriveModelDigestRows({ mode: "provider", entries: DIGEST_ENTRIES, options: DIGEST_PROVIDER_OPTIONS, qualityTier: "deep", highlight: false })
-  assert.equal(off.some(row => row.bestRank || row.lowestPlan), false)
-
-  const one = deriveModelDigestRows({ mode: "provider", entries: [OPUS_DEEP], options: DIGEST_PROVIDER_OPTIONS, qualityTier: "deep" })
-  assert.equal(one.some(row => row.bestRank || row.lowestPlan), false)
-
-  const twin: ModelDigestEntry = { ...OPUS_DEEP, provider: "codex" }
-  const tie = deriveModelDigestRows({ mode: "provider", entries: [OPUS_DEEP, twin], options: DIGEST_PROVIDER_OPTIONS, qualityTier: "deep" })
-  assert.deepEqual(tie.filter(row => row.bestRank).map(row => row.option.value), ["claude-code", "codex"])
-  assert.deepEqual(tie.filter(row => row.lowestPlan).map(row => row.option.value), ["claude-code", "codex"])
 })
 
 test("rows match the fixed side through aliases and ignore case", () => {

@@ -199,10 +199,10 @@ export function ModelDigestOtherProviders({ tierLabel, rows, onSwitch, canSwitch
             </span>
             <span className="hidden truncate text-text-muted min-[480px]:block" title={model}>{model}</span>
             <span data-slot="model-digest-rank" className={cn("text-right tabular-nums",
-              row.bestRank ? "font-medium text-accent-teal" : !entry.benchmark && muted)}>{row.rank}</span>
+              !entry.benchmark && muted)}>{row.rank}</span>
             <span data-slot="model-digest-score" className="hidden text-right tabular-nums text-text-muted min-[480px]:block">{row.score}</span>
             <span data-slot="model-digest-plan" className={cn("truncate text-right tabular-nums",
-              row.lowestPlan ? "font-medium text-accent-teal" : (row.free || !entry.plan?.effective) && muted)}>
+              (row.free || !entry.plan?.effective) && muted)}>
               {row.free ? t("digest.free") : row.plan}
             </span>
             {switchable ? (

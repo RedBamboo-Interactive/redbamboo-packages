@@ -84,15 +84,11 @@ async function main() {
       check("provider rows: values, unmapped dashes, local Free, a provider without the tier")
 
       const tealColor = await teal(page)
-      assert.equal(await color(row("antigravity").locator('[data-slot="model-digest-rank"]')), tealColor)
-      assert.equal(await color(row("antigravity").locator('[data-slot="model-digest-plan"]')), tealColor)
-      for (const value of ["claude-code", "codex"]) {
+      for (const value of ["antigravity", "codex"]) {
         assert.notEqual(await color(row(value).locator('[data-slot="model-digest-rank"]')), tealColor)
         assert.notEqual(await color(row(value).locator('[data-slot="model-digest-plan"]')), tealColor)
       }
-      assert.equal(await menu.locator("[data-best-rank]").count(), 1)
-      assert.equal(await menu.locator("[data-lowest-plan]").count(), 1)
-      check("best rank and lowest plan price are teal, once each")
+      check("no row is singled out: only the selected row takes a colour")
 
       assert.equal(await row("claude-code").getAttribute("aria-checked"), "true")
       assert.equal(await row("opencode").getAttribute("aria-disabled"), "true")
@@ -146,7 +142,6 @@ async function main() {
         "Research Fable 5.2 #2 93 $8 / $40 $0.19 / $0.94",
       ])
       assert.equal(await menu.locator('[data-value="deep"]').getAttribute("aria-checked"), "true")
-      assert.equal(await menu.locator("[data-best-rank], [data-lowest-plan]").count(), 0, "the tier menu highlights nothing, as in the mockup")
       assert.equal(await text(menu.locator('[data-slot="model-digest-footer"] > span').first()), "Approximations. Per million tokens, in / out.")
       await menu.locator('[data-value="deep"]').hover()
       await shot(menu, "v2-b-quality-menu")
@@ -190,11 +185,11 @@ async function main() {
         ["antigravity", "codex", "venice", "muse-spark", "ollama"])
       const tealColor = await teal(page)
       const other = value => others.locator(`[data-slot="model-digest-other-row"][data-value="${value}"]`)
-      assert.equal(await color(other("antigravity").locator('[data-slot="model-digest-rank"]')), tealColor)
-      assert.equal(await color(other("antigravity").locator('[data-slot="model-digest-plan"]')), tealColor)
+      assert.notEqual(await color(other("antigravity").locator('[data-slot="model-digest-rank"]')), tealColor)
+      assert.notEqual(await color(other("antigravity").locator('[data-slot="model-digest-plan"]')), tealColor)
       assert.equal(await text(other("ollama").locator('[data-slot="model-digest-plan"]')), "Free")
       assert.equal(await others.locator('[data-slot="model-digest-switch"]').count(), 5)
-      check(`${phone ? "phone" : "desktop"}: other providers with teal best rank and plan, Switch on each`)
+      check(`${phone ? "phone" : "desktop"}: other providers with no row singled out, Switch on each`)
 
       // Layout: tiles side by side on desktop and stacked on a phone; the phone table drops Score.
       const [rankBox, priceBox] = await Promise.all([rankTile.boundingBox(), priceTile.boundingBox()])
@@ -228,7 +223,11 @@ async function main() {
       // only the existing queued line appears.
       if (!phone) {
         await other("codex").locator('[data-slot="model-digest-switch"]').click()
-        assert.equal(await other("antigravity").locator('[data-slot="model-digest-switch"]').isDisabled(), true)
+        await page.waitForFunction(() => typeof window.__finishInferenceChange === "function")
+        // The saving state reaches the buttons a render later; the change is held open until checked.
+        await page.waitForFunction(() => document.querySelector(
+          '[data-slot="model-digest-other-row"][data-value="antigravity"] [data-slot="model-digest-switch"]')?.disabled === true)
+        await page.evaluate(() => window.__finishInferenceChange())
         await page.getByRole("status").filter({ hasText: "Codex queued" }).waitFor()
         assert.deepEqual(await page.evaluate(() => window.__inferenceChanges), [{ provider: "codex" }])
         await page.waitForFunction(() => !document.querySelector('[data-slot="model-digest-switch"]:disabled'))
