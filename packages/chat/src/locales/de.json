@@ -106,5 +106,8 @@
   "toolDetailIsPending": "Tool-Details werden noch geladen.",
   "untitled": "Unbenannt",
   "viewPlan": "Plan anzeigen",
-  "warning": "Warnung:"
+  "warning": "Warnung:",
+  "checklistProgress": "{checked}/{total}",
+  "checklistProgressLabel": "{checked} von {total} abgehakt",
+  "checklistOpenLink": "{label} bei {host} öffnen"
 }

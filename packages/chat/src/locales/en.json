@@ -106,5 +106,8 @@
   "toolDetailIsPending": "Tool detail is pending.",
   "untitled": "Untitled",
   "viewPlan": "View Plan",
-  "warning": "Warning:"
+  "warning": "Warning:",
+  "checklistProgress": "{checked}/{total}",
+  "checklistProgressLabel": "{checked} of {total} ticked",
+  "checklistOpenLink": "Open {label} at {host}"
 }

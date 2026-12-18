@@ -106,5 +106,8 @@
   "toolDetailIsPending": "Les détails de l’outil seront disponibles sous peu.",
   "untitled": "Sans titre",
   "viewPlan": "Voir le plan",
-  "warning": "Attention :"
+  "warning": "Attention :",
+  "checklistProgress": "{checked}/{total}",
+  "checklistProgressLabel": "{checked} sur {total} cochés",
+  "checklistOpenLink": "Ouvrir {label} sur {host}"
 }

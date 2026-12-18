@@ -44,6 +44,18 @@
       "sourceHash": "3d7ad2693620cf745b323abce8bb19f485d1cf9ec9b9a8c514d8f85898e03357",
       "status": "machine-drafted"
     },
+    "checklistOpenLink": {
+      "sourceHash": "05034018ad1030c3d810b211530b4edc5bbd19bd49065a4bcf079ac304ad2769",
+      "status": "machine-drafted"
+    },
+    "checklistProgress": {
+      "sourceHash": "3c5dc5199428f7588d273f580acda295e278cd24d89752aca7fee66ba2d43b3d",
+      "status": "machine-drafted"
+    },
+    "checklistProgressLabel": {
+      "sourceHash": "10787c60c856bd3f5c5be07383758db89df9ce21e64cd22f0bb60d776b39423e",
+      "status": "machine-drafted"
+    },
     "compactNow": {
       "sourceHash": "fe49e7374ca460f5171f8594c3ed4df85ab84fbe1652a998dbe800af141b5297",
       "status": "machine-drafted"
@@ -445,6 +457,18 @@
     "background": "07f31c99a6a25fb8f8767fca76f9a88a35c3a2f713f5e9f59e35d8feb3caa476",
     "backgroundActivityPath": "4a3a308f4f1fba62a7e160f9b14f515803ea0097acf2200ae2c3ed48be3ee55a",
     "backgroundTask": "3d7ad2693620cf745b323abce8bb19f485d1cf9ec9b9a8c514d8f85898e03357",
+    "checklistOpenLink": {
+      "sourceHash": "05034018ad1030c3d810b211530b4edc5bbd19bd49065a4bcf079ac304ad2769",
+      "status": "machine-drafted"
+    },
+    "checklistProgress": {
+      "sourceHash": "3c5dc5199428f7588d273f580acda295e278cd24d89752aca7fee66ba2d43b3d",
+      "status": "machine-drafted"
+    },
+    "checklistProgressLabel": {
+      "sourceHash": "10787c60c856bd3f5c5be07383758db89df9ce21e64cd22f0bb60d776b39423e",
+      "status": "machine-drafted"
+    },
     "compactNow": "fe49e7374ca460f5171f8594c3ed4df85ab84fbe1652a998dbe800af141b5297",
     "composerStatus": {
       "sourceHash": "9ea695517dedf181b2c98e81c61baeebaecf57131981c04e480961810e81c06a",
@@ -595,6 +619,18 @@
     },
     "backgroundTask": {
       "sourceHash": "3d7ad2693620cf745b323abce8bb19f485d1cf9ec9b9a8c514d8f85898e03357",
+      "status": "machine-drafted"
+    },
+    "checklistOpenLink": {
+      "sourceHash": "05034018ad1030c3d810b211530b4edc5bbd19bd49065a4bcf079ac304ad2769",
+      "status": "machine-drafted"
+    },
+    "checklistProgress": {
+      "sourceHash": "3c5dc5199428f7588d273f580acda295e278cd24d89752aca7fee66ba2d43b3d",
+      "status": "machine-drafted"
+    },
+    "checklistProgressLabel": {
+      "sourceHash": "10787c60c856bd3f5c5be07383758db89df9ce21e64cd22f0bb60d776b39423e",
       "status": "machine-drafted"
     },
     "compactNow": {

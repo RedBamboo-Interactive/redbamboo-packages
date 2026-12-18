@@ -36,6 +36,7 @@ import { Suspense, lazy, useContext, useId, type ReactNode } from "react"
 import { z } from "zod/v4"
 import { CardMediaContext, CardSendContext, CardStatusContext, FieldLabel, ITEM_RESET, LIST_RESET, optionClass, str, useMediaResolver, useMediaSrc } from "./card-shared"
 import { progressRatio, sparklinePath, trendPoints } from "./chart-data"
+import { Checklist } from "./checklist"
 import { Calendar, DateField, ImageCompare, Rank } from "./interactive"
 import { MapCard } from "./map"
 import { openMediaGallery } from "../components/media-lightbox"
@@ -702,7 +703,7 @@ export const leafCards = createLibrary({
     Card, Stack, Text, Tag, Metric, Divider,
     Table, BarChart, LineChart, ColumnChart, PieChart, Progress, Steps,
     Button, Buttons,
-    Choice, MultiChoice, TextField, Slider, Toggle, ColorField, ImageChoice, Rank, DateField, Calendar,
+    Choice, MultiChoice, TextField, Slider, Toggle, ColorField, ImageChoice, Rank, DateField, Calendar, Checklist,
     Image, Gallery, ImageCompare, MapCard,
   ],
 })

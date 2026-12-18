@@ -106,5 +106,8 @@
   "toolDetailIsPending": "Dettagli dello strumento in caricamento.",
   "untitled": "Senza titolo",
   "viewPlan": "Visualizzare piano",
-  "warning": "Attenzione:"
+  "warning": "Attenzione:",
+  "checklistProgress": "{checked}/{total}",
+  "checklistProgressLabel": "{checked} di {total} spuntati",
+  "checklistOpenLink": "Apri {label} su {host}"
 }

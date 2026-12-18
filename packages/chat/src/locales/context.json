@@ -3,5 +3,8 @@
   "toolDetailIsPending": "Placeholder in the tool details panel while more information loads.",
   "composerStatus": "Heading of the composer's status popover: what to know before sending the next message.",
   "statusBadgeLabel": "Accessible name of the composer's icon-only status badge. {title} is the most important signal's title; {more} counts the other signals.",
-  "opensInANewTab": "Screen-reader suffix of a link in the composer status popover."
+  "opensInANewTab": "Screen-reader suffix of a link in the composer status popover.",
+  "checklistProgress": "Visible count of ticked rows over all rows next to a card checklist's heading, e.g. 2/8.",
+  "checklistProgressLabel": "Screen-reader text for the same count: {checked} ticked rows out of {total}.",
+  "checklistOpenLink": "Accessible name of a checklist row's link icon. {label} is the row's name, {host} the site it opens (e.g. coop.ch). The new-tab suffix is appended separately."
 }

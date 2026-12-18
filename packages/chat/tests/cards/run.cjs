@@ -12,9 +12,10 @@ const GOLDEN = require("./fixtures.cjs")
 const GOLDEN_CHARTS = require("./fixtures-charts.cjs")
 const GOLDEN_INPUTS = require("./fixtures-inputs.cjs")
 const GOLDEN_MAP = require("./fixtures-map.cjs")
+const GOLDEN_CHECKLIST = require("./fixtures-checklist.cjs")
 const COMPONENTS = ["Card", "Stack", "Text", "Tag", "Metric", "Divider", "Table", "BarChart", "LineChart", "ColumnChart", "PieChart", "Progress", "Steps", "Button", "Buttons",
   "Choice", "MultiChoice", "TextField", "Slider", "Toggle", "ColorField", "ImageChoice", "Rank", "DateField", "Calendar",
-  "Image", "Gallery", "ImageCompare", "Map"]
+  "Checklist", "Image", "Gallery", "ImageCompare", "Map"]
 const STYLE_PROP = /^(class|className|style|css|color|colour|background|bg|width|height|size|font|fontSize|px|tw)$/i
 
 async function main() {
@@ -55,6 +56,11 @@ async function main() {
     ok(() => assert.deepEqual(maps.meta.errors, [], "map golden programs parse with no errors"))
     ok(() => assert.deepEqual(maps.meta.unresolved, [], "map golden programs resolve every name"))
     ok(() => assert.equal(maps.root?.props?.children?.length, 3, "every map golden statement is reachable from its root"))
+
+    const checklists = m.parse(GOLDEN_CHECKLIST)
+    ok(() => assert.deepEqual(checklists.meta.errors, [], "checklist golden programs parse with no errors"))
+    ok(() => assert.deepEqual(checklists.meta.unresolved, [], "checklist golden programs resolve every name"))
+    ok(() => assert.equal(checklists.root?.props?.children?.length, 2, "every checklist golden statement is reachable from its root"))
 
     // Prompt: every component signature, no tool calls.
     const contract = m.leafCardsAuthoringContract()
@@ -136,6 +142,22 @@ async function main() {
     ok(() => assert.match(mapHtml, /aria-label="Map of Lausanne"[^>]*data-zoom="15"/, "one place opens at street level"))
     ok(() => assert.match(mapHtml, /data-zoom="11"/, "a zoom the places fit at is kept"))
     ok(() => assert.match(mapHtml, /role="radiogroup" aria-label="Places"/, "a named map is pickable"))
+    // Checklist: native checkboxes, a separate isolated link per row, safe links only, duplicate ids skipped.
+    const fence = body => "```openui-lang\n" + body + "\n```\n"
+    const listHtml = m.render(fence(GOLDEN_CHECKLIST))
+    ok(() => assert.equal((listHtml.match(/data-slot="leaf-card-checklist"/g) || []).length, 2, "two checklists"))
+    ok(() => assert.equal((listHtml.match(/type="checkbox"/g) || []).length, 4, "one checkbox per row, the repeated id skipped"))
+    ok(() => assert.match(listHtml, /role="heading" aria-level="3"[^>]*>Cleaning supplies<\/div>/, "the name is the group heading"))
+    ok(() => assert.match(listHtml, /role="group" aria-labelledby=/, "the group is named by its heading"))
+    ok(() => assert.match(listHtml, /<span aria-hidden="true">0\/2<\/span><span class="sr-only">0 of 2 ticked<\/span>/, "the count is visible and spoken"))
+    ok(() => assert.equal((listHtml.match(/data-slot="leaf-card-checklist-link"/g) || []).length, 1, "only the http(s) link renders"))
+    ok(() => assert.match(listHtml, /<a href="https:\/\/www\.coop\.ch\/de\/p\/6818979" target="_blank" rel="noopener noreferrer"[^>]*aria-label="Open Microfibre cloths at coop\.ch \(opens in a new tab\)"/, "the link isolates the new tab and names its row and destination"))
+    ok(() => assert.doesNotMatch(listHtml, /javascript:/, "an unsafe link never reaches the DOM"))
+    ok(() => assert.match(listHtml, /<img src="\/api\/assets\/cloths.png" alt=""/, "the photo is decorative beside its label"))
+    ok(() => assert.match(listHtml, /size-\[44px\] shrink-0[^"]*object-contain/, "the photo is a contained 44px thumbnail"))
+    ok(() => assert.doesNotMatch(listHtml, /<label[^>]*>(?:(?!<\/label>)[\s\S])*<a /, "ticking and opening never share a control"))
+    ok(() => assert.doesNotMatch(m.render(fence('root = Card("x", [Checklist("Empty", [{label: 3}, "text"])])')), /leaf-card-checklist"/, "no valid rows, no checklist"))
+
     const plain = m.render('```openui-lang\nroot = Card("x", [Map([[46.5, 6.6], [95, 1]], ["Ok", "Off the planet"])])\n```\n')
     ok(() => assert.doesNotMatch(plain, /Off the planet/, "a coordinate that is not on Earth is dropped"))
     ok(() => assert.doesNotMatch(plain, /role="radiogroup"/, "an unnamed map is not pickable"))

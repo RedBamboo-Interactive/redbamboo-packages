@@ -1,0 +1,8 @@
+@import "tailwindcss";
+@import "../../../ui/src/tokens.css";
+@source "../../src";
+@source "../../../ui/src";
+@source "./";
+/* No chat.css on purpose: hosts such as Nova do not load it. */
+:root[data-cozy] body { background: var(--cozy-backdrop); min-height: 100vh; }
+:root[data-cozy] [data-fixture="panel"] { background: var(--cozy-glass); backdrop-filter: var(--cozy-glass-filter, blur(24px)); border-radius: 20px; }
