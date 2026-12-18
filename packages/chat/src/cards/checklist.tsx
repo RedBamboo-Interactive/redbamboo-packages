@@ -60,7 +60,7 @@ function ChecklistRowView({ row, on, disabled, src, onToggle }: {
 export const Checklist = defineComponent({
   name: "Checklist",
   description:
-    'A titled group of tickable rows, for a shopping list, packing list or to-do group (not a Steps timeline). name is the group heading and shows "ticked/total". Each item is an object {id, label, detail, price, image, link}: label is required and visible; id is optional and is the stored row identity (the bound value stores ids, so editing a label or price keeps the ticks; without an id the label is the id; a repeated id is skipped); detail and price are short secondary texts; image is a small photo; link is an http(s) page opened in a new tab, separately from ticking. The bound value is the list of ticked ids; ids no row has are ignored.',
+    'A titled group of tickable rows, for a shopping list, packing list or to-do group (not a Steps timeline). name is the group heading and shows "ticked/total". Each item is an object {id, label, detail, price, image, link}: label is required and visible; id is optional and is the stored row identity (the bound value stores ids; without an id the label is the id; a repeated id is skipped); detail and price are short secondary texts; image is a small photo; link is an http(s) page opened in a new tab, separately from ticking. The bound value is the list of ticked ids; ids no row has are ignored.',
   props: z.object({
     name: z.string(),
     items: z.array(z.object({
