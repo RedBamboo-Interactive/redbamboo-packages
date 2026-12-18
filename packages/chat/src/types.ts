@@ -819,7 +819,7 @@ export interface UsageSessionCost {
 /** The current session and the sessions it delegated to. */
 export interface DiscussionUsage {
   sessions: UsageSessionCost[]
-  /** Sessions the host knows of but couldn't price. */
+  /** Sessions the host knows of but could not list. Listed sessions with a null cost are already counted as unavailable; do not count them here too. */
   unavailableCount: number
 }
 
