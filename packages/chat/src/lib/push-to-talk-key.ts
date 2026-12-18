@@ -14,3 +14,44 @@ export function normalizePushToTalkKey(value: string): string | null {
   if (/^[0-9]$/.test(key)) return key
   return namedKeys.has(key) ? key : null
 }
+
+/**
+ * The key a chat listens for: `null` turns push-to-talk off for that chat
+ * (a pane without focus), `undefined` keeps the default key.
+ */
+export function resolvePushToTalkKey(key: string | null | undefined): string | null {
+  return key === null ? null : key ?? DEFAULT_PUSH_TO_TALK_KEY
+}
+
+type KeyEventTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">
+
+/**
+ * Listens on `target` (the window) for the push-to-talk key: press on keydown,
+ * release on keyup. Auto-repeat and Shift are ignored. A `null` key installs
+ * nothing. Returns the cleanup.
+ */
+export function listenForPushToTalkKey(
+  target: KeyEventTarget,
+  key: string | null,
+  handlers: { press: () => void; release: () => void },
+): () => void {
+  if (key === null) return () => {}
+  const onKeyDown = (event: Event) => {
+    const keyEvent = event as KeyboardEvent
+    if (keyEvent.key !== key || keyEvent.repeat || keyEvent.shiftKey) return
+    keyEvent.preventDefault()
+    handlers.press()
+  }
+  const onKeyUp = (event: Event) => {
+    const keyEvent = event as KeyboardEvent
+    if (keyEvent.key !== key || keyEvent.shiftKey) return
+    keyEvent.preventDefault()
+    handlers.release()
+  }
+  target.addEventListener("keydown", onKeyDown)
+  target.addEventListener("keyup", onKeyUp)
+  return () => {
+    target.removeEventListener("keydown", onKeyDown)
+    target.removeEventListener("keyup", onKeyUp)
+  }
+}

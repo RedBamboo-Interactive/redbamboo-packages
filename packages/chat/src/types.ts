@@ -1302,7 +1302,11 @@ export interface ChatPanelProps extends ToolDetailProps {
 
   // Voice integration
   speechBackend?: SpeechBackend
-  pushToTalkKey?: string
+  /**
+   * Key held to talk (default F13). `null` turns push-to-talk off for this
+   * panel: it installs no key listeners, so another chat on the page owns the key.
+   */
+  pushToTalkKey?: string | null
   /** Accept leased native press/release signals dispatched into this UI document. */
   globalPushToTalk?: boolean
 

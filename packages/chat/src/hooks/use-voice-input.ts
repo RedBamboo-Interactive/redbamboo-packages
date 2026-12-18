@@ -3,6 +3,7 @@ import type { MessageBlock, SpeechBackend, VoiceInputState, VoiceInputHandle, Se
 import { AudioRecorder } from "../lib/audio-recorder"
 import { filterConversation } from "../lib/conversation-filter"
 import { GLOBAL_PUSH_TO_TALK_EVENT, parseGlobalPushToTalkDetail } from "../lib/global-push-to-talk"
+import { listenForPushToTalkKey, resolvePushToTalkKey } from "../lib/push-to-talk-key"
 import { useUiEnvironment } from "@redbamboo/ui"
 
 export interface VoiceInputParams {
@@ -13,7 +14,8 @@ export interface VoiceInputParams {
   pendingQuestion?: boolean
   disabled?: boolean
   scopeKey?: string | null
-  pushToTalkKey?: string
+  /** `null`: push-to-talk is off for this chat (no key listeners). Omitted: the default key. */
+  pushToTalkKey?: string | null
   globalPushToTalk?: boolean
 }
 
@@ -36,7 +38,7 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
   const pendingQuestion = params?.pendingQuestion
   const disabled = params?.disabled ?? !params
   const scopeKey = params?.scopeKey
-  const pushToTalkKey = params?.pushToTalkKey ?? "F13"
+  const pushToTalkKey = resolvePushToTalkKey(params?.pushToTalkKey)
   const globalPushToTalk = params?.globalPushToTalk ?? false
   const [state, setState] = useState<VoiceInputState>("idle")
   const [error, setError] = useState<string | null>(null)
@@ -190,28 +192,11 @@ export function useVoiceInput(params: VoiceInputParams | null): VoiceInputHandle
 
   useEffect(() => {
     if (disabled) return
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== pushToTalkKey || e.repeat || e.shiftKey) return
-      e.preventDefault()
-      pressPushToTalk()
-    }
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key !== pushToTalkKey || e.shiftKey) return
-      e.preventDefault()
-      releasePushToTalk()
-    }
-
-    environment.window.addEventListener("keydown", onKeyDown)
-    environment.window.addEventListener("keyup", onKeyUp)
-    return () => {
-      environment.window.removeEventListener("keydown", onKeyDown)
-      environment.window.removeEventListener("keyup", onKeyUp)
-    }
+    return listenForPushToTalkKey(environment.window, pushToTalkKey, { press: pressPushToTalk, release: releasePushToTalk })
   }, [disabled, pressPushToTalk, releasePushToTalk, pushToTalkKey, environment.window])
 
   useEffect(() => {
-    if (!globalPushToTalk || disabled) return
+    if (!globalPushToTalk || disabled || pushToTalkKey === null) return
     const onGlobalPushToTalk = (event: Event) => {
       const detail = parseGlobalPushToTalkDetail((event as CustomEvent<unknown>).detail)
       if (!detail || detail.key !== pushToTalkKey) return
