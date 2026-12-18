@@ -155,23 +155,3 @@ export function deriveModelDigestRows({ mode, entries, options, provider, qualit
     }
   })
 }
-
-/**
- * When the weekly window resets, said relative to `now` in local time: `tonight` (the same day,
- * 18:00 or later), `today`, `tomorrow`, else the short weekday. `time` is the local clock time.
- */
-export function describeDigestReset(resetsAt: string | null | undefined, now = new Date(), locale?: string): {
-  day: "tonight" | "today" | "tomorrow" | "weekday"
-  weekday: string
-  time: string
-} | null {
-  if (!resetsAt) return null
-  const date = new Date(resetsAt)
-  if (Number.isNaN(date.getTime())) return null
-  const dayNumber = (value: Date) => Math.round(new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime() / 86_400_000)
-  const days = dayNumber(date) - dayNumber(now)
-  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date)
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" }).format(date)
-  const day = days === 0 ? (date.getHours() >= 18 ? "tonight" : "today") : days === 1 ? "tomorrow" : "weekday"
-  return { day, weekday, time }
-}

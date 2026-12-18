@@ -96,10 +96,6 @@
       "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
       "status": "machine-drafted"
     },
-    "digest.atYourPace": {
-      "sourceHash": "79eabfc0db3d5e662b461b50908577764f12f184d3f4ce293252a27474e7114b",
-      "status": "machine-drafted"
-    },
     "digest.coding": {
       "sourceHash": "f484e11c40f87282432f0c3d041e697770be4113d02ad53d255466ec545600b3",
       "status": "machine-drafted"
@@ -180,10 +176,6 @@
       "sourceHash": "f539c3cc52fbc0ce413990847fbb7f4c0a8ece857fccd895ffe2200c9ab9b559",
       "status": "machine-drafted"
     },
-    "digest.resets": {
-      "sourceHash": "973ffdabdac4a49213cb7e527098bff6fd7783f01e270c647bb1830055b9a135",
-      "status": "machine-drafted"
-    },
     "digest.runsLocally": {
       "sourceHash": "32bda662cfca1c8da17e09768896047e7672058d2815f8b0e24b258cbe4f5efb",
       "status": "machine-drafted"
@@ -214,10 +206,6 @@
     },
     "digest.tierOn": {
       "sourceHash": "4bd5469195109f22a005b961e362e16a59f026f56ae479e6f26758545b9d6de8",
-      "status": "machine-drafted"
-    },
-    "digest.weekUsed": {
-      "sourceHash": "29f26951892c4cc0de6777f3bf6dcf68c55aff8b234177ded47fdc0676024f11",
       "status": "machine-drafted"
     },
     "earlierMessages": {
@@ -627,10 +615,6 @@
       "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
       "status": "machine-drafted"
     },
-    "digest.atYourPace": {
-      "sourceHash": "79eabfc0db3d5e662b461b50908577764f12f184d3f4ce293252a27474e7114b",
-      "status": "machine-drafted"
-    },
     "digest.coding": {
       "sourceHash": "f484e11c40f87282432f0c3d041e697770be4113d02ad53d255466ec545600b3",
       "status": "machine-drafted"
@@ -711,10 +695,6 @@
       "sourceHash": "f539c3cc52fbc0ce413990847fbb7f4c0a8ece857fccd895ffe2200c9ab9b559",
       "status": "machine-drafted"
     },
-    "digest.resets": {
-      "sourceHash": "973ffdabdac4a49213cb7e527098bff6fd7783f01e270c647bb1830055b9a135",
-      "status": "machine-drafted"
-    },
     "digest.runsLocally": {
       "sourceHash": "32bda662cfca1c8da17e09768896047e7672058d2815f8b0e24b258cbe4f5efb",
       "status": "machine-drafted"
@@ -745,10 +725,6 @@
     },
     "digest.tierOn": {
       "sourceHash": "4bd5469195109f22a005b961e362e16a59f026f56ae479e6f26758545b9d6de8",
-      "status": "machine-drafted"
-    },
-    "digest.weekUsed": {
-      "sourceHash": "29f26951892c4cc0de6777f3bf6dcf68c55aff8b234177ded47fdc0676024f11",
       "status": "machine-drafted"
     },
     "earlierMessages": "4a553703048e5fc432378670f6e9696c6e9e0c51d0a846ea5415fa4cc2f9f8a0",
@@ -945,10 +921,6 @@
       "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
       "status": "machine-drafted"
     },
-    "digest.atYourPace": {
-      "sourceHash": "79eabfc0db3d5e662b461b50908577764f12f184d3f4ce293252a27474e7114b",
-      "status": "machine-drafted"
-    },
     "digest.coding": {
       "sourceHash": "f484e11c40f87282432f0c3d041e697770be4113d02ad53d255466ec545600b3",
       "status": "machine-drafted"
@@ -1029,10 +1001,6 @@
       "sourceHash": "f539c3cc52fbc0ce413990847fbb7f4c0a8ece857fccd895ffe2200c9ab9b559",
       "status": "machine-drafted"
     },
-    "digest.resets": {
-      "sourceHash": "973ffdabdac4a49213cb7e527098bff6fd7783f01e270c647bb1830055b9a135",
-      "status": "machine-drafted"
-    },
     "digest.runsLocally": {
       "sourceHash": "32bda662cfca1c8da17e09768896047e7672058d2815f8b0e24b258cbe4f5efb",
       "status": "machine-drafted"
@@ -1063,10 +1031,6 @@
     },
     "digest.tierOn": {
       "sourceHash": "4bd5469195109f22a005b961e362e16a59f026f56ae479e6f26758545b9d6de8",
-      "status": "machine-drafted"
-    },
-    "digest.weekUsed": {
-      "sourceHash": "29f26951892c4cc0de6777f3bf6dcf68c55aff8b234177ded47fdc0676024f11",
       "status": "machine-drafted"
     },
     "earlierMessages": {

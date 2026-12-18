@@ -151,7 +151,6 @@ export { useModelDigest } from "./components/model-digest-section"
 export {
   DIGEST_NONE,
   deriveModelDigestRows,
-  describeDigestReset,
   findCurrentDigestEntry,
   formatDigestInterval,
   formatDigestPrice,

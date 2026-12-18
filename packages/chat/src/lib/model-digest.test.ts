@@ -4,7 +4,6 @@ import type { ModelDigestEntry } from "../types.ts"
 import {
   DIGEST_NONE,
   deriveModelDigestRows,
-  describeDigestReset,
   digestSources,
   findCurrentDigestEntry,
   formatDigestInterval,
@@ -125,16 +124,6 @@ test("the current entry is the session's provider and tier while the tier's mode
   assert.equal(findCurrentDigestEntry(DIGEST.entries, { provider: null, qualityTier: "deep" }, options), null)
 })
 
-test("the reset reads tonight, today, tomorrow or a weekday, in local time", () => {
-  const now = new Date(2026, 11, 18, 10, 0)
-  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 0).toISOString()
-  assert.deepEqual(describeDigestReset(at(18, 21), now, "en-GB"), { day: "tonight", weekday: "Fri", time: "21:00" })
-  assert.equal(describeDigestReset(at(18, 15), now, "en-GB")?.day, "today")
-  assert.equal(describeDigestReset(at(19, 9), now, "en-GB")?.day, "tomorrow")
-  assert.deepEqual(describeDigestReset(at(22, 9), now, "en-GB"), { day: "weekday", weekday: "Tue", time: "09:00" })
-  assert.equal(describeDigestReset("not a date", now), null)
-  assert.equal(describeDigestReset(null, now), null)
-})
 
 test("sources always credit BenchLM.ai and Wokey, preferring the digest's own links", () => {
   assert.deepEqual(digestSources(null).map(source => source.name), ["BenchLM.ai", "Wokey"])

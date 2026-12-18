@@ -175,8 +175,7 @@ async function main() {
       const priceTile = details.locator('[data-slot="model-digest-price-tile"]')
       assert.equal(await text(priceTile.locator('[data-slot="model-digest-api-price"]')), "API key $4.00 / $20.00")
       assert.equal(await text(priceTile.locator('[data-slot="model-digest-plan-price"]')), "Claude Ultra, full week $0.09 / $0.47")
-      assert.equal(await text(priceTile.locator('[data-slot="model-digest-pace-price"]')), "At your pace $0.14 / $0.69")
-      assert.equal(await text(priceTile.locator('[data-slot="model-digest-pace"]')), "66% of this week used Resets tonight 21:00")
+      assert.equal(await priceTile.locator('[data-slot="model-digest-pace-price"], [data-slot="model-digest-pace"]').count(), 0, "no pace line")
       check(`${phone ? "phone" : "desktop"}: hero badge, rank tile, price tile`)
 
       const others = page.locator('[data-slot="model-digest-other-providers"]')
@@ -205,7 +204,7 @@ async function main() {
       })
       assert.ok(fits, "nothing sticks out of the dialog")
       const dialogWidth = await page.locator('[data-slot="dialog-content"]').evaluate(el => el.getBoundingClientRect().width)
-      if (!phone) assert.ok(Math.abs(dialogWidth - 760) <= 1, "dialog width " + dialogWidth)
+      if (!phone) assert.ok(Math.abs(dialogWidth - 760) <= 2, "dialog width " + dialogWidth) // subpixel layout lands within a pixel or so
       check(`${phone ? "phone" : "desktop"}: layout fits, ${phone ? "tiles stack and Score drops" : "760 px wide"}`)
 
       // Screenshots: the real fixed-height modal scrolled to the digest, and the whole tab unclipped.

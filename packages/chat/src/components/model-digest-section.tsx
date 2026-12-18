@@ -3,10 +3,9 @@ import { Button, cn } from "@redbamboo/ui"
 import type { ModelDigest, ModelDigestClient, ModelDigestEntry, ModelDigestSource } from "../types"
 import { useUiText } from "../localization"
 import {
-  describeDigestReset, formatDigestInterval, formatDigestPrice, formatDigestRank, formatDigestScore,
+  formatDigestInterval, formatDigestPrice, formatDigestRank, formatDigestScore,
   type ModelDigestRow,
 } from "../lib/model-digest"
-import { usageToneColor } from "../lib/provider-usage"
 import { Bar, SectionLabel, Tile } from "./session-info-panels"
 import { DigestOptionIcon, DigestSourceLinks } from "./model-digest-menu"
 
@@ -56,28 +55,24 @@ function PriceRow({ label, value, strong, slot }: { label: string; value: string
 }
 
 /**
- * The session model's digest on the Settings tab: rank, score and categories on the left; list,
- * plan and at-your-pace prices on the right. Rows whose data is null are left out, and a tile
+ * The session model's digest on the Settings tab: rank, score and categories on the left; list
+ * and plan prices on the right. Rows whose data is null are left out, and a tile
  * with nothing to show is not drawn.
  */
-export function ModelDigestDetails({ entry, totalRanked, sources, now }: {
+export function ModelDigestDetails({ entry, totalRanked, sources }: {
   entry: ModelDigestEntry
   totalRanked: number | null
   sources?: readonly ModelDigestSource[] | null
-  now?: Date
 }) {
   const { t } = useUiText()
   const { benchmark, price, plan, local } = entry
-  const pace = plan?.pace
   const range = formatDigestInterval(benchmark?.interval)
   const categories = CATEGORIES.flatMap(key => {
     const category = benchmark?.categories?.[key]
     return category ? [{ key, ...category }] : []
   })
-  // The browser's locale for the clock time, as the Usage tab's reset times use.
-  const reset = describeDigestReset(pace?.resetsAt, now)
   const categoryLabels = { coding: t("digest.coding"), agentic: t("digest.agentic"), reasoning: t("digest.reasoning") }
-  const hasPrice = local || !!price || !!plan?.effective || !!pace?.effective
+  const hasPrice = local || !!price || !!plan?.effective
 
   if (!benchmark && !hasPrice) return null
   const score = benchmark && [
@@ -131,19 +126,7 @@ export function ModelDigestDetails({ entry, totalRanked, sources, now }: {
               <>
                 {price && <PriceRow slot="model-digest-api-price" label={t("digest.apiKey")} value={formatDigestPrice(price, { cents: true })} />}
                 {plan?.effective && (
-                  <PriceRow slot="model-digest-plan-price" label={t("digest.planFullWeek", { plan: plan.label })} value={formatDigestPrice(plan.effective)} />
-                )}
-                {pace?.effective && (
-                  <PriceRow slot="model-digest-pace-price" label={t("digest.atYourPace")} value={formatDigestPrice(pace.effective)} strong />
-                )}
-                {pace && (
-                  <div className="mt-auto flex flex-col gap-1" data-slot="model-digest-pace">
-                    <Bar pct={pace.usedPercent} color={usageToneColor(pace.usedPercent)} />
-                    <div className="flex flex-wrap justify-between gap-x-3 text-[10px] text-text-muted">
-                      <span>{t("digest.weekUsed", { percent: Math.round(pace.usedPercent) })}</span>
-                      {reset && <span>{t("digest.resets", reset)}</span>}
-                    </div>
-                  </div>
+                  <PriceRow slot="model-digest-plan-price" label={t("digest.planFullWeek", { plan: plan.label })} value={formatDigestPrice(plan.effective)} strong />
                 )}
               </>
             )}
