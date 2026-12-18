@@ -172,9 +172,35 @@ test("tabs: false removes every tab target, for a source and for a registered pa
   assert.ok(!kinds().has("tab"))
   store.cancelDrag()
   store.startDrag("history", 0, 0)
-  assert.ok(kinds().has("tab"), "other panels still tab, also onto a group holding a tabs:false panel")
-  assert.ok(targets(store.getDrag()).includes(JSON.stringify({ kind: "tab", groupId: groupOf(store, "pane:2") })))
+  assert.ok(kinds().has("tab"), "other panels still tab onto ordinary groups")
   store.cancelDrag()
+})
+
+test("a group holding a tabs:false panel refuses every incoming tab, registered or external", () => {
+  const store = dock()
+  store.claim("pane:2", {}, meta("Discussion two", { tabs: false }))
+  const pane = groupOf(store, "pane:2")
+  const onPane = () => targets(store.getDrag()).filter((target) => target.includes(`"groupId":"${pane}"`))
+  const tabOn = (groupId) => JSON.stringify({ kind: "tab", groupId })
+
+  for (const start of [() => store.startDrag("history", 0, 0), () => store.startDrag("pane:1", 0, 0, { title: "Discussion one" })]) {
+    start()
+    assert.ok(!onPane().includes(tabOn(pane)), "no tab onto the pane")
+    assert.deepEqual(onPane(), [
+      JSON.stringify({ kind: "split", groupId: pane, side: "before" }),
+      JSON.stringify({ kind: "split", groupId: pane, side: "after" }),
+    ], "splits beside the pane are still offered")
+    assert.ok(targets(store.getDrag()).includes(tabOn(groupOf(store, "settings"))), "ordinary groups still take tabs")
+    store.cancelDrag()
+  }
+  // Dropped onto the pane's centre, nothing happens: no candidate is active there.
+  store.startDrag("history", 0, 0)
+  const paneSplit = store.getDrag().candidates.find(({ target }) => target.kind === "split" && target.groupId === pane && target.side === "before")
+  const { hit } = paneSplit
+  store.updateDrag(hit.left + hit.width / 2, hit.top + hit.height + 20)
+  assert.equal(store.getDrag().active, null)
+  assert.equal(store.drop(), false)
+  assert.deepEqual(findPanel(store.getSnapshot().layout, "pane:2").group.panels, ["pane:2"])
 })
 
 test("a registered panel drags exactly as before, with or without a source", () => {

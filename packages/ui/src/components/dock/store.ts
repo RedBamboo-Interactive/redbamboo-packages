@@ -848,7 +848,9 @@ export class DockStore {
         preview: half("after"),
         label: `Split ${horizontal ? "right of" : "below"} ${groupLabel}`,
       })
-      if (tabs) candidates.push({ target: { kind: "tab", groupId }, hit: centre, preview: rect, label: `Tab with ${groupLabel}` })
+      // A panel that never tabs neither joins a group as a tab nor lets another panel tab onto it (and hide it).
+      const refusesTabs = group.panels.some((id) => this.registrations.get(id)?.meta.tabs === false)
+      if (tabs && !refusesTabs) candidates.push({ target: { kind: "tab", groupId }, hit: centre, preview: rect, label: `Tab with ${groupLabel}` })
     }
 
     const column = frame.querySelector<HTMLElement>("[data-dock-column]")

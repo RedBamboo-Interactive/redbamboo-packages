@@ -856,13 +856,38 @@ try {
   assert.ok((await storedSource()).includes("pane:a"), "the placement is saved")
   await page.screenshot({ path: path.join(outputDir, "13-source-dropped.png") })
 
-  // The dropped panel is an ordinary panel now: its own tabs:false applies to its drags.
+  // Nothing tabs onto the tabs:false pane (it would hide it): not an external source, not History or Settings.
+  const paneGroupId = await paneGroup.getAttribute("data-dock-group")
+  const settingsGroupId = await groupOf(page, "settings").getAttribute("data-dock-group")
+  const assertPaneRefusesTabs = async (step) => {
+    await sourceOverlay.waitFor()
+    const all = await candidateTargets()
+    assert.ok(!all.includes(`tab:${paneGroupId}`), `${step}: no tab onto the pane`)
+    assert.ok(all.includes(`split:${paneGroupId}:before`) && all.includes(`split:${paneGroupId}:after`), `${step}: splits beside the pane stay`)
+    assert.equal(await sourceOverlay.getAttribute("data-dock-drop-target"), "none", `${step}: the pane's centre is no target`)
+    await page.keyboard.press("Escape")
+    await page.mouse.up()
+    await sourceOverlay.waitFor({ state: "detached" })
+  }
   await pressAndMove("source-tabbable", await pointIn(paneGroup, 0.5, 0.5))
-  await sourceOverlay.waitFor()
-  assert.ok((await candidateTargets()).includes(`tab:${await paneGroup.getAttribute("data-dock-group")}`), "others may still tab onto it")
-  await page.keyboard.press("Escape")
-  await page.mouse.up()
-  await sourceOverlay.waitFor({ state: "detached" })
+  await assertPaneRefusesTabs("external source")
+  for (const panelId of ["history", "settings"]) {
+    const from = await pointIn(groupOf(page, panelId).locator("[data-dock-group-header]"), 0.55, 0.5)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x + 2, from.y + 1)
+    const to = await pointIn(paneGroup, 0.5, 0.5)
+    await page.mouse.move(to.x, to.y, { steps: 12 })
+    if (panelId === "history") {
+      await sourceOverlay.waitFor()
+      assert.ok((await candidateTargets()).includes(`tab:${settingsGroupId}`), "History may still tab onto Settings")
+      await page.screenshot({ path: path.join(outputDir, "14-pane-refuses-tabs.png") })
+    }
+    await assertPaneRefusesTabs(panelId)
+  }
+  assert.deepEqual(await dockState(page), [["history", "right", false], ["settings", "right", false], ["pane:a", "right", false]])
+  assert.equal(await paneGroup.getByRole("tablist").count(), 0)
+  assert.deepEqual(await mounts(page), { ...sourceMounts, "pane:a": 1 })
   const paneHeader = paneGroup.locator("[data-dock-group-header]")
   const paneFrom = await pointIn(paneHeader, 0.55, 0.5)
   await page.mouse.move(paneFrom.x, paneFrom.y)
