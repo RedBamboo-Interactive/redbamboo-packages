@@ -30,12 +30,8 @@
   "digest.coding": "Benchmark category bar label.",
   "digest.agentic": "Benchmark category bar label: acting autonomously with tools.",
   "digest.reasoning": "Benchmark category bar label.",
-  "digest.pricePerMillion": "Heading of the price tile in session info.",
-  "digest.inOut": "Beside the price heading: each price shows input / output tokens.",
-  "digest.planFullWeek": "Price row: the effective price on the subscription plan if the whole week's quota is used. {plan} is the plan name.",
   "digest.runsLocally": "Price row label for a model running on the reader's own machine.",
-  "digest.otherProviders": "Heading of the list comparing the same quality tier on the reader's other providers. {tier} is a quality tier name.",
-  "digest.switch": "Button that switches the session to that provider.",
-  "digest.switchTo": "Accessible name of the Switch button. {provider} is a provider name.",
-  "digest.rankBadge": "Tooltip of the rank badge beside the model name in session info. {rank} is e.g. #8."
+  "digest.rankBadge": "Tooltip of the rank badge beside the model name in session info. {rank} is e.g. #8.",
+  "digest.perMillion": "Small heading over the session model's price in session info: whose price it is, per million tokens, input / output. {label} is a subscription plan name (e.g. Claude Ultra) or “API key”.",
+  "digest.apiKeyPrice": "Line under the plan price: the price when paying per token with an API key. {price} is e.g. $4 / $20."
 }

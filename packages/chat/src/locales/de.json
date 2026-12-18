@@ -133,12 +133,8 @@
   "digest.coding": "Programmieren",
   "digest.agentic": "Agentisch",
   "digest.reasoning": "Logisches Denken",
-  "digest.pricePerMillion": "Preis pro Million Tokens",
-  "digest.inOut": "Eingabe / Ausgabe",
-  "digest.planFullWeek": "{plan}, volle Woche",
   "digest.runsLocally": "Läuft lokal",
-  "digest.otherProviders": "{tier} bei Ihren anderen Anbietern",
-  "digest.switch": "Wechseln",
-  "digest.switchTo": "Zu {provider} wechseln",
-  "digest.rankBadge": "BenchLM-Rang {rank}"
+  "digest.rankBadge": "BenchLM-Rang {rank}",
+  "digest.perMillion": "{label} · pro Mio., Eingabe / Ausgabe",
+  "digest.apiKeyPrice": "API-Schlüssel {price}"
 }

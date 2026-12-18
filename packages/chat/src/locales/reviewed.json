@@ -92,6 +92,10 @@
       "sourceHash": "c811b3ac0c66e1f9d596af5feca6e4086b932592531dff05a7858f9641cf06ce",
       "status": "machine-drafted"
     },
+    "digest.apiKeyPrice": {
+      "sourceHash": "de2ff9e64def51eabeffa886806bbf6c10293e7ab973a3694ebf7a9d66716f35",
+      "status": "machine-drafted"
+    },
     "digest.approximations": {
       "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
       "status": "machine-drafted"
@@ -114,10 +118,6 @@
     },
     "digest.free": {
       "sourceHash": "016a410f735bef1e72183ee33252516d891fe965c9809280e8f959815d15fde0",
-      "status": "machine-drafted"
-    },
-    "digest.inOut": {
-      "sourceHash": "138134a7226a47b4cf95ee393d53a089e4686cfab1fa2c3ff4fb760d60b52868",
       "status": "machine-drafted"
     },
     "digest.localModel": {
@@ -148,16 +148,8 @@
       "sourceHash": "c6c922ec8bc4bd8c6cba3bc28ded46dd3922dbbb58a78fa9ef1ec3fbf39932bf",
       "status": "machine-drafted"
     },
-    "digest.otherProviders": {
-      "sourceHash": "7237f3602ba29fcfad40de221d15b9e9ad9a2c69e3d98d4683ee6737809550d3",
-      "status": "machine-drafted"
-    },
-    "digest.planFullWeek": {
-      "sourceHash": "272438a59a216b1dc2355264560c9c98081a4b4c46c603a3c792ea9dacecea57",
-      "status": "machine-drafted"
-    },
-    "digest.pricePerMillion": {
-      "sourceHash": "6aea2032f5db7be7b072879a96e3a50cbdca405c2e9496a994602e8feda489dd",
+    "digest.perMillion": {
+      "sourceHash": "984f4d92e5da6c17adedc408c8039fe3ba6182eb117b656b0a5fd893e1d5369c",
       "status": "machine-drafted"
     },
     "digest.rank": {
@@ -194,14 +186,6 @@
     },
     "digest.sources": {
       "sourceHash": "a72cb390209353ef42c483d76861a6e1d8a9cfd9a5be28bade4868b1d07887e4",
-      "status": "machine-drafted"
-    },
-    "digest.switch": {
-      "sourceHash": "0b212abba904ca2c273e0568ba53666f558de20d5fd10d11b8423b0a177327a3",
-      "status": "machine-drafted"
-    },
-    "digest.switchTo": {
-      "sourceHash": "5ebce1706a79c69e468fa7bf513ffc0b43d98171ac62bcbf6255c3d3f6e7c93f",
       "status": "machine-drafted"
     },
     "digest.tierOn": {
@@ -611,6 +595,10 @@
       "sourceHash": "c811b3ac0c66e1f9d596af5feca6e4086b932592531dff05a7858f9641cf06ce",
       "status": "machine-drafted"
     },
+    "digest.apiKeyPrice": {
+      "sourceHash": "de2ff9e64def51eabeffa886806bbf6c10293e7ab973a3694ebf7a9d66716f35",
+      "status": "machine-drafted"
+    },
     "digest.approximations": {
       "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
       "status": "machine-drafted"
@@ -633,10 +621,6 @@
     },
     "digest.free": {
       "sourceHash": "016a410f735bef1e72183ee33252516d891fe965c9809280e8f959815d15fde0",
-      "status": "machine-drafted"
-    },
-    "digest.inOut": {
-      "sourceHash": "138134a7226a47b4cf95ee393d53a089e4686cfab1fa2c3ff4fb760d60b52868",
       "status": "machine-drafted"
     },
     "digest.localModel": {
@@ -667,16 +651,8 @@
       "sourceHash": "c6c922ec8bc4bd8c6cba3bc28ded46dd3922dbbb58a78fa9ef1ec3fbf39932bf",
       "status": "machine-drafted"
     },
-    "digest.otherProviders": {
-      "sourceHash": "7237f3602ba29fcfad40de221d15b9e9ad9a2c69e3d98d4683ee6737809550d3",
-      "status": "machine-drafted"
-    },
-    "digest.planFullWeek": {
-      "sourceHash": "272438a59a216b1dc2355264560c9c98081a4b4c46c603a3c792ea9dacecea57",
-      "status": "machine-drafted"
-    },
-    "digest.pricePerMillion": {
-      "sourceHash": "6aea2032f5db7be7b072879a96e3a50cbdca405c2e9496a994602e8feda489dd",
+    "digest.perMillion": {
+      "sourceHash": "984f4d92e5da6c17adedc408c8039fe3ba6182eb117b656b0a5fd893e1d5369c",
       "status": "machine-drafted"
     },
     "digest.rank": {
@@ -713,14 +689,6 @@
     },
     "digest.sources": {
       "sourceHash": "a72cb390209353ef42c483d76861a6e1d8a9cfd9a5be28bade4868b1d07887e4",
-      "status": "machine-drafted"
-    },
-    "digest.switch": {
-      "sourceHash": "0b212abba904ca2c273e0568ba53666f558de20d5fd10d11b8423b0a177327a3",
-      "status": "machine-drafted"
-    },
-    "digest.switchTo": {
-      "sourceHash": "5ebce1706a79c69e468fa7bf513ffc0b43d98171ac62bcbf6255c3d3f6e7c93f",
       "status": "machine-drafted"
     },
     "digest.tierOn": {
@@ -917,6 +885,10 @@
       "sourceHash": "c811b3ac0c66e1f9d596af5feca6e4086b932592531dff05a7858f9641cf06ce",
       "status": "machine-drafted"
     },
+    "digest.apiKeyPrice": {
+      "sourceHash": "de2ff9e64def51eabeffa886806bbf6c10293e7ab973a3694ebf7a9d66716f35",
+      "status": "machine-drafted"
+    },
     "digest.approximations": {
       "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
       "status": "machine-drafted"
@@ -939,10 +911,6 @@
     },
     "digest.free": {
       "sourceHash": "016a410f735bef1e72183ee33252516d891fe965c9809280e8f959815d15fde0",
-      "status": "machine-drafted"
-    },
-    "digest.inOut": {
-      "sourceHash": "138134a7226a47b4cf95ee393d53a089e4686cfab1fa2c3ff4fb760d60b52868",
       "status": "machine-drafted"
     },
     "digest.localModel": {
@@ -973,16 +941,8 @@
       "sourceHash": "c6c922ec8bc4bd8c6cba3bc28ded46dd3922dbbb58a78fa9ef1ec3fbf39932bf",
       "status": "machine-drafted"
     },
-    "digest.otherProviders": {
-      "sourceHash": "7237f3602ba29fcfad40de221d15b9e9ad9a2c69e3d98d4683ee6737809550d3",
-      "status": "machine-drafted"
-    },
-    "digest.planFullWeek": {
-      "sourceHash": "272438a59a216b1dc2355264560c9c98081a4b4c46c603a3c792ea9dacecea57",
-      "status": "machine-drafted"
-    },
-    "digest.pricePerMillion": {
-      "sourceHash": "6aea2032f5db7be7b072879a96e3a50cbdca405c2e9496a994602e8feda489dd",
+    "digest.perMillion": {
+      "sourceHash": "984f4d92e5da6c17adedc408c8039fe3ba6182eb117b656b0a5fd893e1d5369c",
       "status": "machine-drafted"
     },
     "digest.rank": {
@@ -1019,14 +979,6 @@
     },
     "digest.sources": {
       "sourceHash": "a72cb390209353ef42c483d76861a6e1d8a9cfd9a5be28bade4868b1d07887e4",
-      "status": "machine-drafted"
-    },
-    "digest.switch": {
-      "sourceHash": "0b212abba904ca2c273e0568ba53666f558de20d5fd10d11b8423b0a177327a3",
-      "status": "machine-drafted"
-    },
-    "digest.switchTo": {
-      "sourceHash": "5ebce1706a79c69e468fa7bf513ffc0b43d98171ac62bcbf6255c3d3f6e7c93f",
       "status": "machine-drafted"
     },
     "digest.tierOn": {

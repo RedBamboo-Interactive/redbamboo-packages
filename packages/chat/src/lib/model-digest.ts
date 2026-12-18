@@ -111,13 +111,23 @@ export interface ModelDigestRow {
   plan: string
 }
 
-/** The options, followed by one plain option for each digest slug none of them stands for. */
-export function withDigestOptions(options: readonly SessionConfigOption[] | undefined, slugs: readonly string[]): SessionConfigOption[] {
-  const all = [...(options ?? [])]
-  for (const slug of slugs) {
-    if (!all.some(option => optionMatches(option, slug))) all.push({ value: slug, label: slug })
-  }
-  return all
+/**
+ * Whether a digest menu has something to show: at least one entry for its fixed side (the tier in
+ * `provider` mode, the provider in `tier` mode). Otherwise a host keeps its plain list.
+ */
+export function digestCoversMenu({ mode, entries, provider, qualityTier, providerOptions, qualityTierOptions }: {
+  mode: ModelDigestMenuMode
+  entries: readonly ModelDigestEntry[]
+  provider?: string | null
+  qualityTier?: string | null
+  providerOptions?: readonly SessionConfigOption[]
+  qualityTierOptions?: readonly SessionConfigOption[]
+}): boolean {
+  const fixed = mode === "provider" ? qualityTier : provider
+  if (!fixed) return false
+  return entries.some(entry => mode === "provider"
+    ? sameDigestSlug(qualityTierOptions, fixed, entry.qualityTier)
+    : sameDigestSlug(providerOptions, fixed, entry.provider))
 }
 
 /**

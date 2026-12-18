@@ -3,20 +3,25 @@ import { createRoot } from "react-dom/client"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, Icon } from "@redbamboo/ui"
 import { SessionInfoButton } from "../../src/components/context-indicator"
 import { ModelDigestMenu } from "../../src/components/model-digest-menu"
-import type { ModelDigestClient, SessionInferenceChange, SessionInferenceOptions, SessionInferenceSettingsClient, SessionStats } from "../../src/types"
-import { DIGEST, DIGEST_PROVIDER_OPTIONS, DIGEST_TIER_OPTIONS } from "../../src/lib/__fixtures__/model-digest"
+import { ModelDigestDetails } from "../../src/components/model-digest-section"
+import type { ModelDigestClient, SessionConfigChange, SessionInferenceChange, SessionInferenceOptions, SessionInferenceSettingsClient, SessionStats } from "../../src/types"
+import { DIGEST, DIGEST_PROVIDER_OPTIONS, DIGEST_TIER_OPTIONS, OPUS_DEEP } from "../../src/lib/__fixtures__/model-digest"
 import "./fixture.css"
 
 // ?view=provider | tier: the shared picker rows inside a real DropdownMenuContent.
+// ?view=card&variant=noplan | local | nobench | estimated: the Settings card alone, at 712 px.
 // ?view=modal: the Info button and modal on its Settings tab, with the model digest client.
 //   &digest=none (no client) | fail (rejects) | slow (resolves after 400 ms, to prove the abort)
-//   &inference=none (no inference settings client: no Switch)
+//   &tier=max (a tier the digest has no entry for: the Provider menu keeps its plain list)
+//   Settings' Provider menu changes through the inference settings client, its Quality menu
+//   through onConfigChange; both are recorded.
 declare global {
   interface Window {
     __selected: string[]
     __digestLoads: number
     __digestAborts: number
     __inferenceChanges: SessionInferenceChange[]
+    __configChanges: SessionConfigChange[]
     /** Finishes the pending inference change: the test holds it open to see the saving state. */
     __finishInferenceChange?: () => void
   }
@@ -25,6 +30,7 @@ window.__selected = []
 window.__digestLoads = 0
 window.__digestAborts = 0
 window.__inferenceChanges = []
+window.__configChanges = []
 const params = new URLSearchParams(location.search)
 const view = params.get("view") ?? "modal"
 const digestMode = params.get("digest")
@@ -98,7 +104,7 @@ const stats: SessionStats = {
   provider: "claude-code",
   model: "claude-opus-5-5",
   status: "active",
-  qualityTier: "deep",
+  qualityTier: params.get("tier") ?? "deep",
   accessLevel: "auto",
   supportedAccessLevels: ["plan", "ask", "auto", "full"],
 } as SessionStats
@@ -114,13 +120,24 @@ function ModalFixture() {
         qualityTierOptions={DIGEST_TIER_OPTIONS}
         node={{ name: "Leaf PC", icon: "ph-bold ph-desktop-tower" }}
         initialTab="settings"
-        inferenceSettingsClient={params.get("inference") === "none" ? undefined : inferenceSettingsClient}
+        inferenceSettingsClient={inferenceSettingsClient}
+        onConfigChange={async change => { window.__configChanges.push(change) }}
         modelDigestClient={digestMode === "none" ? undefined : modelDigestClient}
       />
     </div>
   )
 }
 
+function CardFixture() {
+  const variant = params.get("variant")
+  const entry = variant === "noplan" ? { ...OPUS_DEEP, plan: null }
+    : variant === "local" ? { ...OPUS_DEEP, local: true, price: null, plan: null }
+    : variant === "nobench" ? { ...OPUS_DEEP, benchmark: null }
+    : variant === "estimated" ? { ...OPUS_DEEP, benchmark: { ...OPUS_DEEP.benchmark!, evidence: "estimated" as const } }
+    : OPUS_DEEP
+  return <div className="w-[712px] max-w-full p-6"><ModelDigestDetails entry={entry} totalRanked={224} sources={DIGEST.sources} /></div>
+}
+
 createRoot(document.getElementById("root")!).render(
-  view === "modal" ? <ModalFixture /> : <MenuFixture mode={view === "tier" ? "tier" : "provider"} />,
+  view === "modal" ? <ModalFixture /> : view === "card" ? <CardFixture /> : <MenuFixture mode={view === "tier" ? "tier" : "provider"} />,
 )

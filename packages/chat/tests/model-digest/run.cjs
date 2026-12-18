@@ -150,13 +150,23 @@ async function main() {
       await close()
     }
 
-    // ── v2-c: the Info modal's Settings tab ──
+    // ── v3: the Info modal's Settings tab ──
     const openModal = async page => {
       await page.locator('[data-slot="session-info-trigger"]').click()
       await page.locator('[data-slot="session-info-settings"]').waitFor()
     }
     const settingsHtml = page => page.locator('[data-slot="session-info-settings"]').evaluate(el => el.outerHTML)
     const heroHtml = page => page.locator('[data-slot="session-info-hero"]').evaluate(el => el.outerHTML)
+    const openSetting = async (page, name) => {
+      await page.locator(`[data-slot="session-info-${name}"] button`).first().click()
+      const menu = page.getByRole("menu")
+      await menu.waitFor()
+      return menu
+    }
+    const closeMenu = async (page, menu) => {
+      await page.keyboard.press("Escape")
+      await menu.waitFor({ state: "hidden" })
+    }
 
     for (const phone of [false, true]) {
       const { page, errors, close } = await open("view=modal", { phone })
@@ -167,34 +177,38 @@ async function main() {
       assert.ok((await text(page.locator('[data-slot="session-info-chips"]'))).startsWith("Claude Code · Opus 5.5 #8"))
       assert.equal(await text(details.locator("h3")), "Opus 5.5")
       assert.equal(await text(details.locator("h3 + span")), "Approximations · Sources: BenchLM.ai (opens in a new tab) · Wokey (opens in a new tab)")
-      const rankTile = details.locator('[data-slot="model-digest-rank-tile"]')
-      assert.equal(await text(rankTile.locator('[data-slot="model-digest-score-line"]')), "Score 82 · likely 78–86")
-      assert.ok((await text(rankTile)).includes("#8 of 224"))
-      assert.deepEqual(await rankTile.locator('[data-slot="model-digest-category"]').evaluateAll(all => all.map(el => el.innerText.replace(/\s+/g, " ").trim())),
+      const card = details.locator('[data-slot="model-digest-card"]')
+      assert.equal(await card.count(), 1)
+      assert.equal(await details.locator('[data-slot="model-digest-rank-tile"], [data-slot="model-digest-price-tile"]').count(), 0, "one card, not two tiles")
+      const rank = card.locator('[data-slot="model-digest-rank"]')
+      const categories = card.locator('[data-slot="model-digest-categories"]')
+      const price = card.locator('[data-slot="model-digest-price"]')
+      assert.equal(await text(rank), "#8 of 224 Score 82 · likely 78–86")
+      assert.equal(await card.locator('[data-slot="model-digest-score-line"]').evaluate(el => getComputedStyle(el).whiteSpace), "nowrap")
+      assert.deepEqual(await categories.locator('[data-slot="model-digest-category"]').evaluateAll(all => all.map(el => el.innerText.replace(/\s+/g, " ").trim())),
         ["Coding 88 #6", "Agentic 87 #7", "Reasoning 81 #9"])
-      const priceTile = details.locator('[data-slot="model-digest-price-tile"]')
-      assert.equal(await text(priceTile.locator('[data-slot="model-digest-api-price"]')), "API key $4.00 / $20.00")
-      assert.equal(await text(priceTile.locator('[data-slot="model-digest-plan-price"]')), "Claude Ultra, full week $0.09 / $0.47")
-      assert.equal(await priceTile.locator('[data-slot="model-digest-pace-price"], [data-slot="model-digest-pace"]').count(), 0, "no pace line")
-      check(`${phone ? "phone" : "desktop"}: hero badge, rank tile, price tile`)
+      assert.equal(await text(price.locator('[data-slot="model-digest-price-label"]')), "Claude Ultra · per M, in / out")
+      assert.equal(await text(price.locator('[data-slot="model-digest-price-headline"]')), "$0.09 / $0.47")
+      assert.equal(await text(price.locator('[data-slot="model-digest-api-price"]')), "API key $4 / $20")
+      assert.equal(await price.evaluate(el => getComputedStyle(el).textAlign), "right")
+      assert.equal(await page.locator('[data-slot="model-digest-other-providers"], [data-slot="model-digest-switch"], [data-slot="model-digest-other-row"]').count(), 0,
+        "no other-providers section")
+      check(`${phone ? "phone" : "desktop"}: one card with rank, categories and price; no other providers`)
 
-      const others = page.locator('[data-slot="model-digest-other-providers"]')
-      assert.equal(await text(others.locator("h3")), "Deep on your other providers")
-      assert.deepEqual(await others.locator('[data-slot="model-digest-other-row"]').evaluateAll(all => all.map(el => el.dataset.value)),
-        ["antigravity", "codex", "venice", "muse-spark", "ollama"])
-      const tealColor = await teal(page)
-      const other = value => others.locator(`[data-slot="model-digest-other-row"][data-value="${value}"]`)
-      assert.notEqual(await color(other("antigravity").locator('[data-slot="model-digest-rank"]')), tealColor)
-      assert.notEqual(await color(other("antigravity").locator('[data-slot="model-digest-plan"]')), tealColor)
-      assert.equal(await text(other("ollama").locator('[data-slot="model-digest-plan"]')), "Free")
-      assert.equal(await others.locator('[data-slot="model-digest-switch"]').count(), 5)
-      check(`${phone ? "phone" : "desktop"}: other providers with no row singled out, Switch on each`)
-
-      // Layout: tiles side by side on desktop and stacked on a phone; the phone table drops Score.
-      const [rankBox, priceBox] = await Promise.all([rankTile.boundingBox(), priceTile.boundingBox()])
-      if (phone) assert.ok(Math.abs(rankBox.x - priceBox.x) < 1 && priceBox.y > rankBox.y, "tiles stack")
-      else assert.ok(Math.abs(rankBox.y - priceBox.y) < 1 && priceBox.x > rankBox.x, "tiles side by side")
-      assert.equal(await other("codex").locator('[data-slot="model-digest-score"]').isVisible(), !phone)
+      const [rankBox, categoriesBox, priceBox] = await Promise.all([rank.boundingBox(), categories.boundingBox(), price.boundingBox()])
+      if (phone) {
+        // Rank and price share the first row; the categories run full width under both.
+        assert.ok(priceBox.x > rankBox.x + rankBox.width && Math.abs(priceBox.y - rankBox.y) < 12, "rank and price side by side")
+        assert.ok(categoriesBox.y >= Math.max(rankBox.y + rankBox.height, priceBox.y + priceBox.height), "categories below")
+        assert.ok(categoriesBox.x <= rankBox.x + 0.5 && categoriesBox.x + categoriesBox.width >= priceBox.x + priceBox.width - 0.5, "categories span the card")
+      } else {
+        assert.ok(rankBox.x < categoriesBox.x && categoriesBox.x + categoriesBox.width <= priceBox.x, "three columns in order")
+        assert.deepEqual(await card.evaluate(el => {
+          const columns = getComputedStyle(el).gridTemplateColumns.split(" ")
+          return [columns.length, columns[0], columns[2]]
+        }), [3, "144px", "184px"])
+        assert.deepEqual(await categories.evaluate(el => [getComputedStyle(el).borderLeftWidth, getComputedStyle(el).borderRightWidth]), ["1px", "1px"])
+      }
       const fits = await page.evaluate(() => {
         const dialog = document.querySelector('[data-slot="dialog-content"]').getBoundingClientRect()
         return [...document.querySelectorAll('[data-slot^="model-digest"] *')].every(item => {
@@ -205,38 +219,109 @@ async function main() {
       assert.ok(fits, "nothing sticks out of the dialog")
       const dialogWidth = await page.locator('[data-slot="dialog-content"]').evaluate(el => el.getBoundingClientRect().width)
       if (!phone) assert.ok(Math.abs(dialogWidth - 760) <= 2, "dialog width " + dialogWidth) // subpixel layout lands within a pixel or so
-      check(`${phone ? "phone" : "desktop"}: layout fits, ${phone ? "tiles stack and Score drops" : "760 px wide"}`)
+      check(`${phone ? "phone" : "desktop"}: card layout ${phone ? "stacks the categories under rank and price" : "is three columns, 760 px dialog"}`)
 
-      // Screenshots: the real fixed-height modal scrolled to the digest, and the whole tab unclipped.
       const dialog = page.locator('[data-slot="dialog-content"]')
       const suffix = phone ? "phone" : "desktop"
-      await shot(dialog, `v2-c-session-info-${suffix}-top`)
-      await details.evaluate(el => el.scrollIntoView({ block: "start" }))
-      await shot(dialog, `v2-c-session-info-${suffix}-scrolled`)
-      await page.locator('[data-slot="session-stats-scroll"]').evaluate(el => { el.style.height = "auto"; el.style.overflow = "visible" })
-      await page.setViewportSize({ width: phone ? 390 : 1280, height: 1500 })
-      await shot(dialog, `v2-c-session-info-${suffix}-full`)
-      await page.locator('[data-slot="session-stats-scroll"]').evaluate(el => { el.style.height = ""; el.style.overflow = "" })
-
-      // Switch goes through the inference settings client; while it saves, the buttons wait and
-      // only the existing queued line appears.
-      if (!phone) {
-        await other("codex").locator('[data-slot="model-digest-switch"]').click()
-        await page.waitForFunction(() => typeof window.__finishInferenceChange === "function")
-        // The saving state reaches the buttons a render later; the change is held open until checked.
-        await page.waitForFunction(() => document.querySelector(
-          '[data-slot="model-digest-other-row"][data-value="antigravity"] [data-slot="model-digest-switch"]')?.disabled === true)
-        await page.evaluate(() => window.__finishInferenceChange())
-        await page.getByRole("status").filter({ hasText: "Codex queued" }).waitFor()
-        assert.deepEqual(await page.evaluate(() => window.__inferenceChanges), [{ provider: "codex" }])
-        await page.waitForFunction(() => !document.querySelector('[data-slot="model-digest-switch"]:disabled'))
-        check("Switch selects the provider through the inference settings client")
-      }
+      await details.evaluate(el => el.scrollIntoView({ block: "end" }))
+      await shot(dialog, `v3-settings-card-${suffix}`)
       assert.deepEqual(errors, [])
       await close()
     }
 
-    // ── Without a client, or when it fails: today's modal, unchanged ──
+    // ── Card variants: no plan, local, no benchmark, estimated ──
+    {
+      const { page, errors, close } = await open("view=card")
+      const card = page.locator('[data-slot="model-digest-card"]')
+      const variant = async name => {
+        await page.goto(`${server.resolvedUrls.local[0]}?view=card&variant=${name}`)
+        await card.waitFor()
+        const part = slot => card.locator(`[data-slot="model-digest-${slot}"]`)
+        return {
+          label: await part("price-label").count() ? await text(part("price-label")) : null,
+          headline: await part("price-headline").count() ? await text(part("price-headline")) : null,
+          api: await part("api-price").count() ? await text(part("api-price")) : null,
+          ranked: await part("rank").count() + await part("categories").count(),
+          score: await part("score-line").count() ? await text(part("score-line")) : null,
+        }
+      }
+      assert.deepEqual(await variant("noplan"), { label: "API key · per M, in / out", headline: "$4 / $20", api: null, ranked: 2, score: "Score 82 · likely 78–86" })
+      assert.deepEqual(await variant("local"), { label: "Runs locally", headline: "Free", api: null, ranked: 2, score: "Score 82 · likely 78–86" })
+      assert.deepEqual(await variant("nobench"), { label: "Claude Ultra · per M, in / out", headline: "$0.09 / $0.47", api: "API key $4 / $20", ranked: 0, score: null })
+      assert.equal(await card.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 1, "the price column alone")
+      assert.equal((await variant("estimated")).score, "Score 82 · likely 78–86 · estimated")
+      assert.deepEqual(errors, [])
+      await close()
+      check("card: API key headline without a plan, Free when local, price alone without a benchmark, estimated noted")
+    }
+
+    // ── Settings' Provider dropdown: the digest menu for the session's tier ──
+    {
+      const { page, errors, close } = await open("view=modal")
+      await openModal(page)
+      await page.locator('[data-slot="model-digest-details"]').waitFor()
+      const menu = await openSetting(page, "provider")
+      const digestMenu = menu.locator('[data-slot="model-digest-menu"][data-mode="provider"]')
+      assert.equal(await digestMenu.count(), 1)
+      assert.equal(await text(digestMenu.locator('[data-slot="model-digest-header"]')), "Deep on Model Rank Score API key On your plan")
+      assert.equal(await digestMenu.locator('[data-slot="model-digest-row"]').count(), 7)
+      assert.equal(await menu.locator('[data-slot="model-digest-row"][data-value="claude-code"]').getAttribute("aria-checked"), "true")
+      assert.equal(await text(menu.locator('[data-slot="model-digest-row"][data-value="codex"]')), "Codex GPT-6.2 Sol #6 86 $2 / $10 $0.10 / $0.50")
+      const width = await page.locator('[data-slot="dropdown-menu-content"]').evaluate(el => el.getBoundingClientRect().width)
+      assert.ok(Math.abs(width - 600) <= 1, "menu width " + width)
+      await menu.locator('[data-slot="model-digest-row"][data-value="antigravity"]').hover()
+      await page.screenshot({ path: path.join(shots, "v3-settings-provider-menu.png"), animations: "disabled" })
+      await menu.locator('[data-slot="model-digest-row"][data-value="codex"]').click()
+      await menu.waitFor({ state: "hidden" })
+      await page.waitForFunction(() => typeof window.__finishInferenceChange === "function")
+      assert.deepEqual(await page.evaluate(() => window.__inferenceChanges), [{ provider: "codex" }])
+      await page.evaluate(() => window.__finishInferenceChange())
+      await page.getByRole("status").filter({ hasText: "Codex queued" }).waitFor()
+      assert.deepEqual(errors, [])
+      await close()
+      check("Settings' Provider dropdown is the digest menu; choosing Codex goes through the inference settings client")
+    }
+
+    // ── Settings' Quality dropdown: the tier menu for the session's provider ──
+    {
+      const { page, errors, close } = await open("view=modal")
+      await openModal(page)
+      await page.locator('[data-slot="model-digest-details"]').waitFor()
+      const menu = await openSetting(page, "quality")
+      const digestMenu = menu.locator('[data-slot="model-digest-menu"][data-mode="tier"]')
+      assert.equal(await digestMenu.count(), 1)
+      assert.equal(await text(digestMenu.locator('[data-slot="model-digest-header"]')), "On Claude Code Rank Score API key On Claude Ultra")
+      assert.deepEqual(await digestMenu.locator('[data-slot="model-digest-row"]').evaluateAll(all => all.map(el => el.dataset.value)),
+        ["fast", "standard", "deep", "research"])
+      assert.equal(await menu.locator('[data-slot="model-digest-row"][data-value="deep"]').getAttribute("aria-checked"), "true")
+      await menu.locator('[data-slot="model-digest-row"][data-value="research"]').hover()
+      await page.screenshot({ path: path.join(shots, "v3-settings-quality-menu.png"), animations: "disabled" })
+      await menu.locator('[data-slot="model-digest-row"][data-value="research"]').click()
+      await menu.waitFor({ state: "hidden" })
+      assert.deepEqual(await page.evaluate(() => window.__configChanges), [{ qualityTier: "research" }])
+      assert.deepEqual(errors, [])
+      await close()
+      check("Settings' Quality dropdown is the tier menu; choosing a tier calls onConfigChange({ qualityTier })")
+    }
+
+    // ── A menu whose fixed side the digest doesn't cover keeps its plain list ──
+    {
+      const { page, errors, close } = await open("view=modal&tier=max")
+      await openModal(page)
+      await page.locator('[data-slot="model-digest-details"]').waitFor()
+      const providers = await openSetting(page, "provider")
+      assert.equal(await providers.locator('[data-slot="model-digest-menu"]').count(), 0)
+      assert.equal(await providers.getByRole("menuitemradio").count(), 7)
+      await closeMenu(page, providers)
+      const tiers = await openSetting(page, "quality")
+      assert.equal(await tiers.locator('[data-slot="model-digest-menu"][data-mode="tier"]').count(), 1)
+      await closeMenu(page, tiers)
+      assert.deepEqual(errors, [])
+      await close()
+      check("the Provider menu falls back to the plain list when the digest has nothing for the session's tier")
+    }
+
+    // ── Without a client, or when it fails: today's Settings tab and dropdowns, unchanged ──
     {
       const html = {}
       for (const mode of ["none", "fail"]) {
@@ -248,13 +333,19 @@ async function main() {
         await page.waitForTimeout(50)
         assert.equal(await page.locator('[data-slot^="model-digest"]').count(), 0)
         html[mode] = { settings: await settingsHtml(page), hero: await heroHtml(page) }
+        for (const name of ["provider", "quality"]) {
+          const menu = await openSetting(page, name)
+          assert.equal(await menu.locator('[data-slot^="model-digest"]').count(), 0)
+          assert.ok(await menu.getByRole("menuitemradio").count() > 0)
+          html[mode][name] = await page.locator('[data-slot="dropdown-menu-content"]').evaluate(el => el.outerHTML)
+          await closeMenu(page, menu)
+        }
         assert.deepEqual(errors, [])
         await close()
       }
-      assert.equal(html.fail.settings, html.none.settings)
-      assert.equal(html.fail.hero, html.none.hero)
+      for (const part of ["settings", "hero", "provider", "quality"]) assert.equal(html.fail[part], html.none[part], part)
       assert.ok(!html.none.hero.includes("#8"))
-      check("no client and a failed load render the same Settings tab and hero, with nothing of the digest")
+      check("no client and a failed load render the same Settings tab, hero and dropdowns, with nothing of the digest")
     }
 
     // ── Loaded once per open, aborted on close ──
@@ -274,17 +365,6 @@ async function main() {
       check("the digest loads once per open and the request is aborted on close")
     }
 
-    // ── Without an inference settings client there is nothing to switch with ──
-    {
-      const { page, errors, close } = await open("view=modal&inference=none")
-      await openModal(page)
-      await page.locator('[data-slot="model-digest-other-providers"]').waitFor()
-      assert.equal(await page.locator('[data-slot="model-digest-switch"]').count(), 0)
-      assert.deepEqual(errors, [])
-      await close()
-      check("Switch is hidden without an inference settings client")
-    }
-
     for (const name of checks) console.log("ok - " + name)
     console.log("screenshots: " + shots)
   } finally {
@@ -293,11 +373,18 @@ async function main() {
   }
 }
 
+// Phosphor's bold glyph rules and font from PHOSPHOR_BOLD_DIR: either the package's bold folder
+// (style.css) or a built app's assets folder (hashed CSS bundles and Phosphor-Bold-*.woff2).
 function phosphorCss(dir) {
   if (!dir) return null
-  const css = fs.readFileSync(path.join(dir, "style.css"), "utf8")
-  const font = fs.readFileSync(path.join(dir, "Phosphor-Bold.woff2")).toString("base64")
-  return css.replace(/src:[^;]+;/, `src: url(data:font/woff2;base64,${font}) format("woff2");`)
+  const files = fs.readdirSync(dir)
+  const font = files.find(name => /^Phosphor-Bold.*\.woff2$/.test(name))
+  const sheets = files.includes("style.css") ? ["style.css"] : files.filter(name => name.endsWith(".css"))
+  const rules = [...new Set(sheets.flatMap(name =>
+    fs.readFileSync(path.join(dir, name), "utf8").match(/[^{}]*\.ph-bold[^{}]*\{[^{}]*\}/g) ?? []).map(rule => rule.trim()))]
+  if (!font || !rules.length) throw new Error("No Phosphor bold font or rules in " + dir)
+  const data = fs.readFileSync(path.join(dir, font)).toString("base64")
+  return `@font-face{font-family:"Phosphor-Bold";src:url(data:font/woff2;base64,${data}) format("woff2");font-display:block}\n` + rules.join("\n")
 }
 
 main().catch(error => { console.error(error); process.exit(1) })

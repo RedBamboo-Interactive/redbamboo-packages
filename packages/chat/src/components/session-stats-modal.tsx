@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import type { AccessLevel, MessageBlock, SessionStats, PromptCacheUsage, SessionConfigChange, SessionConfigOption, SessionInferenceSettingsClient, SessionInferenceOptions, SessionInferenceChange, ProviderUsageSnapshot, SessionInfoButtonProps, SessionInfoTab, SessionNodeSettings, SessionNodeDestination, SessionNodeMoveReceipt, SessionNodeSettingsClient, SessionInfoNode } from "../types"
+import type { AccessLevel, MessageBlock, ModelDigest, SessionStats, PromptCacheUsage, SessionConfigChange, SessionConfigOption, SessionInferenceSettingsClient, SessionInferenceOptions, SessionInferenceChange, ProviderUsageSnapshot, SessionInfoButtonProps, SessionInfoTab, SessionNodeSettings, SessionNodeDestination, SessionNodeMoveReceipt, SessionNodeSettingsClient, SessionInfoNode } from "../types"
 import {
   Button,
   Dialog,
@@ -32,8 +32,9 @@ import { formatModelName } from "../lib/model-name"
 import { formatProviderEffort } from "../lib/provider-effort"
 import { deriveOpenedMemory, deriveUsedMcpServers, deriveUsedSkills, formatPromptCacheCounts, withoutPaths } from "../lib/session-info-usage"
 import { ACCESS_LEVEL_LABELS, accessLevelChoices, isAccessLevel, type AccessLevelChoice } from "../lib/access-level"
-import { deriveModelDigestRows, findCurrentDigestEntry, sameDigestSlug, withDigestOptions, type ModelDigestRow } from "../lib/model-digest"
-import { DigestRankBadge, ModelDigestDetails, ModelDigestOtherProviders, useModelDigest } from "./model-digest-section"
+import { digestCoversMenu, findCurrentDigestEntry } from "../lib/model-digest"
+import { DigestRankBadge, ModelDigestDetails, useModelDigest } from "./model-digest-section"
+import { ModelDigestMenu } from "./model-digest-menu"
 
 interface Props extends Omit<SessionInfoButtonProps, "loadProviderUsage" | "resetProviderUsage" | "open" | "onOpenChange" | "stats"> {
   open: boolean
@@ -356,7 +357,7 @@ function SettingValue({ option }: { option: SettingOption }) {
   )
 }
 
-function SettingChoice({ label, value, current, options = [], onChange, disabled, optionDisabled, optionTitle, slot }: {
+function SettingChoice({ label, value, current, options = [], onChange, disabled, optionDisabled, optionTitle, slot, menu }: {
   label: string
   value: string
   current?: SettingOption
@@ -366,6 +367,8 @@ function SettingChoice({ label, value, current, options = [], onChange, disabled
   optionDisabled?: (value: string) => boolean
   optionTitle?: (option: SessionConfigOption) => string
   slot: string
+  /** Replaces the plain list inside the menu (the model digest rows). Receives the guarded change. */
+  menu?: (choose: (value: string) => void) => React.ReactNode
 }) {
   // Use exact IDs for selection. Display aliases only supply fallback metadata.
   const selected = options.find(option => option.value === value) ?? current ?? { value, label: value || "--" }
@@ -386,8 +389,12 @@ function SettingChoice({ label, value, current, options = [], onChange, disabled
           <i aria-hidden="true" className="ph-bold ph-caret-down ml-auto shrink-0 text-[10px] text-text-muted" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={4} aria-label={label}
-          className="w-max min-w-[var(--anchor-width)] max-w-[var(--available-width)] max-h-[var(--available-height)] overflow-y-auto">
-          <DropdownMenuRadioGroup value={value} onValueChange={next => {
+          className={menu
+            ? "w-[600px] max-w-[var(--available-width)] max-h-[var(--available-height)] overflow-y-auto"
+            : "w-max min-w-[var(--anchor-width)] max-w-[var(--available-width)] max-h-[var(--available-height)] overflow-y-auto"}>
+          {menu ? menu(next => {
+            if (canChange && next !== value) onChange?.(next)
+          }) : <DropdownMenuRadioGroup value={value} onValueChange={next => {
             if (canChange && next !== value) onChange?.(next)
           }}>
             {options.map(option => (
@@ -397,28 +404,14 @@ function SettingChoice({ label, value, current, options = [], onChange, disabled
                 <SettingValue option={option} />
               </DropdownMenuRadioItem>
             ))}
-          </DropdownMenuRadioGroup>
+          </DropdownMenuRadioGroup>}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
   )
 }
 
-/** The provider change InferenceSettingsRows offers to the model digest's Switch buttons. */
-interface ProviderSwitch {
-  /** Provider ids the session can switch to. */
-  providers: string[]
-  saving: boolean
-  switchTo: (provider: string) => void
-}
-
-/** The inference settings' provider id a digest row stands for, if the session can switch to it. */
-function switchTarget(control: ProviderSwitch, providerOptions: SessionConfigOption[] | undefined, row: ModelDigestRow): string | undefined {
-  return control.providers.find(id => sameDigestSlug(providerOptions, row.option.value, id)
-    || (!!row.entry && sameDigestSlug(providerOptions, row.entry.provider, id)))
-}
-
-function InferenceSettingsRows({ client, subscribe, sessionId, model, effort, providerOptions, providerFallback, fallback, onProviderSwitch }: {
+function InferenceSettingsRows({ client, subscribe, sessionId, model, effort, providerOptions, providerFallback, fallback, digest, qualityTier, qualityTierOptions }: {
   client: SessionInferenceSettingsClient
   subscribe?: SessionInfoButtonProps["subscribeInferenceSettings"]
   sessionId: string
@@ -427,23 +420,15 @@ function InferenceSettingsRows({ client, subscribe, sessionId, model, effort, pr
   providerOptions?: SessionConfigOption[]
   providerFallback: React.ReactNode
   fallback: React.ReactNode
-  /** Receives the provider change while these rows can make one, and null otherwise. */
-  onProviderSwitch?: (control: ProviderSwitch | null) => void
+  /** The model digest: the Provider menu shows the session's tier on each provider. */
+  digest?: ModelDigest | null
+  qualityTier?: string | null
+  qualityTierOptions?: SessionConfigOption[]
 }) {
   const [options, setOptions] = useState<SessionInferenceOptions | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const revision = useRef(0)
-  const latestSelect = useRef<(change: SessionInferenceChange) => void>(() => {})
-
-  useEffect(() => {
-    if (!onProviderSwitch) return
-    const providers = options?.provider ? options.providers?.map(provider => provider.id) ?? [] : []
-    onProviderSwitch(providers.length > 1
-      ? { providers, saving, switchTo: provider => latestSelect.current({ provider }) }
-      : null)
-  }, [onProviderSwitch, options, saving])
-  useEffect(() => () => onProviderSwitch?.(null), [onProviderSwitch])
 
   useEffect(() => {
     let current = true
@@ -495,14 +480,18 @@ function InferenceSettingsRows({ client, subscribe, sessionId, model, effort, pr
       setSaving(false)
     }
   }
-  latestSelect.current = change => void select(change)
 
   return (
     <>
       {provider ? (
         <SettingChoice label="Provider" slot="session-info-provider" value={provider} options={providers}
           current={{ ...currentProvider, value: provider, label: currentProvider?.label ?? provider }}
-          disabled={saving} onChange={provider => select({ provider })} />
+          disabled={saving} onChange={provider => select({ provider })}
+          menu={digest && qualityTier && digestCoversMenu({ mode: "provider", entries: digest.entries, qualityTier, qualityTierOptions })
+            ? choose => (
+              <ModelDigestMenu mode="provider" entries={digest.entries} sources={digest.sources} qualityTier={qualityTier}
+                providerOptions={providers} qualityTierOptions={qualityTierOptions ?? []} value={provider} onValueChange={choose} />
+            ) : undefined} />
       ) : providerFallback}
       {credential}
       <SettingChoice label="Model" slot="session-info-model" value={modelValue} options={models}
@@ -797,7 +786,6 @@ export function SessionStatsModal({
   const thinking = formatProviderEffort(s.effort)
   // Loaded once per open; null without a client, while loading and after a failure.
   const digest = useModelDigest(modelDigestClient, open)
-  const [providerSwitch, setProviderSwitch] = useState<ProviderSwitch | null>(null)
 
   // Worked out from the loaded messages, and only while the modal is open.
   const usedSkills = useMemo(() => open && skills ? deriveUsedSkills(messages) : EMPTY, [open, skills, messages])
@@ -863,14 +851,6 @@ export function SessionStatsModal({
   const providerChip = [providerLabel, s.model ? modelFriendly : null].filter(Boolean).join(" · ")
   const digestEntry = digest ? findCurrentDigestEntry(digest.entries,
     { provider: providerValue, qualityTier: s.qualityTier, model: s.model }, { providerOptions, qualityTierOptions }) : null
-  const digestOthers = digest && providerValue && s.qualityTier ? deriveModelDigestRows({
-    mode: "provider",
-    entries: digest.entries,
-    options: withDigestOptions(providerOptions, digest.entries.map(entry => entry.provider)),
-    qualityTier: s.qualityTier,
-    providerOptions,
-    qualityTierOptions,
-  }).filter(row => row.entry && !sameDigestSlug(providerOptions, providerValue, row.entry.provider)) : []
   const link = primaryLink ?? (agent?.href ? { href: agent.href, label: `Open ${agent.name}` } : null)
 
   const usageWindow = providerUsage?.buckets[0]?.windows[0]
@@ -999,7 +979,7 @@ export function SessionStatsModal({
         <InferenceSettingsRows key={"inference:" + s.sessionId} client={inferenceSettingsClient} subscribe={subscribeInferenceSettings} sessionId={s.sessionId}
           model={s.model} effort={s.effort} providerOptions={providerOptions} providerFallback={providerSetting}
           fallback={<>{providerSetting}{modelSetting}{thinkingSetting}</>}
-          onProviderSwitch={modelDigestClient ? setProviderSwitch : undefined} />
+          digest={digest} qualityTier={s.qualityTier} qualityTierOptions={qualityTierOptions} />
       ) : (
         <>
           {providerSetting}
@@ -1017,7 +997,13 @@ export function SessionStatsModal({
       ) : (qualityValue || (onConfigChange && qualityTierOptions)) && (
         <SettingChoice label="Quality" slot="session-info-quality" value={qualityValue}
           current={qualityTierOption} options={qualityTierOptions} disabled={updating}
-          onChange={onConfigChange && qualityTierOptions ? qualityTier => handleConfigChange({ qualityTier }) : undefined} />
+          onChange={onConfigChange && qualityTierOptions ? qualityTier => handleConfigChange({ qualityTier }) : undefined}
+          menu={onConfigChange && qualityTierOptions && digest && providerValue
+            && digestCoversMenu({ mode: "tier", entries: digest.entries, provider: providerValue, providerOptions })
+            ? choose => (
+              <ModelDigestMenu mode="tier" entries={digest.entries} sources={digest.sources} provider={providerValue}
+                providerOptions={providerOptions ?? []} qualityTierOptions={qualityTierOptions} value={qualityValue} onValueChange={choose} />
+            ) : undefined} />
       )}
       {accessRow}
       {updating && (
@@ -1028,15 +1014,6 @@ export function SessionStatsModal({
       )}
       {digestEntry && digest && (
         <ModelDigestDetails entry={digestEntry} totalRanked={digest.totalRanked} sources={digest.sources} />
-      )}
-      {digestOthers.length > 0 && (
-        <ModelDigestOtherProviders tierLabel={qualityTierOption?.label ?? s.qualityTier ?? ""} rows={digestOthers}
-          switching={providerSwitch?.saving}
-          onSwitch={providerSwitch && inferenceSettingsClient ? row => {
-            const id = switchTarget(providerSwitch, providerOptions, row)
-            if (id) providerSwitch.switchTo(id)
-          } : undefined}
-          canSwitch={row => !!providerSwitch && !!switchTarget(providerSwitch, providerOptions, row)} />
       )}
       {children && (
         <div className="mt-4">

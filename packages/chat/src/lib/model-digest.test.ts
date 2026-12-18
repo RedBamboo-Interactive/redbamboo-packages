@@ -11,7 +11,7 @@ import {
   formatDigestRank,
   formatDigestScore,
   sameDigestSlug,
-  withDigestOptions,
+  digestCoversMenu,
 } from "./model-digest.ts"
 import { DIGEST, DIGEST_ENTRIES, DIGEST_PROVIDER_OPTIONS, DIGEST_TIER_OPTIONS, OPUS_DEEP } from "./__fixtures__/model-digest.ts"
 
@@ -107,9 +107,15 @@ test("rows match the fixed side through aliases and ignore case", () => {
   assert.equal(sameDigestSlug(undefined, "codex", "Codex"), true)
 })
 
-test("withDigestOptions appends a plain option for each provider the host didn't list", () => {
-  const options = withDigestOptions(DIGEST_PROVIDER_OPTIONS.slice(0, 1), ["anthropic-direct", "codex", "codex"])
-  assert.deepEqual(options.map(option => [option.value, option.label]), [["claude-code", "Claude Code"], ["codex", "codex"]])
+test("a digest menu is used only when the digest has an entry for its fixed side", () => {
+  const base = { entries: DIGEST_ENTRIES, providerOptions: DIGEST_PROVIDER_OPTIONS, qualityTierOptions: DIGEST_TIER_OPTIONS }
+  assert.equal(digestCoversMenu({ ...base, mode: "provider", qualityTier: "deep" }), true)
+  assert.equal(digestCoversMenu({ ...base, mode: "provider", qualityTier: "max" }), false)
+  // Through the alias: the digest names Claude Code anthropic-direct.
+  assert.equal(digestCoversMenu({ ...base, mode: "tier", provider: "claude-code" }), true)
+  assert.equal(digestCoversMenu({ ...base, mode: "tier", provider: "gemini-cli" }), false)
+  assert.equal(digestCoversMenu({ ...base, mode: "tier", provider: null }), false)
+  assert.equal(digestCoversMenu({ ...base, entries: [], mode: "provider", qualityTier: "deep" }), false)
 })
 
 test("the current entry is the session's provider and tier while the tier's model runs", () => {
