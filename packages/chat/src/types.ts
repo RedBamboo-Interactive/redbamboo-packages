@@ -712,6 +712,94 @@ export interface SessionInferenceSettingsClient {
   set: (sessionId: string, change: SessionInferenceChange) => Promise<SessionInferenceOptions>
 }
 
+/** A price per million tokens, input and output, in US dollars. */
+export interface ModelDigestPrice {
+  inputPerM: number
+  outputPerM: number
+}
+
+/** A source the digest draws on. Each needs crediting with a link wherever its numbers show. */
+export interface ModelDigestSource {
+  id: string
+  name: string
+  url: string
+  license?: string | null
+  /** False when the last fetch failed: the fields it feeds are null. */
+  ok: boolean
+  fetchedAt?: string | null
+}
+
+export interface ModelDigestCategoryScore {
+  score: number
+  rank: number
+}
+
+/** The model's BenchLM standing. Present only for a model explicitly mapped to a BenchLM slug. */
+export interface ModelDigestBenchmark {
+  slug: string
+  url: string
+  rank: number
+  score: number
+  interval?: { lower: number; upper: number } | null
+  evidence: "supported" | "estimated"
+  /** Keyed by BenchLM category: `coding`, `agentic`, `reasoning`. */
+  categories?: Partial<Record<string, ModelDigestCategoryScore>> | null
+}
+
+/** The effective price projected from this week's usage so far. */
+export interface ModelDigestPace {
+  usedPercent: number
+  elapsedFraction: number
+  /** min(100, usedPercent / elapsedFraction) */
+  projectedPercent: number
+  resetsAt?: string | null
+  /** The plan's full-week price divided by projectedPercent / 100. */
+  effective: ModelDigestPrice | null
+}
+
+/** The subscription plan set for the provider, measured against Wokey's weekly API value. */
+export interface ModelDigestPlan {
+  slug: string
+  label: string
+  monthlyUsd: number
+  weeklyApiValueUsd: number
+  ratio: number
+  /** List price times ratio: what a token costs when the whole week is used. */
+  effective: ModelDigestPrice | null
+  measured?: { periodStart: string; periodEnd: string; accounts: number } | null
+  pace: ModelDigestPace | null
+}
+
+/** One configured provider at one quality tier: the model it runs and what that model is worth. */
+export interface ModelDigestEntry {
+  /** Provider slug, as in /ai-session/providers/configured. */
+  provider: string
+  /** Tier slug, as in /ai-session/quality-modes. */
+  qualityTier: string
+  qualityMode: string
+  model: string
+  modelLabel: string
+  /** A local runtime: shown as Free. */
+  local: boolean
+  benchmark: ModelDigestBenchmark | null
+  /** API list price, null when unknown. */
+  price: ModelDigestPrice | null
+  plan: ModelDigestPlan | null
+}
+
+/** GET /ai-session/model-digest. Everything in it is an approximation, fetched live. */
+export interface ModelDigest {
+  generatedAt: string
+  /** Size of BenchLM's overall leaderboard, or null. */
+  totalRanked: number | null
+  sources: ModelDigestSource[]
+  entries: ModelDigestEntry[]
+}
+
+export interface ModelDigestClient {
+  load: (signal?: AbortSignal) => Promise<ModelDigest>
+}
+
 export interface SessionNodeDestination {
   nodeId: string
   name: string
@@ -758,6 +846,12 @@ export interface SessionInfoButtonProps {
   overviewUsageCost?: React.ReactNode
   inferenceSettingsClient?: SessionInferenceSettingsClient
   nodeSettingsClient?: SessionNodeSettingsClient
+  /**
+   * Rank, score and price of the session's model and of the same tier on the
+   * other configured providers. Loaded once each time the modal opens. Without
+   * it, or when loading fails, the modal shows none of it.
+   */
+  modelDigestClient?: ModelDigestClient
   subscribeInferenceSettings?: ChatQueueTransport["subscribe"]
   /**
    * Rejecting keeps the previous selection. For `accessLevel`, the rejection's

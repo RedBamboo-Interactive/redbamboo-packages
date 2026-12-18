@@ -129,6 +129,7 @@
     "test:rollback": "node tests/rollback/run.cjs",
     "test:status-badge": "node tests/composer-status-badge/run.cjs",
     "test:access-levels": "node tests/access-levels/run.cjs",
+    "test:model-digest": "node tests/model-digest/run.cjs",
     "clean": "rimraf dist",
     "test:cards": "node tests/cards/run.cjs",
     "test:cards-browser": "node tests/cards-browser/run.cjs",

@@ -1,0 +1,5 @@
+---
+"@redbamboo/chat": minor
+---
+
+Model digest: BenchLM rank and score, API list price and subscription plan price, all marked as approximations and credited to BenchLM.ai and Wokey. New `ModelDigestMenu` renders the rows of a provider picker (one tier across providers) or a quality picker (every tier on one provider) inside a host's `DropdownMenuContent`, as keyboard-selectable radio items; it fetches nothing. New optional `modelDigestClient` on `SessionInfoButtonProps` (`ModelDigestClient.load(signal)`, mirroring RedCompute's `GET /ai-session/model-digest`): the Info modal loads it once per open, adds the rank badge to the provider · model chip, and shows the model's rank, categories and prices plus the same tier on the other providers, with Switch through the existing inference settings client. Without the client, or when loading fails, the modal is unchanged. `Chip` takes an optional `trailing`. Formatting and row helpers (`formatDigestPrice`, `formatDigestRank`, `formatDigestScore`, `deriveModelDigestRows`, `findCurrentDigestEntry`, `useModelDigest`) are exported.

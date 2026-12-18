@@ -99,6 +99,15 @@ export type {
   SessionInfoInstructions,
   SessionInfoWorkingOn,
   SessionInfoGroup,
+  ModelDigest,
+  ModelDigestEntry,
+  ModelDigestClient,
+  ModelDigestBenchmark,
+  ModelDigestCategoryScore,
+  ModelDigestPlan,
+  ModelDigestPace,
+  ModelDigestPrice,
+  ModelDigestSource,
 } from "./types"
 
 export { ChatPanel } from "./components/chat-panel"
@@ -136,6 +145,20 @@ export {
   usageToneColor,
 } from "./lib/provider-usage"
 export type { ProviderUsageThresholdAlert } from "./lib/provider-usage"
+export { ModelDigestMenu, DigestSourceLinks } from "./components/model-digest-menu"
+export type { ModelDigestMenuProps } from "./components/model-digest-menu"
+export { useModelDigest } from "./components/model-digest-section"
+export {
+  DIGEST_NONE,
+  deriveModelDigestRows,
+  describeDigestReset,
+  findCurrentDigestEntry,
+  formatDigestInterval,
+  formatDigestPrice,
+  formatDigestRank,
+  formatDigestScore,
+} from "./lib/model-digest"
+export type { ModelDigestMenuMode, ModelDigestRow } from "./lib/model-digest"
 export { SessionHealthPill, SessionStatusBadge, sessionHealthLabel, useSessionHealth } from "./components/session-health-pill"
 export type { SessionStatusBadgeProps, SessionStatusInput } from "./components/session-health-pill"
 export {

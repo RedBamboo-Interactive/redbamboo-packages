@@ -47,18 +47,21 @@ export function Tile({ children, className, ...rest }: React.ComponentProps<"div
   return <div {...rest} className={cn("rounded-lg border border-overlay-6 bg-overlay-3 px-3 py-2.5 text-left", className)}>{children}</div>
 }
 
-export function Chip({ icon, children, className, title, style }: {
+export function Chip({ icon, children, className, title, style, trailing }: {
   icon?: string
   children: ReactNode
   className?: string
   title?: string
   style?: React.CSSProperties
+  /** After the text, kept whole when the text truncates: a small badge. */
+  trailing?: ReactNode
 }) {
   return (
     <span title={title} style={style}
       className={cn("inline-flex h-6 max-w-full items-center gap-1.5 rounded-md bg-overlay-6 px-2 text-xs text-foreground", className)}>
       {icon && <i aria-hidden="true" className={cn(icon, "text-[13px]")} />}
       <span className="truncate">{children}</span>
+      {trailing}
     </span>
   )
 }

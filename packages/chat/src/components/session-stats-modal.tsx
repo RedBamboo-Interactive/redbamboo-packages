@@ -32,6 +32,8 @@ import { formatModelName } from "../lib/model-name"
 import { formatProviderEffort } from "../lib/provider-effort"
 import { deriveOpenedMemory, deriveUsedMcpServers, deriveUsedSkills, formatPromptCacheCounts, withoutPaths } from "../lib/session-info-usage"
 import { ACCESS_LEVEL_LABELS, accessLevelChoices, isAccessLevel, type AccessLevelChoice } from "../lib/access-level"
+import { deriveModelDigestRows, findCurrentDigestEntry, sameDigestSlug, withDigestOptions, type ModelDigestRow } from "../lib/model-digest"
+import { DigestRankBadge, ModelDigestDetails, ModelDigestOtherProviders, useModelDigest } from "./model-digest-section"
 
 interface Props extends Omit<SessionInfoButtonProps, "loadProviderUsage" | "resetProviderUsage" | "open" | "onOpenChange" | "stats"> {
   open: boolean
@@ -402,7 +404,21 @@ function SettingChoice({ label, value, current, options = [], onChange, disabled
   )
 }
 
-function InferenceSettingsRows({ client, subscribe, sessionId, model, effort, providerOptions, providerFallback, fallback }: {
+/** The provider change InferenceSettingsRows offers to the model digest's Switch buttons. */
+interface ProviderSwitch {
+  /** Provider ids the session can switch to. */
+  providers: string[]
+  saving: boolean
+  switchTo: (provider: string) => void
+}
+
+/** The inference settings' provider id a digest row stands for, if the session can switch to it. */
+function switchTarget(control: ProviderSwitch, providerOptions: SessionConfigOption[] | undefined, row: ModelDigestRow): string | undefined {
+  return control.providers.find(id => sameDigestSlug(providerOptions, row.option.value, id)
+    || (!!row.entry && sameDigestSlug(providerOptions, row.entry.provider, id)))
+}
+
+function InferenceSettingsRows({ client, subscribe, sessionId, model, effort, providerOptions, providerFallback, fallback, onProviderSwitch }: {
   client: SessionInferenceSettingsClient
   subscribe?: SessionInfoButtonProps["subscribeInferenceSettings"]
   sessionId: string
@@ -411,11 +427,23 @@ function InferenceSettingsRows({ client, subscribe, sessionId, model, effort, pr
   providerOptions?: SessionConfigOption[]
   providerFallback: React.ReactNode
   fallback: React.ReactNode
+  /** Receives the provider change while these rows can make one, and null otherwise. */
+  onProviderSwitch?: (control: ProviderSwitch | null) => void
 }) {
   const [options, setOptions] = useState<SessionInferenceOptions | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const revision = useRef(0)
+  const latestSelect = useRef<(change: SessionInferenceChange) => void>(() => {})
+
+  useEffect(() => {
+    if (!onProviderSwitch) return
+    const providers = options?.provider ? options.providers?.map(provider => provider.id) ?? [] : []
+    onProviderSwitch(providers.length > 1
+      ? { providers, saving, switchTo: provider => latestSelect.current({ provider }) }
+      : null)
+  }, [onProviderSwitch, options, saving])
+  useEffect(() => () => onProviderSwitch?.(null), [onProviderSwitch])
 
   useEffect(() => {
     let current = true
@@ -467,6 +495,7 @@ function InferenceSettingsRows({ client, subscribe, sessionId, model, effort, pr
       setSaving(false)
     }
   }
+  latestSelect.current = change => void select(change)
 
   return (
     <>
@@ -751,7 +780,7 @@ const EMPTY: never[] = []
 
 export function SessionStatsModal({
   open, onOpenChange, stats, messages, agent, modelOptions, effortOptions, qualityTierOptions, providerOptions,
-  providerUsage, providerUsageLoading, onResetUsage, resetting, onConfigChange, onAccessLevelChange, onAccessCapRaise, inferenceSettingsClient, nodeSettingsClient, subscribeInferenceSettings, fullAccessEnabled, fullAccessSettingsHref,
+  providerUsage, providerUsageLoading, onResetUsage, resetting, onConfigChange, onAccessLevelChange, onAccessCapRaise, inferenceSettingsClient, nodeSettingsClient, modelDigestClient, subscribeInferenceSettings, fullAccessEnabled, fullAccessSettingsHref,
   children, behaviourSummary, subtitle, skills, node, workspace, memory, instructions, workingOn, nodeExtra, workspaceExtra, primaryLink,
   initialTab = "overview", historyPartial, titleLeading, group, usageCost, overviewUsageCost,
 }: Props) {
@@ -766,6 +795,9 @@ export function SessionStatsModal({
   const providerOption = findOption(providerOptions, providerValue)
   const qualityTierOption = findOption(qualityTierOptions, s.qualityTier)
   const thinking = formatProviderEffort(s.effort)
+  // Loaded once per open; null without a client, while loading and after a failure.
+  const digest = useModelDigest(modelDigestClient, open)
+  const [providerSwitch, setProviderSwitch] = useState<ProviderSwitch | null>(null)
 
   // Worked out from the loaded messages, and only while the modal is open.
   const usedSkills = useMemo(() => open && skills ? deriveUsedSkills(messages) : EMPTY, [open, skills, messages])
@@ -829,6 +861,16 @@ export function SessionStatsModal({
   // The host's own label for the model when it has one, else the id said as a person would.
   const modelFriendly = findOption(modelOptions, currentModelAlias(s.model))?.label ?? findOption(modelOptions, s.model)?.label ?? formatModelName(modelLabel)
   const providerChip = [providerLabel, s.model ? modelFriendly : null].filter(Boolean).join(" · ")
+  const digestEntry = digest ? findCurrentDigestEntry(digest.entries,
+    { provider: providerValue, qualityTier: s.qualityTier, model: s.model }, { providerOptions, qualityTierOptions }) : null
+  const digestOthers = digest && providerValue && s.qualityTier ? deriveModelDigestRows({
+    mode: "provider",
+    entries: digest.entries,
+    options: withDigestOptions(providerOptions, digest.entries.map(entry => entry.provider)),
+    qualityTier: s.qualityTier,
+    providerOptions,
+    qualityTierOptions,
+  }).filter(row => row.entry && !sameDigestSlug(providerOptions, providerValue, row.entry.provider)) : []
   const link = primaryLink ?? (agent?.href ? { href: agent.href, label: `Open ${agent.name}` } : null)
 
   const usageWindow = providerUsage?.buckets[0]?.windows[0]
@@ -956,7 +998,8 @@ export function SessionStatsModal({
       {open && inferenceSettingsClient && s.sessionId ? (
         <InferenceSettingsRows key={"inference:" + s.sessionId} client={inferenceSettingsClient} subscribe={subscribeInferenceSettings} sessionId={s.sessionId}
           model={s.model} effort={s.effort} providerOptions={providerOptions} providerFallback={providerSetting}
-          fallback={<>{providerSetting}{modelSetting}{thinkingSetting}</>} />
+          fallback={<>{providerSetting}{modelSetting}{thinkingSetting}</>}
+          onProviderSwitch={modelDigestClient ? setProviderSwitch : undefined} />
       ) : (
         <>
           {providerSetting}
@@ -982,6 +1025,18 @@ export function SessionStatsModal({
           <MorphSpinner color="var(--muted-foreground)" />
           <span>Restarting session...</span>
         </div>
+      )}
+      {digestEntry && digest && (
+        <ModelDigestDetails entry={digestEntry} totalRanked={digest.totalRanked} sources={digest.sources} />
+      )}
+      {digestOthers.length > 0 && (
+        <ModelDigestOtherProviders tierLabel={qualityTierOption?.label ?? s.qualityTier ?? ""} rows={digestOthers}
+          switching={providerSwitch?.saving}
+          onSwitch={providerSwitch && inferenceSettingsClient ? row => {
+            const id = switchTarget(providerSwitch, providerOptions, row)
+            if (id) providerSwitch.switchTo(id)
+          } : undefined}
+          canSwitch={row => !!providerSwitch && !!switchTarget(providerSwitch, providerOptions, row)} />
       )}
       {children && (
         <div className="mt-4">
@@ -1064,7 +1119,8 @@ export function SessionStatsModal({
               )}
               <div className="mt-2 flex flex-wrap gap-1.5" data-slot="session-info-chips">
                 {providerChip && (
-                  <Chip title="Provider and model">{providerChip}</Chip>
+                  <Chip title="Provider and model"
+                    trailing={digestEntry ? <DigestRankBadge entry={digestEntry} /> : undefined}>{providerChip}</Chip>
                 )}
                 {s.qualityTier && (
                   <Chip title="Quality" style={qualityTierOption?.color ? { color: qualityTierOption.color } : undefined}>

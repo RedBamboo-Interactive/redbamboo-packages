@@ -84,6 +84,142 @@
       "sourceHash": "b23d938cee763ef3d14eda02a0cdb312ef3fdbfcb0dd64cce33318fe7728d85d",
       "status": "machine-drafted"
     },
+    "digest.agentic": {
+      "sourceHash": "772f05b7b0f2a42ac976f30ee7508f4812cae529b8c5757d4af690a729cd3182",
+      "status": "machine-drafted"
+    },
+    "digest.apiKey": {
+      "sourceHash": "c811b3ac0c66e1f9d596af5feca6e4086b932592531dff05a7858f9641cf06ce",
+      "status": "machine-drafted"
+    },
+    "digest.approximations": {
+      "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
+      "status": "machine-drafted"
+    },
+    "digest.atYourPace": {
+      "sourceHash": "79eabfc0db3d5e662b461b50908577764f12f184d3f4ce293252a27474e7114b",
+      "status": "machine-drafted"
+    },
+    "digest.coding": {
+      "sourceHash": "f484e11c40f87282432f0c3d041e697770be4113d02ad53d255466ec545600b3",
+      "status": "machine-drafted"
+    },
+    "digest.estimated": {
+      "sourceHash": "41b2cab6c94438400ad1159ac112747be49d8ab5aee817770d80be1a33807c06",
+      "status": "machine-drafted"
+    },
+    "digest.footerProviders": {
+      "sourceHash": "8b7fdc688c259e8689482791a5d2cf31427e8f1c1c8579c8a36e38838e9cbe73",
+      "status": "machine-drafted"
+    },
+    "digest.footerTiers": {
+      "sourceHash": "d18ae11b1f5b9b5fd7183fd26081b747b246d36a63f5541dbca549dedf1328b8",
+      "status": "machine-drafted"
+    },
+    "digest.free": {
+      "sourceHash": "016a410f735bef1e72183ee33252516d891fe965c9809280e8f959815d15fde0",
+      "status": "machine-drafted"
+    },
+    "digest.inOut": {
+      "sourceHash": "138134a7226a47b4cf95ee393d53a089e4686cfab1fa2c3ff4fb760d60b52868",
+      "status": "machine-drafted"
+    },
+    "digest.localModel": {
+      "sourceHash": "ca48ca71bbf96dd160a638566d12b74e800af735a882eb121728c89a3a2765f0",
+      "status": "machine-drafted"
+    },
+    "digest.model": {
+      "sourceHash": "522e5e41973fba8fed4ca9daf1f5189876fd063448140852c07093f579180c28",
+      "status": "machine-drafted"
+    },
+    "digest.noModel": {
+      "sourceHash": "3706a4ab299f62c05f0059330e67f2e8a9c23a1719172bb3a99fe31c63223237",
+      "status": "machine-drafted"
+    },
+    "digest.noTierModel": {
+      "sourceHash": "c4e475a36d425d114ba2c515813583f35e97b4e292d374e993ca66cc45c93184",
+      "status": "machine-drafted"
+    },
+    "digest.onPlan": {
+      "sourceHash": "4f28699211f270feb34c166290415a5d8b34e3c67e53210bf3ca15fbd5d4e093",
+      "status": "machine-drafted"
+    },
+    "digest.onProvider": {
+      "sourceHash": "464b846b12191249df90f521e1dab41b3d119e38f20c9233a7a0cc6b58cdd067",
+      "status": "machine-drafted"
+    },
+    "digest.onYourPlan": {
+      "sourceHash": "c6c922ec8bc4bd8c6cba3bc28ded46dd3922dbbb58a78fa9ef1ec3fbf39932bf",
+      "status": "machine-drafted"
+    },
+    "digest.otherProviders": {
+      "sourceHash": "7237f3602ba29fcfad40de221d15b9e9ad9a2c69e3d98d4683ee6737809550d3",
+      "status": "machine-drafted"
+    },
+    "digest.planFullWeek": {
+      "sourceHash": "272438a59a216b1dc2355264560c9c98081a4b4c46c603a3c792ea9dacecea57",
+      "status": "machine-drafted"
+    },
+    "digest.pricePerMillion": {
+      "sourceHash": "6aea2032f5db7be7b072879a96e3a50cbdca405c2e9496a994602e8feda489dd",
+      "status": "machine-drafted"
+    },
+    "digest.rank": {
+      "sourceHash": "2b2bbe60cf56f72aa0deae9daf90239a1ea3ce4d11c7e738552f5a7c00090785",
+      "status": "machine-drafted"
+    },
+    "digest.rankBadge": {
+      "sourceHash": "38f5a08dc5793b912a49289177dd9289a5096d5d140b6efffc24b3127af8382c",
+      "status": "machine-drafted"
+    },
+    "digest.rankOf": {
+      "sourceHash": "7f8ebe8f1c6db00ccc1d7c8753bda42dcf1f30787e8f7a2abf08f959781da8dd",
+      "status": "machine-drafted"
+    },
+    "digest.reasoning": {
+      "sourceHash": "f539c3cc52fbc0ce413990847fbb7f4c0a8ece857fccd895ffe2200c9ab9b559",
+      "status": "machine-drafted"
+    },
+    "digest.resets": {
+      "sourceHash": "973ffdabdac4a49213cb7e527098bff6fd7783f01e270c647bb1830055b9a135",
+      "status": "machine-drafted"
+    },
+    "digest.runsLocally": {
+      "sourceHash": "32bda662cfca1c8da17e09768896047e7672058d2815f8b0e24b258cbe4f5efb",
+      "status": "machine-drafted"
+    },
+    "digest.score": {
+      "sourceHash": "b67f9d566abe89f9f93b0c8fbd44c06e792de0862f7ae4dde4ae17bb9dbf6412",
+      "status": "machine-drafted"
+    },
+    "digest.scoreLikely": {
+      "sourceHash": "e84897c6f204de34ee0cd809586b6f07e6ed42ebe7396f2426ad21c7e9656d4b",
+      "status": "machine-drafted"
+    },
+    "digest.scoreOnly": {
+      "sourceHash": "9f21def69ee36d66010b5f8025e6473c38234cef7b916885ca848324be6d02f6",
+      "status": "machine-drafted"
+    },
+    "digest.sources": {
+      "sourceHash": "a72cb390209353ef42c483d76861a6e1d8a9cfd9a5be28bade4868b1d07887e4",
+      "status": "machine-drafted"
+    },
+    "digest.switch": {
+      "sourceHash": "0b212abba904ca2c273e0568ba53666f558de20d5fd10d11b8423b0a177327a3",
+      "status": "machine-drafted"
+    },
+    "digest.switchTo": {
+      "sourceHash": "5ebce1706a79c69e468fa7bf513ffc0b43d98171ac62bcbf6255c3d3f6e7c93f",
+      "status": "machine-drafted"
+    },
+    "digest.tierOn": {
+      "sourceHash": "4bd5469195109f22a005b961e362e16a59f026f56ae479e6f26758545b9d6de8",
+      "status": "machine-drafted"
+    },
+    "digest.weekUsed": {
+      "sourceHash": "29f26951892c4cc0de6777f3bf6dcf68c55aff8b234177ded47fdc0676024f11",
+      "status": "machine-drafted"
+    },
     "earlierMessages": {
       "sourceHash": "4a553703048e5fc432378670f6e9696c6e9e0c51d0a846ea5415fa4cc2f9f8a0",
       "status": "machine-drafted"
@@ -479,6 +615,142 @@
     "conversationActions": "c5f3f242c861fa12e9e001308995857462ce8a8c3ef6372cc1b0783f11f549e5",
     "copyMarkdown": "89784b27d9ae1a118d662efe321afd34019d41bdd3dc33adb843a44f4454c466",
     "copyText": "b23d938cee763ef3d14eda02a0cdb312ef3fdbfcb0dd64cce33318fe7728d85d",
+    "digest.agentic": {
+      "sourceHash": "772f05b7b0f2a42ac976f30ee7508f4812cae529b8c5757d4af690a729cd3182",
+      "status": "machine-drafted"
+    },
+    "digest.apiKey": {
+      "sourceHash": "c811b3ac0c66e1f9d596af5feca6e4086b932592531dff05a7858f9641cf06ce",
+      "status": "machine-drafted"
+    },
+    "digest.approximations": {
+      "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
+      "status": "machine-drafted"
+    },
+    "digest.atYourPace": {
+      "sourceHash": "79eabfc0db3d5e662b461b50908577764f12f184d3f4ce293252a27474e7114b",
+      "status": "machine-drafted"
+    },
+    "digest.coding": {
+      "sourceHash": "f484e11c40f87282432f0c3d041e697770be4113d02ad53d255466ec545600b3",
+      "status": "machine-drafted"
+    },
+    "digest.estimated": {
+      "sourceHash": "41b2cab6c94438400ad1159ac112747be49d8ab5aee817770d80be1a33807c06",
+      "status": "machine-drafted"
+    },
+    "digest.footerProviders": {
+      "sourceHash": "8b7fdc688c259e8689482791a5d2cf31427e8f1c1c8579c8a36e38838e9cbe73",
+      "status": "machine-drafted"
+    },
+    "digest.footerTiers": {
+      "sourceHash": "d18ae11b1f5b9b5fd7183fd26081b747b246d36a63f5541dbca549dedf1328b8",
+      "status": "machine-drafted"
+    },
+    "digest.free": {
+      "sourceHash": "016a410f735bef1e72183ee33252516d891fe965c9809280e8f959815d15fde0",
+      "status": "machine-drafted"
+    },
+    "digest.inOut": {
+      "sourceHash": "138134a7226a47b4cf95ee393d53a089e4686cfab1fa2c3ff4fb760d60b52868",
+      "status": "machine-drafted"
+    },
+    "digest.localModel": {
+      "sourceHash": "ca48ca71bbf96dd160a638566d12b74e800af735a882eb121728c89a3a2765f0",
+      "status": "machine-drafted"
+    },
+    "digest.model": {
+      "sourceHash": "522e5e41973fba8fed4ca9daf1f5189876fd063448140852c07093f579180c28",
+      "status": "machine-drafted"
+    },
+    "digest.noModel": {
+      "sourceHash": "3706a4ab299f62c05f0059330e67f2e8a9c23a1719172bb3a99fe31c63223237",
+      "status": "machine-drafted"
+    },
+    "digest.noTierModel": {
+      "sourceHash": "c4e475a36d425d114ba2c515813583f35e97b4e292d374e993ca66cc45c93184",
+      "status": "machine-drafted"
+    },
+    "digest.onPlan": {
+      "sourceHash": "4f28699211f270feb34c166290415a5d8b34e3c67e53210bf3ca15fbd5d4e093",
+      "status": "machine-drafted"
+    },
+    "digest.onProvider": {
+      "sourceHash": "464b846b12191249df90f521e1dab41b3d119e38f20c9233a7a0cc6b58cdd067",
+      "status": "machine-drafted"
+    },
+    "digest.onYourPlan": {
+      "sourceHash": "c6c922ec8bc4bd8c6cba3bc28ded46dd3922dbbb58a78fa9ef1ec3fbf39932bf",
+      "status": "machine-drafted"
+    },
+    "digest.otherProviders": {
+      "sourceHash": "7237f3602ba29fcfad40de221d15b9e9ad9a2c69e3d98d4683ee6737809550d3",
+      "status": "machine-drafted"
+    },
+    "digest.planFullWeek": {
+      "sourceHash": "272438a59a216b1dc2355264560c9c98081a4b4c46c603a3c792ea9dacecea57",
+      "status": "machine-drafted"
+    },
+    "digest.pricePerMillion": {
+      "sourceHash": "6aea2032f5db7be7b072879a96e3a50cbdca405c2e9496a994602e8feda489dd",
+      "status": "machine-drafted"
+    },
+    "digest.rank": {
+      "sourceHash": "2b2bbe60cf56f72aa0deae9daf90239a1ea3ce4d11c7e738552f5a7c00090785",
+      "status": "machine-drafted"
+    },
+    "digest.rankBadge": {
+      "sourceHash": "38f5a08dc5793b912a49289177dd9289a5096d5d140b6efffc24b3127af8382c",
+      "status": "machine-drafted"
+    },
+    "digest.rankOf": {
+      "sourceHash": "7f8ebe8f1c6db00ccc1d7c8753bda42dcf1f30787e8f7a2abf08f959781da8dd",
+      "status": "machine-drafted"
+    },
+    "digest.reasoning": {
+      "sourceHash": "f539c3cc52fbc0ce413990847fbb7f4c0a8ece857fccd895ffe2200c9ab9b559",
+      "status": "machine-drafted"
+    },
+    "digest.resets": {
+      "sourceHash": "973ffdabdac4a49213cb7e527098bff6fd7783f01e270c647bb1830055b9a135",
+      "status": "machine-drafted"
+    },
+    "digest.runsLocally": {
+      "sourceHash": "32bda662cfca1c8da17e09768896047e7672058d2815f8b0e24b258cbe4f5efb",
+      "status": "machine-drafted"
+    },
+    "digest.score": {
+      "sourceHash": "b67f9d566abe89f9f93b0c8fbd44c06e792de0862f7ae4dde4ae17bb9dbf6412",
+      "status": "machine-drafted"
+    },
+    "digest.scoreLikely": {
+      "sourceHash": "e84897c6f204de34ee0cd809586b6f07e6ed42ebe7396f2426ad21c7e9656d4b",
+      "status": "machine-drafted"
+    },
+    "digest.scoreOnly": {
+      "sourceHash": "9f21def69ee36d66010b5f8025e6473c38234cef7b916885ca848324be6d02f6",
+      "status": "machine-drafted"
+    },
+    "digest.sources": {
+      "sourceHash": "a72cb390209353ef42c483d76861a6e1d8a9cfd9a5be28bade4868b1d07887e4",
+      "status": "machine-drafted"
+    },
+    "digest.switch": {
+      "sourceHash": "0b212abba904ca2c273e0568ba53666f558de20d5fd10d11b8423b0a177327a3",
+      "status": "machine-drafted"
+    },
+    "digest.switchTo": {
+      "sourceHash": "5ebce1706a79c69e468fa7bf513ffc0b43d98171ac62bcbf6255c3d3f6e7c93f",
+      "status": "machine-drafted"
+    },
+    "digest.tierOn": {
+      "sourceHash": "4bd5469195109f22a005b961e362e16a59f026f56ae479e6f26758545b9d6de8",
+      "status": "machine-drafted"
+    },
+    "digest.weekUsed": {
+      "sourceHash": "29f26951892c4cc0de6777f3bf6dcf68c55aff8b234177ded47fdc0676024f11",
+      "status": "machine-drafted"
+    },
     "earlierMessages": "4a553703048e5fc432378670f6e9696c6e9e0c51d0a846ea5415fa4cc2f9f8a0",
     "eventCount": "6d335b5a1b5f36f3a232327c606fd223504332621ab0d92b57365ddc581aed3d",
     "executePlan": "4b25214c475ac309cdd6300d9a23ff7459fe75d7a7b20e8b4eeb7445c076a3b1",
@@ -659,6 +931,142 @@
     },
     "copyText": {
       "sourceHash": "b23d938cee763ef3d14eda02a0cdb312ef3fdbfcb0dd64cce33318fe7728d85d",
+      "status": "machine-drafted"
+    },
+    "digest.agentic": {
+      "sourceHash": "772f05b7b0f2a42ac976f30ee7508f4812cae529b8c5757d4af690a729cd3182",
+      "status": "machine-drafted"
+    },
+    "digest.apiKey": {
+      "sourceHash": "c811b3ac0c66e1f9d596af5feca6e4086b932592531dff05a7858f9641cf06ce",
+      "status": "machine-drafted"
+    },
+    "digest.approximations": {
+      "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
+      "status": "machine-drafted"
+    },
+    "digest.atYourPace": {
+      "sourceHash": "79eabfc0db3d5e662b461b50908577764f12f184d3f4ce293252a27474e7114b",
+      "status": "machine-drafted"
+    },
+    "digest.coding": {
+      "sourceHash": "f484e11c40f87282432f0c3d041e697770be4113d02ad53d255466ec545600b3",
+      "status": "machine-drafted"
+    },
+    "digest.estimated": {
+      "sourceHash": "41b2cab6c94438400ad1159ac112747be49d8ab5aee817770d80be1a33807c06",
+      "status": "machine-drafted"
+    },
+    "digest.footerProviders": {
+      "sourceHash": "8b7fdc688c259e8689482791a5d2cf31427e8f1c1c8579c8a36e38838e9cbe73",
+      "status": "machine-drafted"
+    },
+    "digest.footerTiers": {
+      "sourceHash": "d18ae11b1f5b9b5fd7183fd26081b747b246d36a63f5541dbca549dedf1328b8",
+      "status": "machine-drafted"
+    },
+    "digest.free": {
+      "sourceHash": "016a410f735bef1e72183ee33252516d891fe965c9809280e8f959815d15fde0",
+      "status": "machine-drafted"
+    },
+    "digest.inOut": {
+      "sourceHash": "138134a7226a47b4cf95ee393d53a089e4686cfab1fa2c3ff4fb760d60b52868",
+      "status": "machine-drafted"
+    },
+    "digest.localModel": {
+      "sourceHash": "ca48ca71bbf96dd160a638566d12b74e800af735a882eb121728c89a3a2765f0",
+      "status": "machine-drafted"
+    },
+    "digest.model": {
+      "sourceHash": "522e5e41973fba8fed4ca9daf1f5189876fd063448140852c07093f579180c28",
+      "status": "machine-drafted"
+    },
+    "digest.noModel": {
+      "sourceHash": "3706a4ab299f62c05f0059330e67f2e8a9c23a1719172bb3a99fe31c63223237",
+      "status": "machine-drafted"
+    },
+    "digest.noTierModel": {
+      "sourceHash": "c4e475a36d425d114ba2c515813583f35e97b4e292d374e993ca66cc45c93184",
+      "status": "machine-drafted"
+    },
+    "digest.onPlan": {
+      "sourceHash": "4f28699211f270feb34c166290415a5d8b34e3c67e53210bf3ca15fbd5d4e093",
+      "status": "machine-drafted"
+    },
+    "digest.onProvider": {
+      "sourceHash": "464b846b12191249df90f521e1dab41b3d119e38f20c9233a7a0cc6b58cdd067",
+      "status": "machine-drafted"
+    },
+    "digest.onYourPlan": {
+      "sourceHash": "c6c922ec8bc4bd8c6cba3bc28ded46dd3922dbbb58a78fa9ef1ec3fbf39932bf",
+      "status": "machine-drafted"
+    },
+    "digest.otherProviders": {
+      "sourceHash": "7237f3602ba29fcfad40de221d15b9e9ad9a2c69e3d98d4683ee6737809550d3",
+      "status": "machine-drafted"
+    },
+    "digest.planFullWeek": {
+      "sourceHash": "272438a59a216b1dc2355264560c9c98081a4b4c46c603a3c792ea9dacecea57",
+      "status": "machine-drafted"
+    },
+    "digest.pricePerMillion": {
+      "sourceHash": "6aea2032f5db7be7b072879a96e3a50cbdca405c2e9496a994602e8feda489dd",
+      "status": "machine-drafted"
+    },
+    "digest.rank": {
+      "sourceHash": "2b2bbe60cf56f72aa0deae9daf90239a1ea3ce4d11c7e738552f5a7c00090785",
+      "status": "machine-drafted"
+    },
+    "digest.rankBadge": {
+      "sourceHash": "38f5a08dc5793b912a49289177dd9289a5096d5d140b6efffc24b3127af8382c",
+      "status": "machine-drafted"
+    },
+    "digest.rankOf": {
+      "sourceHash": "7f8ebe8f1c6db00ccc1d7c8753bda42dcf1f30787e8f7a2abf08f959781da8dd",
+      "status": "machine-drafted"
+    },
+    "digest.reasoning": {
+      "sourceHash": "f539c3cc52fbc0ce413990847fbb7f4c0a8ece857fccd895ffe2200c9ab9b559",
+      "status": "machine-drafted"
+    },
+    "digest.resets": {
+      "sourceHash": "973ffdabdac4a49213cb7e527098bff6fd7783f01e270c647bb1830055b9a135",
+      "status": "machine-drafted"
+    },
+    "digest.runsLocally": {
+      "sourceHash": "32bda662cfca1c8da17e09768896047e7672058d2815f8b0e24b258cbe4f5efb",
+      "status": "machine-drafted"
+    },
+    "digest.score": {
+      "sourceHash": "b67f9d566abe89f9f93b0c8fbd44c06e792de0862f7ae4dde4ae17bb9dbf6412",
+      "status": "machine-drafted"
+    },
+    "digest.scoreLikely": {
+      "sourceHash": "e84897c6f204de34ee0cd809586b6f07e6ed42ebe7396f2426ad21c7e9656d4b",
+      "status": "machine-drafted"
+    },
+    "digest.scoreOnly": {
+      "sourceHash": "9f21def69ee36d66010b5f8025e6473c38234cef7b916885ca848324be6d02f6",
+      "status": "machine-drafted"
+    },
+    "digest.sources": {
+      "sourceHash": "a72cb390209353ef42c483d76861a6e1d8a9cfd9a5be28bade4868b1d07887e4",
+      "status": "machine-drafted"
+    },
+    "digest.switch": {
+      "sourceHash": "0b212abba904ca2c273e0568ba53666f558de20d5fd10d11b8423b0a177327a3",
+      "status": "machine-drafted"
+    },
+    "digest.switchTo": {
+      "sourceHash": "5ebce1706a79c69e468fa7bf513ffc0b43d98171ac62bcbf6255c3d3f6e7c93f",
+      "status": "machine-drafted"
+    },
+    "digest.tierOn": {
+      "sourceHash": "4bd5469195109f22a005b961e362e16a59f026f56ae479e6f26758545b9d6de8",
+      "status": "machine-drafted"
+    },
+    "digest.weekUsed": {
+      "sourceHash": "29f26951892c4cc0de6777f3bf6dcf68c55aff8b234177ded47fdc0676024f11",
       "status": "machine-drafted"
     },
     "earlierMessages": {
