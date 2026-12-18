@@ -1,0 +1,308 @@
+/* ── Terminal ──────────────────────────────────────────────────────── */
+/* The opposite of Cozy: square hairline panes on a neutral ground, a tab
+   line for a header, mono chrome, dense rows, no wallpaper, blur, shadow
+   or motion. It brings its own neutral palette; the accent stays the
+   active app's brand (--primary). Specificity: see contract.css. Muted
+   text meets WCAG AA (4.5:1) on the background and on raised surfaces in
+   all four mode × contrast cells. */
+
+/* Palette. `:not(.dark)` and `.dark` give these blocks the weight of the
+   palette's own (0,3,0) blocks; coming later, they win. */
+:root[data-theme="terminal"]:not(.dark) {
+  --background: #f6f6f3;
+  --foreground: #1c1e21;
+  --card: #ecece8;
+  --card-foreground: #1c1e21;
+  --popover: #ecece8;
+  --popover-foreground: #1c1e21;
+  --secondary: #efefeb;
+  --secondary-foreground: #1c1e21;
+  --muted: #ecece8;
+  --muted-foreground: #5f636b;
+  --accent: #efefeb;
+  --accent-foreground: #1c1e21;
+  --border: #d9d9d3;
+  --input: #d9d9d3;
+  --sidebar: #f6f6f3;
+  --sidebar-foreground: #1c1e21;
+  --sidebar-accent: #efefeb;
+  --sidebar-accent-foreground: #1c1e21;
+  --sidebar-border: #d9d9d3;
+  --color-surface-deep: #ecece8;
+  --color-surface-base: #f6f6f3;
+  --color-surface-elevated: #ecece8;
+  --color-border-subtle: #d9d9d3;
+  --color-text-primary: #1c1e21;
+  --color-text-muted: #5f636b;
+  --color-text-disabled: #8f939a;
+  --color-status-idle: #ecece8;
+  --contrast: #000000;
+  --strong: #111214;
+  --code-bg: #ecece8;
+  --code-inline-bg: #ecece8;
+  --table-header-bg: #ecece8;
+  --scrollbar-thumb: #c6c6bf;
+  --scrollbar-thumb-hover: #8f939a;
+  --float-edge: #c6c6bf;
+  --color-accent-teal: #14866f;
+  --color-accent-gold: #9a6a00;
+  --color-accent-red: #c23b33;
+  --destructive: #c23b33;
+}
+
+:root[data-theme="terminal"].dark {
+  --background: #0c0d0f;
+  --foreground: #d4d6db;
+  --card: #141619;
+  --card-foreground: #d4d6db;
+  --popover: #141619;
+  --popover-foreground: #d4d6db;
+  --secondary: #181a1e;
+  --secondary-foreground: #d4d6db;
+  --muted: #141619;
+  --muted-foreground: #8b909a;
+  --accent: #181a1e;
+  --accent-foreground: #d4d6db;
+  --border: #23262b;
+  --input: #23262b;
+  --sidebar: #0c0d0f;
+  --sidebar-foreground: #d4d6db;
+  --sidebar-accent: #181a1e;
+  --sidebar-accent-foreground: #d4d6db;
+  --sidebar-border: #23262b;
+  --color-surface-deep: #0c0d0f;
+  --color-surface-base: #141619;
+  --color-surface-elevated: #141619;
+  --color-border-subtle: #23262b;
+  --color-text-primary: #d4d6db;
+  --color-text-muted: #8b909a;
+  --color-text-disabled: #5a5f68;
+  --color-status-idle: #141619;
+  --contrast: #ffffff;
+  --strong: #eceef1;
+  --code-bg: #141619;
+  --code-inline-bg: #141619;
+  --table-header-bg: #141619;
+  --scrollbar-thumb: #30343a;
+  --scrollbar-thumb-hover: #5a5f68;
+  --float-edge: #30343a;
+  --color-accent-teal: #41bcaa;
+  --color-accent-gold: #dcb45a;
+  --color-accent-red: #e8665f;
+  --destructive: #e8665f;
+}
+
+/* High contrast: stronger lines and text. */
+:root[data-theme="terminal"]:not(.dark)[data-contrast="high"] {
+  --background: #ffffff;
+  --foreground: #0b0c0e;
+  --card: #f1f1ed;
+  --card-foreground: #0b0c0e;
+  --popover: #f1f1ed;
+  --popover-foreground: #0b0c0e;
+  --secondary-foreground: #0b0c0e;
+  --muted: #f1f1ed;
+  --muted-foreground: #43464d;
+  --accent-foreground: #0b0c0e;
+  --border: #b4b4ac;
+  --input: #b4b4ac;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0b0c0e;
+  --sidebar-accent-foreground: #0b0c0e;
+  --sidebar-border: #b4b4ac;
+  --color-surface-deep: #f1f1ed;
+  --color-surface-base: #ffffff;
+  --color-surface-elevated: #f1f1ed;
+  --color-border-subtle: #b4b4ac;
+  --color-text-primary: #0b0c0e;
+  --color-text-muted: #43464d;
+  --color-text-disabled: #6b6f77;
+  --code-bg: #f1f1ed;
+  --code-inline-bg: #f1f1ed;
+  --table-header-bg: #f1f1ed;
+  --scrollbar-thumb: #8f8f87;
+  --scrollbar-thumb-hover: #6b6f77;
+  --float-edge: #8f8f87;
+}
+
+:root[data-theme="terminal"].dark[data-contrast="high"] {
+  --background: #08090a;
+  --foreground: #eef0f3;
+  --card: #111316;
+  --card-foreground: #eef0f3;
+  --popover: #111316;
+  --popover-foreground: #eef0f3;
+  --secondary-foreground: #eef0f3;
+  --muted: #111316;
+  --muted-foreground: #a9aeb7;
+  --accent-foreground: #eef0f3;
+  --border: #3a3e45;
+  --input: #3a3e45;
+  --sidebar: #08090a;
+  --sidebar-foreground: #eef0f3;
+  --sidebar-accent-foreground: #eef0f3;
+  --sidebar-border: #3a3e45;
+  --color-surface-deep: #08090a;
+  --color-surface-base: #111316;
+  --color-surface-elevated: #111316;
+  --color-border-subtle: #3a3e45;
+  --color-text-primary: #eef0f3;
+  --color-text-muted: #a9aeb7;
+  --color-text-disabled: #7d828c;
+  --code-bg: #111316;
+  --code-inline-bg: #111316;
+  --table-header-bg: #111316;
+  --scrollbar-thumb: #555a62;
+  --scrollbar-thumb-hover: #7d828c;
+  --float-edge: #555a62;
+}
+
+:root[data-theme="terminal"] {
+  /* The radius scale collapses, including the inline styles that read it. */
+  --radius: 0px;
+  --shell-margin: 4px;
+  --shell-gap: 4px;
+  --panel-bg: var(--background);
+  --panel-edge: var(--border);
+  --panel-radius: 0px;
+  --panel-filter: none;
+  --panel-shadow: none;
+  --header-radius: 0px;
+  --header-shadow: none;
+  --float-bg: var(--popover);
+  --float-radius: 0px;
+  --float-filter: none;
+  --float-shadow: none;
+}
+
+/* Square, flat and still everywhere. Unlayered, so these outrank every
+   rounded-*, shadow-* and backdrop-blur utility, plugin copies included.
+   Clearing --tw-shadow drops shadows and keeps focus rings, which Tailwind
+   composes into the same box-shadow. */
+:root[data-theme="terminal"] *,
+:root[data-theme="terminal"] ::before,
+:root[data-theme="terminal"] ::after {
+  border-radius: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  --tw-shadow: 0 0 #0000;
+}
+:root[data-theme="terminal"] ::-webkit-scrollbar-thumb {
+  border-radius: 0;
+}
+
+/* No ambient motion: the subtree pattern Nova uses for its transcript exit
+   (`.nova-transcript-exit *`). Loading spinners keep turning. */
+:root[data-theme="terminal"] *:not(.animate-spin),
+:root[data-theme="terminal"] ::before,
+:root[data-theme="terminal"] ::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Mono chrome. Discussion prose has its own font (--leaf-discussion-font). */
+:root[data-theme="terminal"] body {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+}
+:root[data-theme="terminal"] :is(
+  [data-slot="item-list-row"], [data-slot="button"], [data-slot="input"], [data-slot="badge"],
+  [data-slot="nav-tab"], [data-slot="tabs-trigger"], [data-slot="panel-header"], [data-slot="dock-group-header"],
+  [data-slot="dropdown-menu-item"], [data-slot="context-menu-item"], [data-slot="select-trigger"], [data-slot="select-item"]
+),
+:root[data-theme="terminal"] :is(
+  [data-slot="item-list-row"], [data-slot="nav-tab"], [data-slot="panel-header"], [data-slot="dock-group-header"],
+  [data-slot="dropdown-menu-item"], [data-slot="context-menu-item"], [data-slot="select-item"]
+) :not(i, svg, svg *, img) {
+  font-size: 12.5px;
+}
+
+/* The header is a 28px tab line: the active section in accent, on its tint, underlined. */
+:root[data-theme="terminal"] [data-slot="app-header"] {
+  min-height: 28px;
+  padding-block: 0;
+  padding-inline: 8px 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+:root[data-theme="terminal"] [data-slot="app-header"] [data-slot="button"] {
+  height: 24px;
+  min-width: 24px;
+}
+:root[data-theme="terminal"] [data-slot="app-header"] [data-slot="app-header-navigation"] {
+  align-self: stretch;
+}
+:root[data-theme="terminal"] [data-slot="app-header"] [data-slot="nav-tab"] {
+  align-self: stretch;
+  padding-inline: 10px;
+  font-size: 12px;
+}
+:root[data-theme="terminal"] [data-slot="app-header"] [data-slot="nav-tab"] :not(i) {
+  font-size: 12px;
+}
+:root[data-theme="terminal"] [data-slot="nav-tab"][data-active] {
+  box-shadow: inset 0 -2px 0 currentColor;
+}
+
+/* The pane in use: border and title in the accent. */
+:root[data-theme="terminal"] :is([data-slot="dock-center-host"], [data-slot="dock-panel-surface"]):focus-within {
+  border-color: color-mix(in srgb, var(--primary) 70%, var(--border));
+}
+:root[data-theme="terminal"] :is([data-slot="dock-center-host"], [data-slot="dock-panel-surface"]):focus-within
+  :is([data-slot="panel-header"], [data-slot="dock-group-header"]) > span {
+  color: var(--primary);
+}
+
+/* Pane titles: a compact 28px mono header on a hairline. The title cannot sit
+   in the border without moving the header out of the pane's clipped box. */
+:root[data-theme="terminal"] :is([data-slot="panel-header"], [data-slot="dock-group-header"]) {
+  height: 28px;
+  min-height: 28px;
+  padding-block: 0;
+  border-bottom: 1px solid var(--border);
+}
+:root[data-theme="terminal"] :is([data-slot="panel-header"], [data-slot="dock-group-header"]) [data-slot="button"] {
+  height: 24px;
+  min-width: 24px;
+}
+
+/* Lists: 23px rows (two-line rows about 38px), no dividers, the selection an accent tint with a 2px bar. */
+:root[data-theme="terminal"] [data-slot="item-list-row"] {
+  min-height: 23px;
+  gap: 8px;
+  padding: 0 10px;
+  border-bottom-color: transparent;
+}
+:root[data-theme="terminal"] [data-slot="item-list-icon"] {
+  width: 16px;
+  height: 16px;
+  background: none;
+}
+:root[data-theme="terminal"] [data-slot="item-list-row"][data-selected] {
+  background-color: rgb(from var(--primary) r g b / 0.13);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+@media (pointer: coarse) {
+  :root[data-theme="terminal"] [data-slot="item-list-row"] {
+    min-height: 36px;
+  }
+}
+
+/* Section headings: small, letter-spaced, with a trailing hairline. */
+:root[data-theme="terminal"] [data-slot="section-header"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+:root[data-theme="terminal"] [data-slot="section-header"]::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+
+/* Square scrollbars with a strong-line thumb. */
+:root[data-theme="terminal"] [data-slot="scroll-area-thumb"] {
+  background-color: var(--scrollbar-thumb);
+}

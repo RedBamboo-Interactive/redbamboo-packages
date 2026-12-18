@@ -1,0 +1,130 @@
+/* ── Appearance theme contract ─────────────────────────────────────── */
+/* A theme is the third appearance axis, on top of mode (.dark) and contrast
+   (data-contrast): how the shell itself is drawn. The host sets
+   `<html data-theme="flat|cozy|terminal">` (registry.ts) and mirrors it onto
+   plugin boundaries and portal roots, so plugin CSS answers it with
+   `:scope[data-theme="…"]` and reads the tokens below.
+
+   The values here are Flat's. Flat draws nothing of its own: its shell is
+   the components' own classes, and plugins that read these tokens get the
+   same surfaces they had before (card, border, --radius). Every other theme
+   file sets every token in this block; contract.test.mjs checks that.
+
+   Specificity, the same in every theme file:
+   - tokens:      :root[data-theme="<id>"], qualified with .dark,
+                  :not(.dark) and [data-contrast] exactly as the palette is;
+   - slot rules:  :root[data-theme="<id>"] <slot>;
+   - shared slot rules below: :root[data-theme]:not([data-theme="flat"]) <slot>,
+                  for every theme that draws the shell itself.
+   These files are imported after the palette in tokens.css, so a theme
+   block of the palette's weight wins by order. Unlayered on purpose: these
+   rules outrank component utilities. */
+
+:root {
+  /* Shell: around the window edge and between panes. */
+  --shell-margin: 0px;
+  --shell-gap: 0px;
+
+  /* Panels: the main view and every docked panel. */
+  --panel-bg: var(--card);
+  --panel-edge: var(--border);
+  --panel-radius: var(--radius);
+  --panel-filter: none;
+  --panel-shadow: none;
+
+  /* The header bar, and bars drawn like it. */
+  --header-radius: var(--radius);
+  --header-shadow: none;
+
+  /* Floating surfaces: menus, popovers, selects, dialogs, sheets, toasts, the command palette. */
+  --float-bg: var(--popover);
+  --float-edge: var(--border);
+  --float-radius: var(--radius-md);
+  --float-filter: none;
+  --float-shadow: var(--dialog-shadow);
+}
+
+:root[data-theme]:not([data-theme="flat"]) [data-slot="app-shell"] {
+  gap: var(--shell-gap);
+  padding: var(--shell-margin);
+}
+
+/* The main view and every docked panel are their own pane. */
+:root[data-theme]:not([data-theme="flat"]) :is([data-slot="dock-center-host"], [data-slot="dock-panel-surface"]) {
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--panel-radius);
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: var(--panel-filter);
+  backdrop-filter: var(--panel-filter);
+  box-shadow: var(--panel-shadow);
+  overflow: hidden;
+}
+
+/* Separators between panes become the gap; the bar shows only while used. */
+:root[data-theme]:not([data-theme="flat"]) [data-dock-separator] {
+  background: transparent;
+}
+:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][aria-orientation="vertical"] {
+  width: var(--shell-gap);
+}
+:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][aria-orientation="horizontal"] {
+  height: var(--shell-gap);
+}
+:root[data-theme]:not([data-theme="flat"]) [data-dock-separator]::before {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 0.15s;
+}
+:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][aria-orientation="vertical"]::before {
+  inset: 25% calc(50% - 1px);
+}
+:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][aria-orientation="horizontal"]::before {
+  inset: calc(50% - 1px) 25%;
+}
+:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][data-separator="hover"]::before {
+  background: rgb(from var(--contrast) r g b / 0.25);
+}
+:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][data-separator="focus"]::before,
+:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][data-separator="active"]::before {
+  background: rgb(from var(--color-accent-teal) r g b / 0.7);
+}
+
+/* Every floating surface paints `bg-popover`, including the copies plugins
+   bundle, so the class is the hook; the shared slots are hooks too, for a
+   caller that swaps the background class. A native <option> keeps its
+   system dropdown. */
+:root[data-theme]:not([data-theme="flat"]) :is(
+  .bg-popover:not(option),
+  [data-slot="toast"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="context-menu-content"],
+  [data-slot="leaf-context-menu"],
+  [data-slot="select-content"],
+  [data-slot="popover-content"],
+  [data-slot="dialog-content"],
+  [data-slot="command-palette"],
+  [data-slot="sheet"]
+) {
+  border-color: var(--float-edge);
+  background-color: var(--float-bg);
+  -webkit-backdrop-filter: var(--float-filter);
+  backdrop-filter: var(--float-filter);
+  box-shadow: var(--float-shadow);
+}
+:root[data-theme]:not([data-theme="flat"]) :is(
+  [data-slot="toast"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="context-menu-content"],
+  [data-slot="leaf-context-menu"],
+  [data-slot="select-content"],
+  [data-slot="popover-content"]
+) {
+  border-radius: var(--float-radius);
+}
+:root[data-theme]:not([data-theme="flat"]) :is([data-slot="dialog-content"], [data-slot="command-palette"]) {
+  border-radius: var(--panel-radius);
+}

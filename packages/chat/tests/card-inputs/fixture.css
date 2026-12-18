@@ -4,5 +4,5 @@
 @source "../../../ui/src";
 @source "./";
 /* No chat.css on purpose: hosts such as Nova do not load it. */
-:root[data-cozy] body { background: var(--cozy-backdrop); min-height: 100vh; }
-:root[data-cozy] [data-fixture="panel"] { background: var(--cozy-glass); backdrop-filter: var(--cozy-glass-filter, blur(24px)); border-radius: 20px; }
+:root[data-theme="cozy"] body { background: var(--cozy-backdrop); min-height: 100vh; }
+:root[data-theme="cozy"] [data-fixture="panel"] { background: var(--panel-bg); backdrop-filter: var(--panel-filter); border-radius: 20px; }

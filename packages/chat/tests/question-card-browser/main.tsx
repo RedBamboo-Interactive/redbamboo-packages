@@ -10,7 +10,7 @@ const query = new URLSearchParams(location.search)
 const root = document.documentElement
 root.classList.toggle("dark", query.get("theme") !== "light")
 if (query.get("contrast")) root.dataset.contrast = query.get("contrast")!
-if (query.get("cozy")) root.dataset.cozy = ""
+if (query.get("cozy")) root.dataset.theme = "cozy"
 
 const IMG = (n: number) => `/img/${n}.svg`
 const CASES: Record<string, StructuredQuestion[] | null> = {

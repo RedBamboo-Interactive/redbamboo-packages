@@ -1,0 +1,235 @@
+/* ── Cozy ──────────────────────────────────────────────────────────── */
+/* The shell's surfaces become separate frosted-glass cards floating over
+   the wallpaper, with a gap between them and around the window. Glass is
+   the resolved background of the current mode and contrast, so every
+   combination keeps its own palette; high contrast trades translucency for
+   legibility. Shared `data-slot` hooks carry the layout, so plugin bundles
+   need no rebuild to take part. Specificity: see contract.css. */
+
+:root[data-theme="cozy"] {
+  --shell-gap: 12px;
+  /* Between the window edge and the cards: the site's hero stage and the
+     cookbook videos frame the app with 24px, twice the gap between cards. */
+  --shell-margin: 24px;
+  --panel-radius: 20px;
+  --header-radius: 16px;
+  --panel-bg: color-mix(in srgb, var(--background) 58%, transparent);
+  --panel-edge: rgb(from var(--contrast) r g b / 0.1);
+  --panel-filter: blur(26px) saturate(1.6);
+  --panel-shadow: 0 30px 70px -28px rgb(0 0 0 / 0.65);
+  --header-shadow: 0 18px 50px -24px rgb(0 0 0 / 0.6);
+  --float-bg: color-mix(in srgb, var(--popover) 56%, transparent);
+  --float-edge: var(--panel-edge);
+  --float-filter: var(--panel-filter);
+  --float-shadow: 0 24px 60px -18px rgb(0 0 0 / 0.6);
+  --float-radius: 12px;
+  /* Behind the cards when no wallpaper is set. */
+  --cozy-backdrop:
+    radial-gradient(120% 90% at 85% 0%, rgb(from var(--brand) r g b / 0.16), transparent 60%),
+    radial-gradient(90% 80% at 0% 100%, rgb(124 77 255 / 0.10), transparent 65%),
+    #15161b;
+
+  /* Deprecated: the names plugin CSS read before the contract (Nova, MusicForge,
+     Storage). Bundles built before it still do, and some test for their absence
+     outside Cozy, so they stay here, Cozy only, for one release. */
+  --cozy-gap: var(--shell-gap);
+  --cozy-margin: var(--shell-margin);
+  --cozy-radius: var(--panel-radius);
+  --cozy-header-radius: var(--header-radius);
+  --cozy-glass: var(--panel-bg);
+  --cozy-glass-line: var(--panel-edge);
+  --cozy-glass-filter: var(--panel-filter);
+  --cozy-shadow: var(--panel-shadow);
+  --cozy-header-shadow: var(--header-shadow);
+}
+
+:root:not(.dark)[data-theme="cozy"] {
+  --panel-bg: color-mix(in srgb, var(--background) 82%, transparent);
+  --panel-shadow: 0 30px 70px -30px rgb(31 35 40 / 0.35);
+  --header-shadow: 0 18px 50px -26px rgb(31 35 40 / 0.3);
+  --float-bg: color-mix(in srgb, var(--popover) 76%, transparent);
+  --float-shadow: 0 24px 60px -22px rgb(31 35 40 / 0.35);
+  --cozy-backdrop:
+    radial-gradient(120% 90% at 85% 0%, rgb(from var(--brand) r g b / 0.14), transparent 60%),
+    radial-gradient(90% 80% at 0% 100%, rgb(124 77 255 / 0.08), transparent 65%),
+    #e9ebef;
+}
+
+/* Dark glass darkens what it blurs before tinting it: a bright wallpaper
+   keeps its colour inside the card but can't wash out the text. */
+:root.dark[data-theme="cozy"] {
+  --panel-bg: color-mix(in srgb, var(--background) 62%, transparent);
+  --panel-filter: blur(26px) saturate(1.4) brightness(0.6);
+}
+
+:root.dark[data-theme="cozy"][data-contrast="high"] {
+  --panel-bg: color-mix(in srgb, var(--background) 86%, transparent);
+  --panel-edge: rgb(from var(--contrast) r g b / 0.24);
+  --float-bg: color-mix(in srgb, var(--popover) 94%, transparent);
+}
+
+:root:not(.dark)[data-theme="cozy"][data-contrast="high"] {
+  --panel-bg: color-mix(in srgb, var(--background) 92%, transparent);
+  --panel-edge: rgb(from var(--contrast) r g b / 0.2);
+  --float-bg: color-mix(in srgb, var(--popover) 96%, transparent);
+}
+
+@media (max-width: 640px) {
+  :root[data-theme="cozy"] {
+    --shell-gap: 8px;
+    --shell-margin: 8px;
+    --panel-radius: 16px;
+    --header-radius: 14px;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 1023px) {
+  :root[data-theme="cozy"] {
+    --shell-margin: 16px;
+  }
+}
+
+:root[data-theme="cozy"] body {
+  background: var(--cozy-backdrop);
+}
+
+:root[data-theme="cozy"] [data-slot="app-header"] {
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--header-radius);
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: var(--panel-filter);
+  backdrop-filter: var(--panel-filter);
+  box-shadow: var(--header-shadow);
+}
+
+/* On a wide screen, reading panels become centered cards and the wallpaper
+   fills the sides. Wide content keeps the full-width card. Only visible
+   reading panels count when deciding whether the host and sidebar split into
+   separate cards. A view such as Nova’s Journal can opt in while the chat
+   underneath stays mounted. */
+@media (min-width: 1280px) {
+  :root[data-theme="cozy"] {
+    --cozy-reading-width: 980px;
+  }
+  :root[data-theme="cozy"] [data-slot="dock-center-host"]:has(:is([data-slot="chat-panel"], [data-cozy-reading-panel]):not(:is(.invisible, [hidden], [inert]) *)) {
+    border-color: transparent;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  :root[data-theme="cozy"] [data-slot="dock-center-host"] :is([data-slot="chat-panel"], [data-cozy-reading-panel]),
+  :root[data-theme="cozy"] [data-slot="dock-center-host"]:has(:is([data-slot="chat-panel"], [data-cozy-reading-panel]):not(:is(.invisible, [hidden], [inert]) *)) [data-slot="master-detail-sidebar"]:not([data-docked]) {
+    border: 1px solid var(--panel-edge);
+    border-radius: var(--panel-radius);
+    background: var(--panel-bg);
+    -webkit-backdrop-filter: var(--panel-filter);
+    backdrop-filter: var(--panel-filter);
+    box-shadow: var(--panel-shadow);
+    overflow: hidden;
+  }
+  :root[data-theme="cozy"] [data-slot="dock-center-host"] :is([data-slot="chat-panel"], [data-cozy-reading-panel]) {
+    width: 100%;
+    max-width: var(--cozy-reading-width);
+    margin-inline: auto;
+  }
+  :root[data-theme="cozy"] [data-slot="dock-center-host"]:has(:is([data-slot="chat-panel"], [data-cozy-reading-panel]):not(:is(.invisible, [hidden], [inert]) *)) [data-slot="master-detail-sidebar"]:not([data-docked]) {
+    margin-right: var(--shell-gap);
+  }
+}
+
+/* List surfaces inside a card let the card's glass through instead of
+   stacking an opaque layer on it: the inline master-detail sidebar and
+   its phone tab. */
+:root[data-theme="cozy"] [data-slot="master-detail-sidebar"]:not([data-docked]),
+:root[data-theme="cozy"] [data-slot="master-detail-mobile-list"] {
+  background: transparent;
+}
+
+/* Lists inside a card are inset rounded rows, as on the site: padding
+   around the list, no dividers, and the selected row a soft tint with a
+   hairline glass edge. */
+:root[data-theme="cozy"] [data-slot="item-list"] > [data-slot="scroll-area-viewport"] > * {
+  gap: 2px;
+  padding: 6px 8px;
+}
+:root[data-theme="cozy"] [data-slot="item-list-row"] {
+  border-bottom-color: transparent;
+  border-radius: 10px;
+  padding-inline: 10px;
+}
+:root[data-theme="cozy"] [data-slot="item-list-row"][data-selected] {
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
+}
+
+/* A secondary button is glass on a glass card: a faint tint and a hairline edge instead
+   of an opaque slab, brighter on hover. Text and icons keep their own colours. */
+:root[data-theme="cozy"] [data-slot="button"][data-variant="secondary"] {
+  background-color: rgb(from var(--contrast) r g b / 0.04);
+  border-color: rgb(from var(--contrast) r g b / 0.10);
+}
+:root[data-theme="cozy"] [data-slot="button"][data-variant="secondary"]:is(:hover, [aria-expanded="true"]) {
+  background-color: rgb(from var(--contrast) r g b / 0.08);
+  border-color: rgb(from var(--contrast) r g b / 0.20);
+}
+:root[data-theme="cozy"][data-contrast="high"] [data-slot="button"][data-variant="secondary"] {
+  background-color: var(--secondary);
+  border-color: var(--panel-edge);
+}
+
+/* A panel that fills its card (an app's own list column or page root)
+   lets the card's glass through instead of laying a solid slab inside it.
+   Smaller fills (cards, chips, thumbnails) keep their surface. */
+:root[data-theme="cozy"] :is([data-slot="dock-center-host"], [data-slot="dock-panel-surface"])
+  :is(.bg-background, .bg-surface-base, .bg-surface-elevated):is(.h-full, .h-dvh, .h-screen) {
+  background-color: transparent;
+}
+
+/* Scrollbars are a slim frosted pill, faint at rest and brighter while the
+   list is hovered or scrolled. Native scrollbars follow through the
+   shell-owned thumb variables, plugin scopes included. The `:is()` matches
+   the specificity of the per-mode palette blocks it overrides. */
+:root[data-theme="cozy"]:is(.dark, :not(.dark)) {
+  --scrollbar-thumb: rgb(from var(--contrast) r g b / 0.16);
+  --scrollbar-thumb-hover: rgb(from var(--contrast) r g b / 0.34);
+}
+:root[data-theme="cozy"][data-contrast="high"] {
+  --scrollbar-thumb: rgb(from var(--contrast) r g b / 0.4);
+  --scrollbar-thumb-hover: rgb(from var(--contrast) r g b / 0.6);
+}
+:root[data-theme="cozy"] [data-slot="scroll-area-scrollbar"][data-orientation="vertical"] {
+  padding: 4px 3px;
+  border-left-width: 0;
+}
+:root[data-theme="cozy"] [data-slot="scroll-area-scrollbar"][data-orientation="horizontal"] {
+  padding: 3px 4px;
+  border-top-width: 0;
+}
+:root[data-theme="cozy"] [data-slot="scroll-area-thumb"] {
+  background-color: var(--scrollbar-thumb);
+  transition: background-color 0.2s;
+}
+:root[data-theme="cozy"] [data-slot="scroll-area-scrollbar"]:is([data-hovering], [data-scrolling]) [data-slot="scroll-area-thumb"],
+:root[data-theme="cozy"] [data-slot="scroll-area-thumb"]:is(:hover, :active) {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+/* A card inside a card is a light tint of the glass with a faint glass
+   edge, not a solid block. Plugins mark their own cards `data-slot="card"`. */
+:root[data-theme="cozy"] :is([data-slot="dock-center-host"], [data-slot="dock-panel-surface"]) [data-slot="card"] {
+  background-color: rgb(from var(--contrast) r g b / 0.05);
+  box-shadow: inset 0 0 0 1px var(--panel-edge);
+}
+
+/* Most surfaces paint `bg-card` without marking themselves a card (grouped
+   lists, field cards, plugin panels), so the class is the hook too: same
+   glass tint, and their own border and dividers turn into the glass edge
+   instead of an opaque line. */
+:root[data-theme="cozy"] :is([data-slot="dock-center-host"], [data-slot="dock-panel-surface"]) .bg-card {
+  background-color: rgb(from var(--contrast) r g b / 0.05);
+}
+:root[data-theme="cozy"] :is([data-slot="dock-center-host"], [data-slot="dock-panel-surface"]) .bg-card:is(.border, .border-border),
+:root[data-theme="cozy"] :is([data-slot="dock-center-host"], [data-slot="dock-panel-surface"]) .bg-card.divide-border > *,
+:root[data-theme="cozy"] :is([data-slot="dock-center-host"], [data-slot="dock-panel-surface"]) .bg-card .border-border {
+  border-color: var(--panel-edge);
+}

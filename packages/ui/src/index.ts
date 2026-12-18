@@ -6,6 +6,15 @@ export { DOMAIN_COLORS } from "./domain-colors"
 export type { DomainColor } from "./domain-colors"
 export { UiEnvironmentProvider, useUiEnvironment } from "./ui-environment"
 export type { UiEnvironment } from "./ui-environment"
+export {
+  APPEARANCE_THEMES,
+  appearanceThemeAttributes,
+  applyAppearanceTheme,
+  getAppearanceTheme,
+  isAppearanceThemeId,
+  useAppearanceTheme
+} from "./themes/registry"
+export type { AppearanceTheme, AppearanceThemeId } from "./themes/registry"
 
 export {
   detectUiLanguage,

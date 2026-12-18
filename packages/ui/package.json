@@ -18,6 +18,9 @@
     "./property-editor": {
       "default": "./src/components/property-editor.tsx"
     },
+    "./themes": {
+      "default": "./src/themes/registry.ts"
+    },
     "./tokens.css": "./src/tokens.css",
     "./check-ui-copy": "./scripts/check-ui-copy.cjs",
     "./check-locales": "./scripts/check-locales.cjs"

@@ -1,4 +1,7 @@
 {
   "notifications": "Notifications",
-  "dismissNotification": "Fermer la notification"
+  "dismissNotification": "Fermer la notification",
+  "themeFlat": "Plat",
+  "themeCozy": "Douillet",
+  "themeTerminal": "Terminal"
 }

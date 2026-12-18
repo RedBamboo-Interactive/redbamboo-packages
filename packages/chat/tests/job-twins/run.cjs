@@ -59,8 +59,8 @@ async function main() {
       const shot = async name => { await settle(); await page.screenshot({ path: path.join(shots, `${name}-${width}.png`) }) }
       const theme = async name => page.evaluate(name => {
         document.documentElement.classList.toggle("dark", name !== "light")
-        if (name === "cozy") document.documentElement.setAttribute("data-cozy", "")
-        else document.documentElement.removeAttribute("data-cozy")
+        if (name === "cozy") document.documentElement.setAttribute("data-theme", "cozy")
+        else document.documentElement.removeAttribute("data-theme")
       }, name)
       const scroller = '[data-slot="chat-panel"] .overflow-y-auto'
       const gap = () => page.$eval(scroller, el => el.scrollHeight - el.scrollTop - el.clientHeight)

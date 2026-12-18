@@ -10,7 +10,7 @@ const query = new URLSearchParams(location.search)
 const root = document.documentElement
 root.classList.toggle("dark", query.get("theme") !== "light")
 if (query.get("contrast")) root.dataset.contrast = query.get("contrast")!
-if (query.get("cozy")) root.dataset.cozy = ""
+if (query.get("cozy")) root.dataset.theme = "cozy"
 
 const MESSAGE_KEY = "6f1c2a9e-1111-4c4c-9d9d-123456789abc"
 const IMG = (n: number) => `/img/${n}.svg`

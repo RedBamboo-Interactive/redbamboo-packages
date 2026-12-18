@@ -7,11 +7,35 @@
     "notifications": {
       "sourceHash": "953240c80591f196daa8f4b1cbd822415529188a80c8c08b7861074b512f52ca",
       "status": "machine-drafted"
+    },
+    "themeCozy": {
+      "sourceHash": "49083ba18c64bd4e302835a29c195d2f58c082b9ae1bda90dc39c4559500eded",
+      "status": "machine-drafted"
+    },
+    "themeFlat": {
+      "sourceHash": "bc42daf01f1be02a56f3dc8025b7be01ff271e9699969030c4198c5486e1cd5c",
+      "status": "machine-drafted"
+    },
+    "themeTerminal": {
+      "sourceHash": "eed05d03dd4338f80eec50c741c7cea49005df9e878934a320bc5b13f9c2e8fc",
+      "status": "machine-drafted"
     }
   },
   "fr": {
     "dismissNotification": "e7e8d65987f7dcf7d72e0d0baa7413258be8ea59f3afb3c255e51c0cd002a65c",
-    "notifications": "953240c80591f196daa8f4b1cbd822415529188a80c8c08b7861074b512f52ca"
+    "notifications": "953240c80591f196daa8f4b1cbd822415529188a80c8c08b7861074b512f52ca",
+    "themeCozy": {
+      "sourceHash": "49083ba18c64bd4e302835a29c195d2f58c082b9ae1bda90dc39c4559500eded",
+      "status": "machine-drafted"
+    },
+    "themeFlat": {
+      "sourceHash": "bc42daf01f1be02a56f3dc8025b7be01ff271e9699969030c4198c5486e1cd5c",
+      "status": "machine-drafted"
+    },
+    "themeTerminal": {
+      "sourceHash": "eed05d03dd4338f80eec50c741c7cea49005df9e878934a320bc5b13f9c2e8fc",
+      "status": "machine-drafted"
+    }
   },
   "it": {
     "dismissNotification": {
@@ -20,6 +44,18 @@
     },
     "notifications": {
       "sourceHash": "953240c80591f196daa8f4b1cbd822415529188a80c8c08b7861074b512f52ca",
+      "status": "machine-drafted"
+    },
+    "themeCozy": {
+      "sourceHash": "49083ba18c64bd4e302835a29c195d2f58c082b9ae1bda90dc39c4559500eded",
+      "status": "machine-drafted"
+    },
+    "themeFlat": {
+      "sourceHash": "bc42daf01f1be02a56f3dc8025b7be01ff271e9699969030c4198c5486e1cd5c",
+      "status": "machine-drafted"
+    },
+    "themeTerminal": {
+      "sourceHash": "eed05d03dd4338f80eec50c741c7cea49005df9e878934a320bc5b13f9c2e8fc",
       "status": "machine-drafted"
     }
   }

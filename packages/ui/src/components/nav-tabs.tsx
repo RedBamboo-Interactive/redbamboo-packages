@@ -32,6 +32,8 @@ function NavTab({ active, icon, shortcut, commandDescription, commandSource, acc
     : style
   return (
     <button
+      data-slot="nav-tab"
+      data-active={active || undefined}
       className={navTabClass(active ?? false, !accentColor, className)}
       style={activeStyle}
       data-command={shortcut && label ? label : undefined}

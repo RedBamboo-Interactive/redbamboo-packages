@@ -9,7 +9,7 @@ import "./fixture.css"
 const query = new URLSearchParams(location.search)
 const root = document.documentElement
 root.classList.toggle("dark", query.get("theme") !== "light")
-if (query.get("cozy")) root.dataset.cozy = ""
+if (query.get("cozy")) root.dataset.theme = "cozy"
 
 const fence = (body: string) => "```openui-lang\n" + body.trim() + "\n```"
 export const CARD = `Pick what matters for the next sprint.

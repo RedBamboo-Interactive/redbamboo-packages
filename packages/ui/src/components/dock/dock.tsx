@@ -1206,7 +1206,7 @@ function DockFloatWindow({ id, store, snapshot, frame, order, onRaise }: {
 
   return (
     <div data-slot="dock-float-window" data-dock-float={id}
-      className="pointer-events-auto absolute overflow-hidden rounded-[var(--cozy-radius,0.75rem)] border border-overlay-10 shadow-xl"
+      className="pointer-events-auto absolute overflow-hidden rounded-[var(--panel-radius)] border border-overlay-10 shadow-xl"
       style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: order }}
       onPointerDownCapture={onRaise} onFocusCapture={onRaise}
     >
