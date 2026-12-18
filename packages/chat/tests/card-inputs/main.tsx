@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
+import { applyAppearanceTheme } from "@redbamboo/ui"
 import { ChatMessage } from "../../src/components/chat-message"
 import { MediaLightbox } from "../../src/components/streaming-text"
 import { CardHostProvider, type CardHost, type CardKey, type CardStoredState } from "../../src/cards/host"
@@ -9,7 +10,7 @@ import "./fixture.css"
 const query = new URLSearchParams(location.search)
 const root = document.documentElement
 root.classList.toggle("dark", query.get("theme") !== "light")
-if (query.get("cozy")) root.dataset.theme = "cozy"
+if (query.get("cozy")) applyAppearanceTheme(root, "cozy")
 
 const fence = (body: string) => "```openui-lang\n" + body.trim() + "\n```"
 export const CARD = `Pick what matters for the next sprint.

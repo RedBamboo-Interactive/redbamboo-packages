@@ -1,10 +1,10 @@
 /* ── Terminal ──────────────────────────────────────────────────────── */
 /* The opposite of Cozy: square hairline panes on a neutral ground, a tab
    line for a header, mono chrome, dense rows, no wallpaper, blur, shadow
-   or motion. It brings its own neutral palette; the accent stays the
-   active app's brand (--primary). Specificity: see contract.css. Muted
-   text meets WCAG AA (4.5:1) on the background and on raised surfaces in
-   all four mode × contrast cells. */
+   or ornamental motion. It brings its own neutral palette; the accent stays
+   the active app's brand (--primary). Specificity: see contract.css. Muted
+   text and the status colours meet WCAG AA (4.5:1) on the background and on
+   raised surfaces in all four mode × contrast cells. */
 
 /* Palette. `:not(.dark)` and `.dark` give these blocks the weight of the
    palette's own (0,3,0) blocks; coming later, they win. */
@@ -44,10 +44,11 @@
   --scrollbar-thumb: #c6c6bf;
   --scrollbar-thumb-hover: #8f939a;
   --float-edge: #c6c6bf;
-  --color-accent-teal: #14866f;
-  --color-accent-gold: #9a6a00;
-  --color-accent-red: #c23b33;
-  --destructive: #c23b33;
+  /* Status colours: 4.5:1 or more on the background and raised surfaces, in low and high contrast. */
+  --color-accent-teal: #0f7561;
+  --color-accent-gold: #875d00;
+  --color-accent-red: #b53730;
+  --destructive: #b53730;
 }
 
 :root[data-theme="terminal"].dark {
@@ -160,6 +161,9 @@
 :root[data-theme="terminal"] {
   /* The radius scale collapses, including the inline styles that read it. */
   --radius: 0px;
+  /* Discussion prose is mono too. A host's sans-serif setting overrides it by
+     coming later at the same weight (RedLeaf's :root[data-discussion-sans-serif]). */
+  --leaf-discussion-font: var(--font-mono);
   --shell-margin: 4px;
   --shell-gap: 4px;
   --panel-bg: var(--background);
@@ -176,9 +180,9 @@
 }
 
 /* Square, flat and still everywhere. Unlayered, so these outrank every
-   rounded-*, shadow-* and backdrop-blur utility, plugin copies included.
-   Clearing --tw-shadow drops shadows and keeps focus rings, which Tailwind
-   composes into the same box-shadow. */
+   rounded-*, shadow-*, backdrop-blur and transition-* utility, plugin copies
+   included. Clearing --tw-shadow drops shadows and keeps focus rings, which
+   Tailwind composes into the same box-shadow. */
 :root[data-theme="terminal"] *,
 :root[data-theme="terminal"] ::before,
 :root[data-theme="terminal"] ::after {
@@ -186,21 +190,24 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   --tw-shadow: 0 0 #0000;
+  transition: none;
 }
 :root[data-theme="terminal"] ::-webkit-scrollbar-thumb {
   border-radius: 0;
 }
 
-/* No ambient motion: the subtree pattern Nova uses for its transcript exit
-   (`.nova-transcript-exit *`). Loading spinners keep turning. */
-:root[data-theme="terminal"] *:not(.animate-spin),
-:root[data-theme="terminal"] ::before,
-:root[data-theme="terminal"] ::after {
-  animation: none !important;
-  transition: none !important;
+/* No ornamental motion: messages arrive without their entrance, and the brand
+   mark and app switcher rows without their hops. Animations that report state
+   keep moving: spinners, the chat's working mark, recording and processing
+   pulses, loading skeletons. (0,4,0) here beats the (0,3,0) rules it stops. */
+:root[data-theme="terminal"] :is(
+  .msg-enter-user, .msg-enter-ai,
+  .app-header-brand *, .app-switcher-row, .app-switcher-row *
+) {
+  animation: none;
 }
 
-/* Mono chrome. Discussion prose has its own font (--leaf-discussion-font). */
+/* Mono chrome. Discussion prose follows --leaf-discussion-font (above). */
 :root[data-theme="terminal"] body {
   font-family: var(--font-mono);
   font-variant-ligatures: none;
@@ -242,6 +249,17 @@
 }
 :root[data-theme="terminal"] [data-slot="nav-tab"][data-active] {
   box-shadow: inset 0 -2px 0 currentColor;
+}
+/* A section tab with a key shows it (F1, F2…) in place of its icon. A phone
+   keeps the icon: its label is hidden and it has no F-keys. */
+@media (min-width: 640px) {
+  :root[data-theme="terminal"] [data-slot="app-header"] [data-slot="nav-tab"][data-command-shortcut] > i {
+    display: none;
+  }
+  :root[data-theme="terminal"] [data-slot="app-header"] [data-slot="nav-tab"][data-command-shortcut]::before {
+    content: attr(data-command-shortcut);
+    color: var(--color-text-disabled);
+  }
 }
 
 /* The pane in use: border and title in the accent. */

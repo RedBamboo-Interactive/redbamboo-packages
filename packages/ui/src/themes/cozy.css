@@ -30,8 +30,8 @@
     #15161b;
 
   /* Deprecated: the names plugin CSS read before the contract (Nova, MusicForge,
-     Storage). Bundles built before it still do, and some test for their absence
-     outside Cozy, so they stay here, Cozy only, for one release. */
+     Storage, RedMatter). Bundles built before it still do, and some test for
+     their absence outside Cozy, so they stay here, Cozy only, for one release. */
   --cozy-gap: var(--shell-gap);
   --cozy-margin: var(--shell-margin);
   --cozy-radius: var(--panel-radius);
@@ -41,6 +41,9 @@
   --cozy-glass-filter: var(--panel-filter);
   --cozy-shadow: var(--panel-shadow);
   --cozy-header-shadow: var(--header-shadow);
+  --cozy-float-glass: var(--float-bg);
+  --cozy-float-radius: var(--float-radius);
+  --cozy-float-shadow: var(--float-shadow);
 }
 
 :root:not(.dark)[data-theme="cozy"] {

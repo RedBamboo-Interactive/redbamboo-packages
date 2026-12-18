@@ -37,6 +37,7 @@ import {
   type VisibleDockGroup,
   type VisibleDockLane,
 } from "./layout"
+import { appearanceThemeAttributes, isAppearanceThemeId, type AppearanceThemeId } from "../../themes/registry"
 import { DockStore, DOCK_DEFAULT_ZONE_SIZE, type DockDragSourceMeta, type DockDragState, type DockPanelMeta, type DockSize, type DockSnapshot, type DockSurface } from "./store"
 import { DockDropIndicator } from "./drop-indicator"
 import { HostSlot, useStableHost } from "./host-slot"
@@ -234,20 +235,23 @@ export function useIsInDockPanel(): boolean {
 interface ScopeAttributes {
   pluginCss?: string
   contrast?: string
+  theme?: AppearanceThemeId
   className?: string
 }
 
 function readScope(container: HTMLElement): ScopeAttributes {
+  const theme = container.dataset.theme
   return {
     pluginCss: container.dataset.pluginCss,
     contrast: container.dataset.contrast,
+    theme: isAppearanceThemeId(theme) ? theme : undefined,
     className: container.className || undefined,
   }
 }
 
 /**
  * Federated plugins scope their stylesheet to `[data-plugin-css="<id>"]` and
- * mirror theme state onto their portal container. Docked content leaves the
+ * mirror theme state (mode, contrast, appearance theme) onto their portal container. Docked content leaves the
  * plugin's DOM subtree, so it re-enters the same scope from that container.
  */
 function DockScope({ environment, children }: { environment: UiEnvironment; children: ReactNode }) {
@@ -260,7 +264,7 @@ function DockScope({ environment, children }: { environment: UiEnvironment; chil
     sync()
     const view = container.ownerDocument.defaultView ?? window
     const observer = new view.MutationObserver(sync)
-    observer.observe(container, { attributes: true, attributeFilter: ["class", "data-contrast", "data-plugin-css"] })
+    observer.observe(container, { attributes: true, attributeFilter: ["class", "data-contrast", "data-theme", "data-plugin-css"] })
     return () => observer.disconnect()
   }, [container, scoped])
   if (!scoped) return <DockScopeContext.Provider value={null}>{children}</DockScopeContext.Provider>
@@ -276,6 +280,7 @@ function ScopeAttributesWrapper({ scope, children }: { scope: ScopeAttributes; c
     <div
       data-plugin-css={scope.pluginCss}
       data-contrast={scope.contrast}
+      {...appearanceThemeAttributes(scope.theme)}
       className={scope.className}
       style={{ display: "contents" }}
     >

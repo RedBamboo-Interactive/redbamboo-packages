@@ -1,5 +1,6 @@
 import React from "react"
 import { createRoot } from "react-dom/client"
+import { applyAppearanceTheme } from "@redbamboo/ui"
 import { MediaLightbox } from "../../src/components/streaming-text"
 import { ChatMessage } from "../../src/components/chat-message"
 import { ChatPanel } from "../../src/components/chat-panel"
@@ -10,7 +11,7 @@ const query = new URLSearchParams(location.search)
 const root = document.documentElement
 root.classList.toggle("dark", query.get("theme") !== "light")
 if (query.get("contrast")) root.dataset.contrast = query.get("contrast")!
-if (query.get("cozy")) root.dataset.theme = "cozy"
+if (query.get("cozy")) applyAppearanceTheme(root, "cozy")
 
 const IMG = (n: number) => `/img/${n}.svg`
 const CASES: Record<string, StructuredQuestion[] | null> = {

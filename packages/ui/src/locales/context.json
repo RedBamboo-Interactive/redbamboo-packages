@@ -1,7 +1,7 @@
 {
   "dismissNotification": "Accessible name for the close button on a toast notification.",
   "notifications": "Label for the live region that announces toast notifications.",
-  "themeFlat": "Name of an appearance theme: panels lie flat, edge to edge, with no gaps or glass. One word, shown on a segmented control beside Cozy and Terminal.",
-  "themeCozy": "Name of an appearance theme: panels float as frosted-glass cards over the wallpaper. One word, shown on a segmented control beside Flat and Terminal.",
-  "themeTerminal": "Name of an appearance theme that looks like a terminal: square hairline panes, monospaced text, dense rows, no wallpaper. One word, shown beside Flat and Cozy."
+  "themeFlat": "Name of an appearance theme: panels lie flat, edge to edge, with no gaps or glass. A name, not a word to translate: \"Flat\" in every language. Shown on a segmented control beside Cozy and Terminal.",
+  "themeCozy": "Name of an appearance theme: panels float as frosted-glass cards over the wallpaper. A name, not a word to translate: \"Cozy\" in every language. Shown on a segmented control beside Flat and Terminal.",
+  "themeTerminal": "Name of an appearance theme that looks like a terminal: square hairline panes, monospaced text, dense rows, no wallpaper. A name, not a word to translate: \"Terminal\" in every language. Shown beside Flat and Cozy."
 }

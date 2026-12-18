@@ -59,8 +59,11 @@ async function main() {
       const shot = async name => { await settle(); await page.screenshot({ path: path.join(shots, `${name}-${width}.png`) }) }
       const theme = async name => page.evaluate(name => {
         document.documentElement.classList.toggle("dark", name !== "light")
-        if (name === "cozy") document.documentElement.setAttribute("data-theme", "cozy")
-        else document.documentElement.removeAttribute("data-theme")
+        // What applyAppearanceTheme writes for Cozy (the page cannot import it).
+        for (const [attribute, value] of [["data-theme", "cozy"], ["data-panes", ""], ["data-cozy", ""]]) {
+          if (name === "cozy") document.documentElement.setAttribute(attribute, value)
+          else document.documentElement.removeAttribute(attribute)
+        }
       }, name)
       const scroller = '[data-slot="chat-panel"] .overflow-y-auto'
       const gap = () => page.$eval(scroller, el => el.scrollHeight - el.scrollTop - el.clientHeight)

@@ -2,19 +2,25 @@ import { useEffect, useState } from "react"
 
 /**
  * Appearance themes: how the shell is drawn, on top of mode (light/dark) and contrast.
- * Hosts set `<html data-theme="…">`; each theme's tokens and slot rules live in
+ * Hosts set `<html data-theme="…">` (plus `data-panes`, see {@link applyAppearanceTheme});
+ * each theme's tokens and slot rules live in
  * `./<id>.css` (Flat is the contract's defaults, `./contract.css`). See ./README.md.
  */
 export const APPEARANCE_THEMES = [
-  { id: "flat", labelKey: "themeFlat", wallpaper: "tint", statusLine: false },
-  { id: "cozy", labelKey: "themeCozy", wallpaper: "scene", statusLine: false },
-  { id: "terminal", labelKey: "themeTerminal", wallpaper: "none", statusLine: true },
+  { id: "flat", labelKey: "themeFlat", wallpaper: "tint", panes: false, statusLine: false },
+  { id: "cozy", labelKey: "themeCozy", wallpaper: "scene", panes: true, statusLine: false },
+  { id: "terminal", labelKey: "themeTerminal", wallpaper: "none", panes: true, statusLine: true },
 ] as const satisfies readonly {
   id: string
   /** Key in the `ui` message catalogue. */
   labelKey: string
   /** What Ambience draws: the wallpaper as a scene, as a faint tint behind panels, or nothing. */
   wallpaper: "scene" | "tint" | "none"
+  /**
+   * The shell is drawn as separate panes from the contract tokens (gaps, framed views,
+   * themed floating surfaces): `data-panes` on the root, which shared CSS keys on.
+   */
+  panes: boolean
   /** The shell draws its status line under the panes. */
   statusLine: boolean
 }[]
@@ -32,14 +38,21 @@ export function getAppearanceTheme(id: unknown): AppearanceTheme {
 }
 
 /**
- * The attributes a theme root carries: `data-theme`, plus the deprecated `data-cozy`
- * alias while plugins built before `data-theme` still answer to it.
+ * The attributes a theme root carries: `data-theme`, `data-panes` when the theme draws
+ * panes, and the deprecated `data-cozy` alias while plugins built before `data-theme`
+ * still answer to it. No id, no attributes (a document that sets no theme).
  */
 export function appearanceThemeAttributes(id: AppearanceThemeId | undefined): {
   "data-theme": AppearanceThemeId | undefined
+  "data-panes": "" | undefined
   "data-cozy": "" | undefined
 } {
-  return { "data-theme": id, "data-cozy": id === "cozy" ? "" : undefined }
+  const theme = id === undefined ? undefined : getAppearanceTheme(id)
+  return {
+    "data-theme": theme?.id,
+    "data-panes": theme?.panes ? "" : undefined,
+    "data-cozy": theme?.id === "cozy" ? "" : undefined,
+  }
 }
 
 /** Write {@link appearanceThemeAttributes} onto an element (the document root, a plugin boundary, a portal root). */

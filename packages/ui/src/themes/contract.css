@@ -3,7 +3,7 @@
    (data-contrast): how the shell itself is drawn. The host sets
    `<html data-theme="flat|cozy|terminal">` (registry.ts) and mirrors it onto
    plugin boundaries and portal roots, so plugin CSS answers it with
-   `:scope[data-theme="…"]` and reads the tokens below.
+   `:scope[data-theme="…"]` (or `:scope[data-panes]`) and reads the tokens below.
 
    The values here are Flat's. Flat draws nothing of its own: its shell is
    the components' own classes, and plugins that read these tokens get the
@@ -14,8 +14,12 @@
    - tokens:      :root[data-theme="<id>"], qualified with .dark,
                   :not(.dark) and [data-contrast] exactly as the palette is;
    - slot rules:  :root[data-theme="<id>"] <slot>;
-   - shared slot rules below: :root[data-theme]:not([data-theme="flat"]) <slot>,
-                  for every theme that draws the shell itself.
+   - shared slot rules below: :root[data-panes] <slot>. The host writes
+                  `data-panes` for every theme whose registry entry has
+                  `panes: true`, so a new theme takes part without editing
+                  a selector, and an id this build does not know gets none.
+                  (0,2,0) plus the slot, the weight `:root[data-cozy]` had,
+                  so plugin overrides written against Cozy still win.
    These files are imported after the palette in tokens.css, so a theme
    block of the palette's weight wins by order. Unlayered on purpose: these
    rules outrank component utilities. */
@@ -44,13 +48,13 @@
   --float-shadow: var(--dialog-shadow);
 }
 
-:root[data-theme]:not([data-theme="flat"]) [data-slot="app-shell"] {
+:root[data-panes] [data-slot="app-shell"] {
   gap: var(--shell-gap);
   padding: var(--shell-margin);
 }
 
 /* The main view and every docked panel are their own pane. */
-:root[data-theme]:not([data-theme="flat"]) :is([data-slot="dock-center-host"], [data-slot="dock-panel-surface"]) {
+:root[data-panes] :is([data-slot="dock-center-host"], [data-slot="dock-panel-surface"]) {
   border: 1px solid var(--panel-edge);
   border-radius: var(--panel-radius);
   background: var(--panel-bg);
@@ -61,33 +65,33 @@
 }
 
 /* Separators between panes become the gap; the bar shows only while used. */
-:root[data-theme]:not([data-theme="flat"]) [data-dock-separator] {
+:root[data-panes] [data-dock-separator] {
   background: transparent;
 }
-:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][aria-orientation="vertical"] {
+:root[data-panes] [data-dock-separator][aria-orientation="vertical"] {
   width: var(--shell-gap);
 }
-:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][aria-orientation="horizontal"] {
+:root[data-panes] [data-dock-separator][aria-orientation="horizontal"] {
   height: var(--shell-gap);
 }
-:root[data-theme]:not([data-theme="flat"]) [data-dock-separator]::before {
+:root[data-panes] [data-dock-separator]::before {
   content: "";
   position: absolute;
   border-radius: 999px;
   background: transparent;
   transition: background-color 0.15s;
 }
-:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][aria-orientation="vertical"]::before {
+:root[data-panes] [data-dock-separator][aria-orientation="vertical"]::before {
   inset: 25% calc(50% - 1px);
 }
-:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][aria-orientation="horizontal"]::before {
+:root[data-panes] [data-dock-separator][aria-orientation="horizontal"]::before {
   inset: calc(50% - 1px) 25%;
 }
-:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][data-separator="hover"]::before {
+:root[data-panes] [data-dock-separator][data-separator="hover"]::before {
   background: rgb(from var(--contrast) r g b / 0.25);
 }
-:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][data-separator="focus"]::before,
-:root[data-theme]:not([data-theme="flat"]) [data-dock-separator][data-separator="active"]::before {
+:root[data-panes] [data-dock-separator][data-separator="focus"]::before,
+:root[data-panes] [data-dock-separator][data-separator="active"]::before {
   background: rgb(from var(--color-accent-teal) r g b / 0.7);
 }
 
@@ -95,7 +99,7 @@
    bundle, so the class is the hook; the shared slots are hooks too, for a
    caller that swaps the background class. A native <option> keeps its
    system dropdown. */
-:root[data-theme]:not([data-theme="flat"]) :is(
+:root[data-panes] :is(
   .bg-popover:not(option),
   [data-slot="toast"],
   [data-slot="dropdown-menu-content"],
@@ -114,7 +118,7 @@
   backdrop-filter: var(--float-filter);
   box-shadow: var(--float-shadow);
 }
-:root[data-theme]:not([data-theme="flat"]) :is(
+:root[data-panes] :is(
   [data-slot="toast"],
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"],
@@ -125,6 +129,6 @@
 ) {
   border-radius: var(--float-radius);
 }
-:root[data-theme]:not([data-theme="flat"]) :is([data-slot="dialog-content"], [data-slot="command-palette"]) {
+:root[data-panes] :is([data-slot="dialog-content"], [data-slot="command-palette"]) {
   border-radius: var(--panel-radius);
 }

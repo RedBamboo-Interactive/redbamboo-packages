@@ -33,6 +33,16 @@ test("every theme stylesheet has a registry entry and is imported by tokens.css"
   }
 })
 
+test("every registered theme says whether it draws panes", () => {
+  for (const theme of APPEARANCE_THEMES) assert.equal(typeof theme.panes, "boolean", `${theme.id} has no panes flag`)
+})
+
+test("shared rules key on data-panes, never on a list of theme ids", () => {
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".css"))) {
+    assert.doesNotMatch(read(file), /\[data-theme\]:not\(/, `${file} gates on a negative theme selector`)
+  }
+})
+
 test("every registered theme has a label in the ui catalogue", () => {
   const en = JSON.parse(readFileSync(new URL("../locales/en.json", import.meta.url), "utf8"))
   for (const theme of APPEARANCE_THEMES) assert.ok(en[theme.labelKey], `${theme.labelKey} is not in en.json`)
