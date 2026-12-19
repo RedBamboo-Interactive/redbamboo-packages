@@ -120,6 +120,7 @@
     "test": "pnpm locales:check && node -e \"require('@redbamboo/ui/check-ui-copy').checkUiCopy()\" && node --experimental-strip-types --test \"src/**/*.test.ts\"",
     "test:queue-ui": "node tests/queue-presentation/run.cjs",
     "test:part-navigation": "node tests/part-navigation/run.cjs",
+    "test:streaming-render": "node tests/streaming-render/run.cjs",
     "test:tool-fields": "node tests/tool-fields/run.cjs",
     "test:background-work": "node tests/background-work/run.cjs",
     "test:artifacts-panel": "node tests/artifacts-panel/run.cjs",
@@ -153,10 +154,13 @@
     "@openuidev/react-lang": "1.3.0",
     "@redbamboo/ui": "workspace:*",
     "@redbamboo/utility": "workspace:*",
+    "hast-util-to-text": "^4.0.2",
+    "lowlight": "^3.3.0",
     "react-markdown": "^10.1.0",
     "recharts": "^2.15.0",
     "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
+    "unist-util-visit": "^5.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

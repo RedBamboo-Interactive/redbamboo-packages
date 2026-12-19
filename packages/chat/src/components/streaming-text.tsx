@@ -12,7 +12,7 @@ import {
 } from "@redbamboo/ui"
 import Markdown from "react-markdown"
 import remarkGfm from "remark-gfm"
-import rehypeHighlight from "rehype-highlight"
+import { rehypeHighlight } from "../lib/rehype-highlight"
 import {
   parseEntityEmbedParagraph,
   resolveEntityEmbedCardView,

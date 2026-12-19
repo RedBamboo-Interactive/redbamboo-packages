@@ -4,7 +4,7 @@ import { EventQueueStatusBar, type ResolveEventQueueStatus } from "./event-queue
 import { memo, useState, useRef, useEffect, useCallback, useContext } from "react"
 import Markdown from "react-markdown"
 import remarkGfm from "remark-gfm"
-import rehypeHighlight from "rehype-highlight"
+import { rehypeHighlight } from "../lib/rehype-highlight"
 import {
   ActionMenuItems,
   Dialog,

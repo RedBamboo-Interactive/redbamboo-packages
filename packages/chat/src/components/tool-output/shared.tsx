@@ -1,6 +1,6 @@
 import { useState } from "react"
 import Markdown from "react-markdown"
-import rehypeHighlight from "rehype-highlight"
+import { rehypeHighlight } from "../../lib/rehype-highlight"
 
 export interface OutputResolvers {
   resolveFileLink?: (filePath: string, opts?: { line?: number }) => (() => void) | undefined
