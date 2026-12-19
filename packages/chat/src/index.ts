@@ -254,6 +254,7 @@ export {
   useComposerFocusSettings,
 } from "./lib/composer-focus-settings"
 export type { ComposerFocusSettings } from "./lib/composer-focus-settings"
+export { shouldAutoFocusComposer } from "./lib/composer-focus"
 export type { ComposerAutoFocusMode } from "./lib/composer-focus"
 export { filterConversation } from "./lib/conversation-filter"
 export { createSpeechBackend, createProxySpeechTransport, DEFAULT_REFORMULATE_PROMPT, DEFAULT_SUMMARIZE_PROMPT } from "./lib/speech-backend"
