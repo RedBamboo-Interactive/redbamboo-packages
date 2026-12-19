@@ -37,6 +37,8 @@
 
   /* Operational state, intentionally separate from app/domain identity. */
   --color-status-live: var(--color-accent-teal);
+  /* Unsaved edits: a small gold dot. Light mode darkens it to stay at 3:1 on its panels. */
+  --color-status-unsaved: var(--color-accent-gold);
 
   --color-text-primary: #D0D1D6;
   --color-text-muted: #A2A3A9;
@@ -145,6 +147,7 @@
   --color-text-muted: #656D76;
   --color-text-disabled: #8B949E;
   --color-status-idle: #F0F1F3;
+  --color-status-unsaved: #9C7522;
 
   --contrast: #000000;
   --strong: #111827;
@@ -206,6 +209,7 @@
   --color-text-muted: #A2A3A9;
   --color-text-disabled: #6B6F77;
   --color-status-idle: #2E2E34;
+  --color-status-unsaved: var(--color-accent-gold);
 
   --contrast: #FFFFFF;
   --strong: #FFFFFF;

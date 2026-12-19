@@ -3,5 +3,6 @@
   "dismissNotification": "Schließen",
   "themeFlat": "Flat",
   "themeCozy": "Cozy",
-  "themeTerminal": "Terminal"
+  "themeTerminal": "Terminal",
+  "propertyUnsaved": "Nicht gespeicherte Änderung"
 }

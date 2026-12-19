@@ -178,7 +178,8 @@ export {
 export { Separator } from "./components/separator"
 export { Switch } from "./components/switch"
 export { Slider } from "./components/slider"
-export { PropertyRow, PropertyNumberInput, PropertyVector, PropertyRange, PropertyColor } from "./components/property-editor"
+export { PropertyRow, PropertyNumberInput, PropertyVector, PropertyRange, PropertyColor, PropertyScrub, PropertySegmented } from "./components/property-editor"
+export type { PropertyScrubProps, PropertySegmentedOption, ScrubScale } from "./components/property-editor"
 
 export {
   Popover,

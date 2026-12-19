@@ -3,5 +3,6 @@
   "notifications": "Label for the live region that announces toast notifications.",
   "themeFlat": "Name of an appearance theme: panels lie flat, edge to edge, with no gaps or glass. A name, not a word to translate: \"Flat\" in every language. Shown on a segmented control beside Cozy and Terminal.",
   "themeCozy": "Name of an appearance theme: panels float as frosted-glass cards over the wallpaper. A name, not a word to translate: \"Cozy\" in every language. Shown on a segmented control beside Flat and Terminal.",
-  "themeTerminal": "Name of an appearance theme that looks like a terminal: square hairline panes, monospaced text, dense rows, no wallpaper. A name, not a word to translate: \"Terminal\" in every language. Shown beside Flat and Cozy."
+  "themeTerminal": "Name of an appearance theme that looks like a terminal: square hairline panes, monospaced text, dense rows, no wallpaper. A name, not a word to translate: \"Terminal\" in every language. Shown beside Flat and Cozy.",
+  "propertyUnsaved": "Visually hidden text read after a field's label in an inspector (a property editor) when the field holds an edit that is not saved yet; on screen a small gold dot before the label shows the same thing. A short noun phrase, sentence case."
 }
