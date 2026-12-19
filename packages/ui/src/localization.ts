@@ -230,30 +230,51 @@ export function useUiTranslation<Key extends string = string>(namespace: string)
   return { t: translateMessage, locale: localeFormatter(language), language }
 }
 
+// Building an Intl formatter is far dearer than using one, and transcripts format a date per message on every
+// render. Formatters are immutable, so one per language and options is shared.
+const MAX_CACHED_FORMATTERS = 256
+function cachedFormatters<T>(build: (options: never) => T) {
+  const byOptions = new Map<string, T>()
+  return (options?: object): T => {
+    const key = options === undefined ? "" : JSON.stringify(options)
+    let formatter = byOptions.get(key)
+    if (!formatter) {
+      formatter = build(options as never)
+      if (byOptions.size >= MAX_CACHED_FORMATTERS) byOptions.clear()
+      byOptions.set(key, formatter)
+    }
+    return formatter
+  }
+}
+
 function createLocaleFormatter(language: UiLanguage) {
+  const dateTime = cachedFormatters((options?: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(language, options))
+  const relative = cachedFormatters((options?: Intl.RelativeTimeFormatOptions) => new Intl.RelativeTimeFormat(language, options))
+  const numbers = cachedFormatters((options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(language, options))
+  const lists = cachedFormatters((options?: Intl.ListFormatOptions) => new Intl.ListFormat(language, options))
   return {
     language,
-    dateTimeFormat: (options?: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(language, options),
+    dateTimeFormat: (options?: Intl.DateTimeFormatOptions) => dateTime(options),
     date: (value: Date | number, options?: Intl.DateTimeFormatOptions) =>
-      new Intl.DateTimeFormat(language, options ?? { dateStyle: "medium" }).format(value),
+      dateTime(options ?? { dateStyle: "medium" }).format(value),
     time: (value: Date | number, options?: Intl.DateTimeFormatOptions) =>
-      new Intl.DateTimeFormat(language, options ?? { timeStyle: "short" }).format(value),
+      dateTime(options ?? { timeStyle: "short" }).format(value),
     relativeTime: (value: number, unit: Intl.RelativeTimeFormatUnit, options?: Intl.RelativeTimeFormatOptions) =>
-      new Intl.RelativeTimeFormat(language, options).format(value, unit),
+      relative(options).format(value, unit),
     relativeFrom: (value: Date | number, now = Date.now()) => {
       const minutes = Math.floor((now - Number(value)) / 60_000)
       if (!Number.isFinite(minutes)) return ""
-      if (minutes < 1) return new Intl.RelativeTimeFormat(language, { numeric: "auto" }).format(0, "second")
-      const format = new Intl.RelativeTimeFormat(language, { style: "short" })
+      if (minutes < 1) return relative({ numeric: "auto" }).format(0, "second")
+      const format = relative({ style: "short" })
       if (minutes < 60) return format.format(-minutes, "minute")
       const hours = Math.floor(minutes / 60)
       if (hours < 24) return format.format(-hours, "hour")
       return format.format(-Math.floor(hours / 24), "day")
     },
     number: (value: number | bigint, options?: Intl.NumberFormatOptions) =>
-      new Intl.NumberFormat(language, options).format(value),
+      numbers(options).format(value),
     list: (values: Iterable<string>, options?: Intl.ListFormatOptions) =>
-      new Intl.ListFormat(language, options).format(values),
+      lists(options).format(values),
   }
 }
 

@@ -110,3 +110,24 @@ test("generates a pseudo locale without modifying ICU syntax or interpolated val
   assert.equal(getAvailableUiLanguages().filter(option => option.language === "en-XA").length, 1)
   await setUiLanguage("en")
 })
+
+test("formatters are built once per language and options, and still format each value", async () => {
+  await setUiLanguage("en")
+  const format = getLocaleFormatter()
+  const original = Intl.DateTimeFormat
+  let built = 0
+  Intl.DateTimeFormat = function (...args) { built += 1; return new original(...args) }
+  try {
+    const day = Date.UTC(2026, 11, 19, 12)
+    const first = format.date(day, { dateStyle: "long", timeZone: "UTC" })
+    for (let i = 0; i < 50; i++) assert.equal(format.date(day, { dateStyle: "long", timeZone: "UTC" }), first)
+    assert.equal(format.date(day + 86_400_000, { dateStyle: "long", timeZone: "UTC" }), "December 20, 2026")
+    assert.equal(built, 1)
+    format.date(day, { dateStyle: "short", timeZone: "UTC" })
+    assert.equal(built, 2)
+  } finally {
+    Intl.DateTimeFormat = original
+  }
+  assert.equal(format.relativeFrom(Date.now() - 5 * 60_000), "5 min. ago")
+  assert.equal(format.dateTimeFormat({ timeZone: "UTC" }), format.dateTimeFormat({ timeZone: "UTC" }))
+})
