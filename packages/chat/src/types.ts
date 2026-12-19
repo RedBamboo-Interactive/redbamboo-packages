@@ -1418,6 +1418,10 @@ export interface ChatPanelProps extends ToolDetailProps {
     hasAttachments: boolean
   }) => React.ReactNode
   renderMessageExtra?: (block: MessageBlock, index: number) => React.ReactNode
+  /** Host-owned actions with their own durable state, within the transcript scroll area. */
+  transcriptTail?: React.ReactNode
+  /** A host action can be anchored after a visual row, including a tool-only row. */
+  renderTranscriptAnchor?: (block: MessageBlock, sourceIndices: readonly number[]) => React.ReactNode
   renderSideActions?: (block: MessageBlock, index: number) => React.ReactNode
   /**
    * Host items for a message's Leaf menu (Nova's React), shown after Copy in

@@ -1,5 +1,5 @@
 import { useUiText } from "../localization"
-import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react"
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react"
 import { composerDelivery } from "../lib/composer-delivery"
 import type { ActivityStatusItem, BackgroundTaskInfo, ChatInputPart, ChatPanelProps, ImageAttachment, MessageBlock as MessageBlockType, MessagePart, OutgoingMessageDraft, SendOptions, UploadedAttachment } from "../types"
 import { useChatStream } from "../hooks/use-chat-stream"
@@ -1061,7 +1061,7 @@ export function ChatPanel(props: ChatPanelProps) {
                 const senderAgent = block.senderAgentId && props.resolveAgentInfo
                   ? props.resolveAgentInfo(block.senderAgentId)
                   : undefined
-                return (
+                const message = (
                   <ChatMessage
                     key={visual.key}
                     {...toolDetails}
@@ -1111,8 +1111,15 @@ export function ChatPanel(props: ChatPanelProps) {
                     jobs={rowJobs.get(row.key)}
                   />
                 )
+                return props.renderTranscriptAnchor ? (
+                  <Fragment key={visual.key}>
+                    {message}
+                    {props.renderTranscriptAnchor(block, row.sourceIndices)}
+                  </Fragment>
+                ) : message
               })}
             </ChatJobsContext.Provider>
+            {props.transcriptTail}
             </ActivityRowsContext.Provider>
             </BackgroundWorkContext.Provider>
           </div>

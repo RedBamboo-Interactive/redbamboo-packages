@@ -212,7 +212,7 @@ export type {
   ProviderAuthenticationRecoveryProps,
 } from "./lib/provider-authentication-recovery"
 export { PendingQuestionLine } from "./components/pending-question-line"
-export { PermissionApprovalCard } from "./components/permission-approval-card"
+export { ChatApprovalFrame, PermissionApprovalCard } from "./components/permission-approval-card"
 export {
   PERMISSION_DECISIONS,
   abandonPermissions,

@@ -1,7 +1,31 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ComponentPropsWithoutRef } from "react"
 import { Button, cn } from "@redbamboo/ui"
 import type { PermissionApproval, PermissionDecision, PermissionOutcome } from "../types"
 import { PERMISSION_DECISIONS, permissionApprovalPresentation } from "../lib/permission-approval"
+
+/** The inline approval frame shared by tool calls and actions owned by a host plugin. */
+export function ChatApprovalFrame({ pending, icon, tone, label, className, children, ...props }:
+  ComponentPropsWithoutRef<"div"> & {
+    pending: boolean
+    icon: string
+    tone: string
+    label: string
+  }) {
+  return (
+    <div
+      {...props}
+      className={cn("w-full max-w-xl min-w-0 rounded-md border px-3 text-xs",
+        pending ? "my-2 border-amber-400/40 bg-amber-400/[0.06] py-2.5" : "my-1.5 border-overlay-10 bg-overlay-4 py-1.5",
+        className)}
+    >
+      <div className="flex min-w-0 items-center gap-1.5">
+        <i aria-hidden="true" className={cn("ph-bold shrink-0", icon, tone)} />
+        <span className={cn("font-medium", pending ? "text-amber-300" : "text-muted-foreground")}>{label}</span>
+      </div>
+      {children}
+    </div>
+  )
+}
 
 const DECISION_LABELS: Record<PermissionDecision, string> = {
   allow_once: "Allow once",
@@ -57,20 +81,16 @@ export function PermissionApprovalCard({ approval, toolInput, onDecide, classNam
   }
   const options = request.options?.length ? request.options : PERMISSION_DECISIONS
   return (
-    <div
+    <ChatApprovalFrame
       role={outcome ? undefined : "group"}
       aria-label={outcome ? undefined : `Approval for ${request.toolName}`}
       data-slot="permission-approval-card"
       data-outcome={outcome ?? "pending"}
       data-tool-use-id={request.toolUseId ?? undefined}
-      className={cn("w-full max-w-xl min-w-0 rounded-md border px-3 text-xs",
-        outcome ? "my-1.5 border-overlay-10 bg-overlay-4 py-1.5" : "my-2 border-amber-400/40 bg-amber-400/[0.06] py-2.5",
-        className)}
+      className={className}
+      pending={!outcome}
+      {...status}
     >
-      <div className="flex min-w-0 items-center gap-1.5">
-        <i aria-hidden="true" className={cn("ph-bold shrink-0", status.icon, status.tone)} />
-        <span className={cn("font-medium", outcome ? "text-muted-foreground" : "text-amber-300")}>{status.label}</span>
-      </div>
       {view.encoded && (
         <p data-slot="permission-encoded-warning" className="mt-1 font-semibold text-amber-300">
           Command contains encoded content
@@ -110,6 +130,6 @@ export function PermissionApprovalCard({ approval, toolInput, onDecide, classNam
         </div>
       )}
       {!outcome && error && <p role="alert" className="mt-2 text-xs text-red-400">{error}</p>}
-    </div>
+    </ChatApprovalFrame>
   )
 }
