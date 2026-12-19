@@ -28,6 +28,8 @@ const field = cn(
   "transition-colors hover:bg-overlay-10 motion-reduce:transition-none pointer-coarse:h-8",
 )
 /** Keyboard focus: an outline outside the field, nothing else. (outline-none clears the style, so set it back.) */
+/** A read-only value on the field grid: same box and padding, no fill. Filled means editable. */
+const readOnlyCell = "flex h-6 min-w-0 items-center px-2 text-[11px] text-text-muted tabular-nums pointer-coarse:h-8"
 const focusRing = "outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
 
 /** A compact label-and-value row for inspector and property surfaces. */
@@ -53,7 +55,7 @@ export function PropertyRow({
           className="absolute top-1/2 right-[calc(100%+0.25rem)] size-1.5 -translate-y-1/2 rounded-full bg-status-unsaved" />}
         {label}
         {changed && <span className="sr-only"> {t("propertyUnsaved")}</span>}
-        {readOnly && <i className="ph-bold ph-lock-simple text-[10px] text-text-disabled" role="img" aria-label="Read only" />}
+        {readOnly && <i className="ph-bold ph-lock-simple text-[10px] text-text-disabled" role="img" aria-label={t("propertyReadOnly")} />}
       </span>
       <div className="min-w-0">{children}</div>
     </div>
@@ -117,7 +119,7 @@ function NumberDraft({
 
 const axisColors = ["text-red-700 dark:text-red-300", "text-green-700 dark:text-green-300", "text-blue-700 dark:text-blue-300"]
 
-/** One filled cell per channel; read-only cells are fainter and carry no fill on hover. */
+/** One filled cell per editable channel; read-only channels are plain muted text on the same grid. */
 export function PropertyVector({
   label, values, channels, pathPrefix, paths, precision = 4, unit, onChange,
 }: {
@@ -146,10 +148,10 @@ export function PropertyVector({
             <NumberDraft label={name} value={value} path={path} precision={precision} onCommit={(next) => onChange(index, next)} />
           </div>
         ) : (
-          <div key={channel} className={cn(field, "gap-1 bg-overlay-3 px-1.5 hover:bg-overlay-3")}>
+          <div key={channel} className={cn(readOnlyCell, "gap-1 px-1.5")}>
             {axis}
             <span aria-label={name} title={String(value)} data-setting-path={path}
-              className="ml-auto min-w-0 truncate text-text-muted">
+              className="ml-auto min-w-0 truncate">
               {Number(value.toFixed(precision))}{unit}
             </span>
           </div>
@@ -387,7 +389,7 @@ export interface PropertySegmentedOption<T extends string> {
 
 /**
  * Two or three short, mutually exclusive choices that are often flipped. The chosen one is raised,
- * not coloured. Arrow keys move the choice (radio group). For four or more, or long labels, use a Select.
+ * not coloured: the panel surface in light mode, a lighter overlay than the track in dark mode. Arrow keys move the choice (radio group). For four or more, or long labels, use a Select.
  */
 export function PropertySegmented<T extends string>({
   label, value, options, onValueChange, path, disabled, className,
@@ -434,7 +436,7 @@ export function PropertySegmented<T extends string>({
             className={cn(
               "min-w-0 truncate rounded-[5px] px-1 text-[11px] transition-colors motion-reduce:transition-none",
               "outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50",
-              checked ? "bg-surface-elevated font-medium text-contrast shadow-sm" : "text-text-muted hover:text-foreground",
+              checked ? "bg-surface-elevated font-medium text-contrast shadow-sm dark:bg-overlay-15" : "text-text-muted hover:text-foreground",
             )}
             onClick={() => { if (!checked) onValueChange(item.value) }}
             onKeyDown={(event) => {
@@ -495,9 +497,10 @@ export function PropertyColor({
   path?: string
   children?: ReactNode
 }) {
+  const { t } = useUiText()
   return (
     <Popover>
-      <PopoverTrigger render={<button type="button" aria-label={"Edit " + label.toLowerCase()} data-setting-path={path}
+      <PopoverTrigger render={<button type="button" aria-label={t("propertyEditColour", { label })} data-setting-path={path}
         data-slot="property-color" className={cn(field, focusRing, "w-full cursor-pointer gap-2 text-left")} />}>
         <span aria-hidden="true" data-setting-path={path && path + ".swatch"}
           className="size-3.5 shrink-0 rounded-full border border-overlay-20" style={{ backgroundColor: hex }} />

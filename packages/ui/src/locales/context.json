@@ -4,5 +4,7 @@
   "themeFlat": "Name of an appearance theme: panels lie flat, edge to edge, with no gaps or glass. A name, not a word to translate: \"Flat\" in every language. Shown on a segmented control beside Cozy and Terminal.",
   "themeCozy": "Name of an appearance theme: panels float as frosted-glass cards over the wallpaper. A name, not a word to translate: \"Cozy\" in every language. Shown on a segmented control beside Flat and Terminal.",
   "themeTerminal": "Name of an appearance theme that looks like a terminal: square hairline panes, monospaced text, dense rows, no wallpaper. A name, not a word to translate: \"Terminal\" in every language. Shown beside Flat and Cozy.",
-  "propertyUnsaved": "Visually hidden text read after a field's label in an inspector (a property editor) when the field holds an edit that is not saved yet; on screen a small gold dot before the label shows the same thing. A short noun phrase, sentence case."
+  "propertyUnsaved": "Visually hidden text read after a field's label in an inspector (a property editor) when the field holds an edit that is not saved yet; on screen a small gold dot before the label shows the same thing. A short noun phrase, sentence case.",
+  "propertyReadOnly": "Accessible name of a small lock icon after a field's label in an inspector (a property editor): the field's value is shown but cannot be edited here. Short adjective phrase, sentence case.",
+  "propertyEditColour": "Accessible name of the button that opens a colour picker for one field in an inspector (a property editor). {label} is the field's label exactly as shown, for example \"Base colour\" or \"Albedo\"; keep its capitalisation. Imperative, sentence case."
 }

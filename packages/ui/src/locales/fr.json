@@ -4,5 +4,7 @@
   "themeFlat": "Flat",
   "themeCozy": "Cozy",
   "themeTerminal": "Terminal",
-  "propertyUnsaved": "Modification non enregistrée"
+  "propertyUnsaved": "Modification non enregistrée",
+  "propertyReadOnly": "Lecture seule",
+  "propertyEditColour": "Modifier {label}"
 }
