@@ -8,7 +8,7 @@ import { useMessageQueue } from "../hooks/use-message-queue"
 import { ChatMessage, PartModal, extractPlanFileContent } from "./chat-message"
 import { eventQueueStatus, type EventSendAction, type ResolveEventQueueStatus } from "./event-queue-status"
 import { isEventBlock, eventInputMessageUid } from "../lib/event-parts"
-import { activityProviderBefore, projectActivityTimeline } from "../lib/activity-timeline"
+import { activityProviderBefore, projectActivityTimeline, reuseTimelineRows } from "../lib/activity-timeline"
 import { friezeMarkerNeedsAttention, type FriezeMarkerVisibility } from "../lib/frieze-markers"
 import type { SquareRow } from "../lib/part-navigation"
 import { ActivityRowsContext } from "./activity-rows-context"
@@ -908,7 +908,8 @@ export function ChatPanel(props: ChatPanelProps) {
   const visibleMessages = startIndex > 0 ? messages.slice(startIndex) : messages
   const previousProvider = activityProviderBefore(messages, startIndex)
   const waitingMarkers = eventPlacement ? [...eventPlacement.waitingMarkers.values()] : undefined
-  const timelineRows = projectActivityTimeline(visibleMessages, startIndex, props.eventRows?.isRow, isMarkerShown, previousProvider, waitingMarkers, messages)
+  // Rows keep their identity while what they draw is unchanged, so a delta re-renders the row it changes.
+  const timelineRows = reuseTimelineRows(timelineRowsRef.current, projectActivityTimeline(visibleMessages, startIndex, props.eventRows?.isRow, isMarkerShown, previousProvider, waitingMarkers, messages))
   timelineRowsRef.current = timelineRows
   // A job is a twin right after the square of the tool call that launched it; one no loaded
   // result names sits at the end of its block's last frieze row (a row with none gets one). Not rendered: not shown. A row's list keeps its reference while its

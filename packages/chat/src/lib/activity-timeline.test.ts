@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import type { MessageBlock, MessagePart } from "../types.ts"
-import { activityProviderBefore, projectActivityTimeline } from "./activity-timeline.ts"
+import { activityProviderBefore, projectActivityTimeline, reuseTimelineRows } from "./activity-timeline.ts"
 import { findPairedResult } from "./background-work.ts"
 import { jobLaunchIndex } from "./chat-jobs.ts"
 import { squareSequence, stepSquare } from "./part-navigation.ts"
@@ -318,4 +318,54 @@ test("part navigation walks the frieze rows and skips a lifted note", () => {
   assert.equal(sequence.length, 2)
   assert.deepEqual(stepSquare(squares, sequence[0], 1), sequence[1])
   assert.equal(stepSquare(squares, sequence[1], 1), undefined)
+})
+
+test("reuseTimelineRows keeps the identity of rows whose content did not change", () => {
+  const first = block("assistant", [part("text", "The first answer.")])
+  const second = block("assistant", [part("text", "The second.")])
+  const read: MessagePart = { type: "tool_use", toolName: "Read", toolUseId: "t1", content: "" }
+  const result: MessagePart = { type: "tool_result", toolUseId: "t1", content: "ok" }
+  const turn: MessageBlock = { id: "turn", role: "assistant", timestamp: "2026-01-01T00:00:00Z", parts: [read, result, { type: "text", content: "Done." }] }
+  const before = projectActivityTimeline([first, turn, second])
+  // The projection builds every row, block and result map anew; only the last text changes.
+  const grown = { ...second, parts: [{ type: "text" as const, content: "The second, longer." }] }
+  const projected = projectActivityTimeline([first, turn, grown])
+  assert.notEqual(projected[0].block, before[0].block, "premise: the projection alone does not keep identity")
+  const after = reuseTimelineRows(before, projected)
+  assert.deepEqual(after.map(row => row.key), projected.map(row => row.key))
+  for (let i = 0; i < before.length - 1; i++) assert.equal(after[i], before[i], `${before[i].key} is the previous row`)
+  const changed = after[after.length - 1]
+  assert.equal(changed.block.parts[0].content, "The second, longer.")
+  assert.notEqual(changed, before[before.length - 1])
+})
+
+test("reuseTimelineRows keeps what a changed row did not change", () => {
+  const read: MessagePart = { type: "tool_use", toolName: "Read", toolUseId: "t1", content: "" }
+  const result: MessagePart = { type: "tool_result", toolUseId: "t1", content: "ok" }
+  const blocks: MessageBlock[] = [{ id: "turn", role: "assistant", timestamp: "2026-01-01T00:00:00Z", parts: [read, result, { type: "text", content: "Done" }] }]
+  const before = projectActivityTimeline(blocks)
+  const grown = [{ ...blocks[0], parts: [read, result, { type: "text" as const, content: "Done." }] }]
+  const after = reuseTimelineRows(before, projectActivityTimeline(grown))
+  const activity = after.findIndex(row => row.kind === "activity")
+  assert.equal(after[activity], before[activity], "the frieze did not change")
+  const content = after.findIndex(row => row.kind === "message")
+  assert.notEqual(after[content].block, before[content].block)
+})
+
+test("reuseTimelineRows follows a changed frieze and a moved flag", () => {
+  const read: MessagePart = { type: "tool_use", toolName: "Read", toolUseId: "t1", content: "" }
+  const grep: MessagePart = { type: "tool_use", toolName: "Grep", toolUseId: "t2", content: "" }
+  const turnOf = (parts: MessagePart[]): MessageBlock => ({ id: "turn", role: "assistant", timestamp: "2026-01-01T00:00:00Z", parts })
+  const before = projectActivityTimeline([turnOf([read])])
+  const after = reuseTimelineRows(before, projectActivityTimeline([turnOf([read, grep])]))
+  assert.equal(after[0].key, before[0].key)
+  assert.deepEqual(after[0].block.parts, [read, grep])
+  const answered = reuseTimelineRows(after, projectActivityTimeline([turnOf([read, grep, { type: "text", content: "Hi" }])]))
+  const actions = answered.find(row => row.kind === "message")
+  assert.equal(actions?.ownsActions, true)
+})
+
+test("reuseTimelineRows starts from nothing", () => {
+  const rows = projectActivityTimeline([block("user", [part("text", "hi")])])
+  assert.equal(reuseTimelineRows([], rows), rows)
 })

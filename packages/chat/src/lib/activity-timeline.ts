@@ -353,3 +353,64 @@ export function projectActivityTimeline(
 
   return rows
 }
+
+function sameShallow(a: object, b: object): boolean {
+  if (a === b) return true
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const keys = Object.keys(left)
+  if (keys.length !== Object.keys(right).length) return false
+  return keys.every(key => key in right && Object.is(left[key], right[key]))
+}
+
+function sameParts(a: readonly MessagePart[], b: readonly MessagePart[]): boolean {
+  // A part drawn from the transcript keeps its identity until it changes; one the projection makes
+  // up (a provider switch) is new each time and is compared by value.
+  return a === b || (a.length === b.length && a.every((part, index) => sameShallow(part, b[index])))
+}
+
+function sameBlock(a: MessageBlock, b: MessageBlock): boolean {
+  if (a === b) return true
+  const { parts: aParts, metadata: aMetadata, ...aRest } = a
+  const { parts: bParts, metadata: bMetadata, ...bRest } = b
+  return sameShallow(aRest, bRest)
+    && (aMetadata === bMetadata || (!!aMetadata && !!bMetadata && sameShallow(aMetadata, bMetadata)))
+    && sameParts(aParts, bParts)
+}
+
+function sameOrigins(a?: readonly ActivityTurnOrigin[], b?: readonly ActivityTurnOrigin[]): boolean {
+  if (a === b) return true
+  return !!a && !!b && a.length === b.length && a.every((entry, index) =>
+    entry.before === b[index].before && entry.turnKey === b[index].turnKey && sameShallow(entry.origin, b[index].origin))
+}
+
+function sameToolResults(a?: ReadonlyMap<MessagePart, MessagePart>, b?: ReadonlyMap<MessagePart, MessagePart>): boolean {
+  if (a === b) return true
+  if (!a || !b || a.size !== b.size) return false
+  for (const [call, result] of a) if (b.get(call) !== result) return false
+  return true
+}
+
+/**
+ * Give the rows of a fresh projection the identity of the previous projection's rows wherever nothing
+ * they draw has changed. The projection rebuilds every row's block, turn-origin list and tool-result
+ * map on each call, and a row is memoised on exactly those props: without this, one streamed delta
+ * re-renders every visible message. Rows are matched by key; a changed row keeps whatever else is
+ * unchanged (the streaming row's `toolResults`, for one), so only the changed prop moves.
+ */
+export function reuseTimelineRows(previous: readonly ActivityTimelineRow[], next: ActivityTimelineRow[]): ActivityTimelineRow[] {
+  if (!previous.length) return next
+  const byKey = new Map(previous.map(row => [row.key, row]))
+  return next.map(row => {
+    const old = byKey.get(row.key)
+    if (!old || old.kind !== row.kind) return row
+    const block = sameBlock(old.block, row.block) ? old.block : row.block
+    const turnOrigins = sameOrigins(old.turnOrigins, row.turnOrigins) ? old.turnOrigins : row.turnOrigins
+    const toolResults = sameToolResults(old.toolResults, row.toolResults) ? old.toolResults : row.toolResults
+    const sourceIndices = old.sourceIndices.length === row.sourceIndices.length
+      && old.sourceIndices.every((index, at) => index === row.sourceIndices[at]) ? old.sourceIndices : row.sourceIndices
+    if (block === old.block && turnOrigins === old.turnOrigins && toolResults === old.toolResults && sourceIndices === old.sourceIndices
+      && old.compactAfter === row.compactAfter && old.ownsActions === row.ownsActions && old.ownsSender === row.ownsSender) return old
+    return { ...row, block, sourceIndices, ...(turnOrigins ? { turnOrigins } : {}), toolResults }
+  })
+}
