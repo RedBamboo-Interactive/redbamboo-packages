@@ -167,6 +167,16 @@ function ProvidedAppCommand({ app }: { app: SwitcherApp }) {
     action: () => app.onSelect?.(),
     enabled: !app.disabled && !app.active && !!app.onSelect,
   })
+  useCommand(`app-shell:open-window-${app.id}`, {
+    label: uiText("openAppInNewWindow", { v0: app.name }),
+    description: app.description ?? uiText("openAppInNewWindow", { v0: app.name }),
+    source: { id: app.id, label: app.name, icon: app.icon, color: app.color },
+    group: "Apps",
+    keywords: ["window", "monitor", app.name.toLowerCase()],
+    requiresUserActivation: true,
+    action: () => app.onOpenWindow?.(),
+    enabled: !app.disabled && !!app.onOpenWindow,
+  })
   return null
 }
 
@@ -182,6 +192,7 @@ function ProvidedAppCommands({ apps }: { apps: SwitcherApp[] }) {
 
 function AppShellInner({
   config,
+  hideHeader = false,
   headerContent,
   breadcrumb,
   headerActions,
@@ -244,8 +255,8 @@ function AppShellInner({
     : config.brand
 
   const openSwitcher = useCallback(
-    () => (dropdownSwitcher ? setAppMenuOpen(true) : setSwitcherOpen(true)),
-    [dropdownSwitcher],
+    () => (dropdownSwitcher && !hideHeader ? setAppMenuOpen(true) : setSwitcherOpen(true)),
+    [dropdownSwitcher, hideHeader],
   )
   const openAbout = useCallback(() => setAboutOpen(true), [])
   const openShare = useCallback(() => setShareOpen(true), [])
@@ -258,7 +269,7 @@ function AppShellInner({
         data-active-app-name={activeApp?.name ?? config.name}
         className={className ?? "flex h-full w-full flex-col"}
       >
-        <AppHeader
+        {!hideHeader && <AppHeader
           brand={brand}
           brandSlot={
             appSwitcherEnabled && dropdownSwitcher ? (
@@ -370,7 +381,7 @@ function AppShellInner({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-        </AppHeader>
+        </AppHeader>}
 
         {children}
       </div>

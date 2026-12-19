@@ -72,6 +72,10 @@
       "sourceHash": "23ecd6e25754bc9dea1f4ee2f51273258acf9ee836bc2c526859545923f83ae5",
       "status": "machine-drafted"
     },
+    "openAppInNewWindow": {
+      "sourceHash": "8b4ab9d66d120e3279b19f4a32bce1cf06d855f0a2283122c0d1151190b5ffb0",
+      "status": "machine-drafted"
+    },
     "openSourceToolsForCreatorsAndDevelopers": {
       "sourceHash": "7774f70459039b16182858de96bab67559ae9a42bf250b0a257751151b6cae50",
       "status": "machine-drafted"
@@ -184,6 +188,10 @@
     "noCommandsFound": "65839be2899119330a3c6a0c1f21b96fdf4ca5592b52db041a196b5807046918",
     "open": "80acafc6493e589553d18f665a460d12cf8843034ecce3660e946b40786a490c",
     "open2": "23ecd6e25754bc9dea1f4ee2f51273258acf9ee836bc2c526859545923f83ae5",
+    "openAppInNewWindow": {
+      "sourceHash": "8b4ab9d66d120e3279b19f4a32bce1cf06d855f0a2283122c0d1151190b5ffb0",
+      "status": "machine-drafted"
+    },
     "openSourceToolsForCreatorsAndDevelopers": "7774f70459039b16182858de96bab67559ae9a42bf250b0a257751151b6cae50",
     "openTheRedSuiteAppSwitcher": "66af01bc49dd1c55132cd9ec15c630d7b2f9c4806c0b2ff131fe123ac3f4e2f1",
     "openThisCommandPalette": "4a171e1cb41cdb1f13cbfffa25508fae190e6193013715e213eb023737bec801",
@@ -279,6 +287,10 @@
     },
     "open2": {
       "sourceHash": "23ecd6e25754bc9dea1f4ee2f51273258acf9ee836bc2c526859545923f83ae5",
+      "status": "machine-drafted"
+    },
+    "openAppInNewWindow": {
+      "sourceHash": "8b4ab9d66d120e3279b19f4a32bce1cf06d855f0a2283122c0d1151190b5ffb0",
       "status": "machine-drafted"
     },
     "openSourceToolsForCreatorsAndDevelopers": {

@@ -10,6 +10,8 @@ import { cn } from "../utils"
 interface MasterDetailLayoutProps {
   sidebar: ReactNode
   detail: ReactNode
+  /** Render only the detail surface, without mounting the sidebar or mobile tabs. */
+  detailOnly?: boolean
   sidebarWidth?: string
   layoutKey?: string
   sidebarDefault?: number
@@ -41,6 +43,7 @@ export const MASTER_DETAIL_DOCK_PANEL_ID = "list"
 function MasterDetailLayout({
   sidebar,
   detail,
+  detailOnly = false,
   sidebarWidth = "w-80",
   layoutKey,
   sidebarDefault = 320,
@@ -144,7 +147,7 @@ function MasterDetailLayout({
     // The dock paints the elevated surface (the default) over the list's header row
     // and body together; the sidebar element inside paints nothing.
     collapsible: true,
-    disabled: !dock || nested || presentation !== "responsive" || !isDesktop,
+    disabled: detailOnly || !dock || nested || presentation !== "responsive" || !isDesktop,
     content: (
       <MasterDetailNesting.Provider value>
         <div
@@ -162,7 +165,7 @@ function MasterDetailLayout({
   // The detail first mounts in the same commit as its first slot, exactly as
   // before (a phone opening on the list tab does not mount it yet), and then
   // stays mounted across tab switches and breakpoints.
-  const slotVisible = isDesktop || tab === 1
+  const slotVisible = detailOnly || isDesktop || tab === 1
   const [detailMounted, setDetailMounted] = useState(slotVisible)
   if (stableDetail && slotVisible && !detailMounted) setDetailMounted(true)
 
@@ -174,13 +177,17 @@ function MasterDetailLayout({
       data-docked={docked ? "" : undefined}
       className={cn("flex flex-col h-full w-full overflow-hidden", className)}
     >
-      {stableDetail && !isDesktop && tab === 1 && mobileBack !== false && (
+      {!detailOnly && stableDetail && !isDesktop && tab === 1 && mobileBack !== false && (
         <MobileBack kind="detail" close={mobileBack ?? (() => setTab(0))} />
       )}
       {header}
 
       <MasterDetailNesting.Provider value>
-        {isDesktop ? (
+        {detailOnly ? (
+          <div data-slot="master-detail-content" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {detailNode}
+          </div>
+        ) : isDesktop ? (
           resizable ? (
             <ResizablePanelGroup
               orientation="horizontal"

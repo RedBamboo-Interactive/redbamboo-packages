@@ -16,6 +16,7 @@
   "noAppsOrSectionsMatch": "Aucune application ni section trouvée.",
   "noCommandsFound": "Aucune commande trouvée.",
   "open": "{v0} (ouverte)",
+  "openAppInNewWindow": "Ouvrir {v0} dans une nouvelle fenêtre",
   "open2": "Ouvrir {v0}",
   "opensInANewTab": "S’ouvre dans un nouvel onglet",
   "openSourceToolsForCreatorsAndDevelopers": "Outils libres pour les créateurs et les développeurs",

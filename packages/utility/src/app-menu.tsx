@@ -122,9 +122,18 @@ function PinnedAppButton({
 }) {
   const { t: uiText } = useUiText()
   const ref = useRef<HTMLButtonElement>(null)
-  useContextTarget(ref, () => onUnpin
-    ? [{ id: "app-menu-unpin", label: uiText("unpinFromHeader"), icon: "ph-bold ph-push-pin-slash", run: onUnpin }]
-    : null)
+  useContextTarget(ref, () => {
+    const open = !app.disabled ? app.onOpenWindow : undefined
+    return [
+      ...(open ? [{
+        id: "app-menu-open-window",
+        label: uiText("openAppInNewWindow", { v0: app.name }),
+        icon: "ph-bold ph-arrow-square-out",
+        run: open,
+      }] : []),
+      ...(onUnpin ? [{ id: "app-menu-unpin", label: uiText("unpinFromHeader"), icon: "ph-bold ph-push-pin-slash", run: onUnpin }] : []),
+    ]
+  })
   return (
     <button
       ref={ref}
@@ -209,6 +218,7 @@ function AppRow({
   onTogglePin,
   drag,
   handlers,
+  closeMenu,
 }: {
   app: SwitcherApp
   nameMatch?: TextMatch | null
@@ -225,7 +235,9 @@ function AppRow({
     onDragEnd: () => void
   }
   handlers: RowHandlers
+  closeMenu: () => void
 }) {
+  const { t: uiText } = useUiText()
   const rowRef = useRef<HTMLDivElement>(null)
   useContextTarget(rowRef, () => onTogglePin
     ? [{
@@ -303,6 +315,21 @@ function AppRow({
           {trailing}
         </span>
       </button>
+      {app.onOpenWindow && !app.disabled && (
+        <button
+          type="button"
+          data-slot="app-menu-open-window"
+          aria-label={uiText("openAppInNewWindow", { v0: app.name })}
+          title={uiText("openAppInNewWindow", { v0: app.name })}
+          onClick={() => {
+            app.onOpenWindow?.()
+            closeMenu()
+          }}
+          className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded text-xs text-muted-foreground opacity-0 transition-opacity outline-none group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <i aria-hidden className="ph-bold ph-arrow-square-out" />
+        </button>
+      )}
       {onTogglePin && !app.disabled && <PinToggle app={app} pinned={pinned} onToggle={onTogglePin} />}
       {drag?.indicator === "after" && (
         <span aria-hidden className="absolute bottom-0 left-2 right-2 z-10 h-0.5 translate-y-px rounded-full bg-primary" />
@@ -601,6 +628,7 @@ function AppMenu({
       onTogglePin={onPinnedChange ? () => togglePin(app.id) : undefined}
       drag={dragFor(app, groupId)}
       handlers={rowHandlers(`app:${app.id}`, () => openApp(app))}
+      closeMenu={() => setOpen(false)}
     />
   )
 
@@ -680,6 +708,7 @@ function AppMenu({
                       pinned={pinnedSet.has(app.id)}
                       onTogglePin={onPinnedChange ? () => togglePin(app.id) : undefined}
                       handlers={rowHandlers(`app:${app.id}`, () => openApp(app))}
+                      closeMenu={() => setOpen(false)}
                     />
                   ))}
                   </div>

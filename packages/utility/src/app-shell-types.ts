@@ -60,6 +60,8 @@ export interface AppShellConfig {
 
 export interface AppShellProps {
   config: AppShellConfig
+  /** Hide the global header while keeping the shell providers and commands. */
+  hideHeader?: boolean
   headerContent?: ReactNode
   breadcrumb?: ReactNode
   /** Content rendered after the breadcrumb and before the global menu. */

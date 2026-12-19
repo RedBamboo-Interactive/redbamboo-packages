@@ -16,6 +16,7 @@
   "noAppsOrSectionsMatch": "No apps or sections match.",
   "noCommandsFound": "No commands found.",
   "open": "{v0} (open)",
+  "openAppInNewWindow": "Open {v0} in new window",
   "open2": "Open {v0}",
   "opensInANewTab": "Opens in a new tab",
   "openSourceToolsForCreatorsAndDevelopers": "Open-source tools for creators and developers",
