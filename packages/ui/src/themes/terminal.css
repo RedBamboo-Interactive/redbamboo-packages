@@ -4,48 +4,49 @@
    or ornamental motion. It brings its own neutral palette; the accent stays
    the active app's brand (--primary). Specificity: see contract.css. Muted
    text and the status colours meet WCAG AA (4.5:1) on the background and on
-   raised surfaces in all four mode × contrast cells. Low contrast is calm ink
-   on a slightly lifted ground (body text near 10:1, the base dark palette's
-   level); high contrast is full strength. */
+   raised surfaces in all four mode × contrast cells. Low contrast reuses Flat
+   Low's levels as neutral greys of the same luminance (dark: titles 14.6:1,
+   body 9.6:1 on a lifted #28292b ground; light: 11.6 and 7.1:1), so the two
+   themes read equally soft; high contrast is full strength. */
 
 /* Palette. `:not(.dark)` and `.dark` give these blocks the weight of the
    palette's own (0,3,0) blocks; coming later, they win. */
 :root[data-theme="terminal"]:not(.dark) {
-  --background: #f3f3f0;
-  --foreground: #3b3f45;
-  --card: #e9e9e5;
-  --card-foreground: #3b3f45;
-  --popover: #e9e9e5;
-  --popover-foreground: #3b3f45;
-  --secondary: #ecece8;
-  --secondary-foreground: #3b3f45;
-  --muted: #e9e9e5;
-  --muted-foreground: #63676e;
-  --accent: #ecece8;
-  --accent-foreground: #3b3f45;
-  --border: #d6d6d0;
-  --input: #d6d6d0;
-  --sidebar: #f3f3f0;
-  --sidebar-foreground: #3b3f45;
-  --sidebar-accent: #ecece8;
-  --sidebar-accent-foreground: #3b3f45;
-  --sidebar-border: #d6d6d0;
-  --color-surface-deep: #e9e9e5;
-  --color-surface-base: #f3f3f0;
-  --color-surface-elevated: #e9e9e5;
-  --color-border-subtle: #d6d6d0;
-  --color-text-primary: #3b3f45;
-  --color-text-muted: #63676e;
-  --color-text-disabled: #93979d;
-  --color-status-idle: #e9e9e5;
-  --contrast: #2a2d32;
-  --strong: #24272b;
-  --code-bg: #e9e9e5;
-  --code-inline-bg: #e9e9e5;
-  --table-header-bg: #e9e9e5;
-  --scrollbar-thumb: #c6c6bf;
-  --scrollbar-thumb-hover: #8f939a;
-  --float-edge: #c6c6bf;
+  --background: #f4f4f1;
+  --foreground: #515255;
+  --card: #ecece9;
+  --card-foreground: #515255;
+  --popover: #ecece9;
+  --popover-foreground: #515255;
+  --secondary: #f0f0ed;
+  --secondary-foreground: #515255;
+  --muted: #ecece9;
+  --muted-foreground: #6a6b6e;
+  --accent: #f0f0ed;
+  --accent-foreground: #515255;
+  --border: #dcdcd7;
+  --input: #dcdcd7;
+  --sidebar: #f4f4f1;
+  --sidebar-foreground: #515255;
+  --sidebar-accent: #f0f0ed;
+  --sidebar-accent-foreground: #515255;
+  --sidebar-border: #dcdcd7;
+  --color-surface-deep: #ecece9;
+  --color-surface-base: #f4f4f1;
+  --color-surface-elevated: #ecece9;
+  --color-border-subtle: #dcdcd7;
+  --color-text-primary: #515255;
+  --color-text-muted: #6a6b6e;
+  --color-text-disabled: #b5b5b2;
+  --color-status-idle: #ecece9;
+  --contrast: #313235;
+  --strong: #404144;
+  --code-bg: #ecece9;
+  --code-inline-bg: #ecece9;
+  --table-header-bg: #ecece9;
+  --scrollbar-thumb: #d6d6d3;
+  --scrollbar-thumb-hover: #bbbbb8;
+  --float-edge: #d6d6d3;
   /* Status colours: 4.5:1 or more on the background and raised surfaces, in low and high contrast. */
   --color-accent-teal: #0f7561;
   --color-accent-gold: #875d00;
@@ -54,45 +55,45 @@
 }
 
 :root[data-theme="terminal"].dark {
-  --background: #101114;
-  --foreground: #b7bbc2;
-  --card: #16181b;
-  --card-foreground: #b7bbc2;
-  --popover: #16181b;
-  --popover-foreground: #b7bbc2;
-  --secondary: #1a1c20;
-  --secondary-foreground: #b7bbc2;
-  --muted: #16181b;
-  --muted-foreground: #80858e;
-  --accent: #1a1c20;
-  --accent-foreground: #b7bbc2;
-  --border: #25282d;
-  --input: #25282d;
-  --sidebar: #101114;
-  --sidebar-foreground: #b7bbc2;
-  --sidebar-accent: #1a1c20;
-  --sidebar-accent-foreground: #b7bbc2;
-  --sidebar-border: #25282d;
-  --color-surface-deep: #101114;
-  --color-surface-base: #16181b;
-  --color-surface-elevated: #16181b;
-  --color-border-subtle: #25282d;
-  --color-text-primary: #b7bbc2;
-  --color-text-muted: #80858e;
-  --color-text-disabled: #555a62;
-  --color-status-idle: #16181b;
-  --contrast: #c9ccd2;
-  --strong: #d2d5da;
-  --code-bg: #16181b;
-  --code-inline-bg: #16181b;
-  --table-header-bg: #16181b;
-  --scrollbar-thumb: #30343a;
-  --scrollbar-thumb-hover: #5a5f68;
-  --float-edge: #30343a;
+  --background: #28292b;
+  --foreground: #d1d2d4;
+  --card: #303133;
+  --card-foreground: #d1d2d4;
+  --popover: #303133;
+  --popover-foreground: #d1d2d4;
+  --secondary: #343537;
+  --secondary-foreground: #d1d2d4;
+  --muted: #303133;
+  --muted-foreground: #a3a4a6;
+  --accent: #343537;
+  --accent-foreground: #d1d2d4;
+  --border: #454648;
+  --input: #454648;
+  --sidebar: #28292b;
+  --sidebar-foreground: #d1d2d4;
+  --sidebar-accent: #343537;
+  --sidebar-accent-foreground: #d1d2d4;
+  --sidebar-border: #454648;
+  --color-surface-deep: #28292b;
+  --color-surface-base: #303133;
+  --color-surface-elevated: #303133;
+  --color-border-subtle: #454648;
+  --color-text-primary: #d1d2d4;
+  --color-text-muted: #a3a4a6;
+  --color-text-disabled: #6f7072;
+  --color-status-idle: #2e2f31;
+  --contrast: #ffffff;
+  --strong: #ffffff;
+  --code-bg: #303133;
+  --code-inline-bg: #303133;
+  --table-header-bg: #303133;
+  --scrollbar-thumb: #454648;
+  --scrollbar-thumb-hover: #57585a;
+  --float-edge: #454648;
   --color-accent-teal: #41bcaa;
   --color-accent-gold: #dcb45a;
-  --color-accent-red: #e8665f;
-  --destructive: #e8665f;
+  --color-accent-red: #ee7a72;
+  --destructive: #ee7a72;
 }
 
 /* High contrast: stronger lines and text, at full-strength ink. It sets every
@@ -165,6 +166,8 @@
   --color-status-idle: #141619;
   --contrast: #ffffff;
   --strong: #eceef1;
+  --color-accent-red: #e8665f;
+  --destructive: #e8665f;
   --code-bg: #111316;
   --code-inline-bg: #111316;
   --table-header-bg: #111316;
