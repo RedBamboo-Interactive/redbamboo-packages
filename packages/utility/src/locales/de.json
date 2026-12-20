@@ -13,6 +13,8 @@
   "jumpToAnAppOrASection": "Zu einer App oder einem Bereich springen",
   "logOutOfTheCurrentAccount": "Vom aktuellen Konto abmelden",
   "mitLicense": "MIT-Lizenz",
+  "moveLeft": "Nach links verschieben",
+  "moveRight": "Nach rechts verschieben",
   "noAppsOrSectionsMatch": "Keine passenden Apps oder Bereiche gefunden.",
   "noCommandsFound": "Keine Befehle gefunden.",
   "open": "{v0} (geöffnet)",

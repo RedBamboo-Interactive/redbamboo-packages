@@ -13,6 +13,8 @@
   "jumpToAnAppOrASection": "Accéder à une application ou à une section",
   "logOutOfTheCurrentAccount": "Déconnecter le compte actuel",
   "mitLicense": "Licence MIT",
+  "moveLeft": "Déplacer à gauche",
+  "moveRight": "Déplacer à droite",
   "noAppsOrSectionsMatch": "Aucune application ni section trouvée.",
   "noCommandsFound": "Aucune commande trouvée.",
   "open": "{v0} (ouverte)",

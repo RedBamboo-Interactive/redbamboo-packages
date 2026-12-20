@@ -56,6 +56,14 @@
       "sourceHash": "f460538a482dca1f918c867cd375672f0e1b79a2574c794c6e7ccb8a704c4dab",
       "status": "machine-drafted"
     },
+    "moveLeft": {
+      "sourceHash": "c5b03d804d18274a045c4f7492bbdbfadc7001982d33e2d5a7a0bf6012f4e18f",
+      "status": "machine-drafted"
+    },
+    "moveRight": {
+      "sourceHash": "2bf1ed2f42932621be5fbcd7f0a7ab32638dd3c124d32800679718d8392c865f",
+      "status": "machine-drafted"
+    },
     "noAppsOrSectionsMatch": {
       "sourceHash": "66f44fa3c26262516af65d49119d3565b30a8cb715a6c04da4ce0097e082eceb",
       "status": "machine-drafted"
@@ -184,6 +192,14 @@
     "jumpToAnAppOrASection": "15fc45adc3415eee0ded80eff0a26a25e7ebd36fd546d2683d8053031f3f697b",
     "logOutOfTheCurrentAccount": "1e638a5c37b34b1abfb6515ae5ea29fb9c2d93e52374ce6e18da64267240fd33",
     "mitLicense": "f460538a482dca1f918c867cd375672f0e1b79a2574c794c6e7ccb8a704c4dab",
+    "moveLeft": {
+      "sourceHash": "c5b03d804d18274a045c4f7492bbdbfadc7001982d33e2d5a7a0bf6012f4e18f",
+      "status": "machine-drafted"
+    },
+    "moveRight": {
+      "sourceHash": "2bf1ed2f42932621be5fbcd7f0a7ab32638dd3c124d32800679718d8392c865f",
+      "status": "machine-drafted"
+    },
     "noAppsOrSectionsMatch": "66f44fa3c26262516af65d49119d3565b30a8cb715a6c04da4ce0097e082eceb",
     "noCommandsFound": "65839be2899119330a3c6a0c1f21b96fdf4ca5592b52db041a196b5807046918",
     "open": "80acafc6493e589553d18f665a460d12cf8843034ecce3660e946b40786a490c",
@@ -271,6 +287,14 @@
     },
     "mitLicense": {
       "sourceHash": "f460538a482dca1f918c867cd375672f0e1b79a2574c794c6e7ccb8a704c4dab",
+      "status": "machine-drafted"
+    },
+    "moveLeft": {
+      "sourceHash": "c5b03d804d18274a045c4f7492bbdbfadc7001982d33e2d5a7a0bf6012f4e18f",
+      "status": "machine-drafted"
+    },
+    "moveRight": {
+      "sourceHash": "2bf1ed2f42932621be5fbcd7f0a7ab32638dd3c124d32800679718d8392c865f",
       "status": "machine-drafted"
     },
     "noAppsOrSectionsMatch": {

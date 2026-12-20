@@ -13,6 +13,8 @@
   "jumpToAnAppOrASection": "Jump to an app or a section",
   "logOutOfTheCurrentAccount": "Log out of the current account",
   "mitLicense": "MIT License",
+  "moveLeft": "Move left",
+  "moveRight": "Move right",
   "noAppsOrSectionsMatch": "No apps or sections match.",
   "noCommandsFound": "No commands found.",
   "open": "{v0} (open)",

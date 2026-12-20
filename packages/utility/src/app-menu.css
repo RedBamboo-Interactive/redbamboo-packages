@@ -1,7 +1,7 @@
 /* ── Dropdown app switcher ──────────────────────────────────────────── */
 
 /* A row's pin toggle shows on hover, keyboard highlight or focus; a pinned
-   app keeps its pin visible. Touch has no hover, so there it stays visible. */
+   app keeps its pin visible. */
 .app-menu-pin-toggle {
   opacity: 0;
 }
@@ -13,13 +13,12 @@
   opacity: 1;
 }
 
-@media (hover: none) {
+/* Touch has no hover to reveal it, and a pin on every row is noise: rows show
+   icon, name and status only. Pinning there is a long-press on the row, which
+   opens the context sheet. */
+@media (hover: none), (pointer: coarse) {
   .app-menu-pin-toggle {
-    opacity: 0.6;
-  }
-
-  .app-menu-pin-toggle[data-pinned] {
-    opacity: 1;
+    display: none;
   }
 }
 
@@ -28,4 +27,25 @@
 .app-pin:not(:disabled):hover .app-menu-tile__bg,
 .app-pin[data-active] .app-menu-tile__bg {
   opacity: 0.3;
+}
+
+/* Touch reorder of the dropdown's pin row: a held pin lifts, a dragged one
+   follows the finger above its neighbours. No callout or selection on hold. */
+.app-menu-pins .app-pin {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform 120ms ease-out;
+}
+
+.app-menu-pins .app-pin[data-drag="armed"] {
+  transform: scale(1.12);
+}
+
+.app-menu-pins .app-pin[data-drag="dragging"] {
+  z-index: 20;
+  transition: none;
+  /* The tile's tint is translucent; back it so the pin it passes over doesn't show through. */
+  background-color: var(--color-popover);
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.35));
 }

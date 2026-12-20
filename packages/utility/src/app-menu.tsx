@@ -3,6 +3,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import {
   cn,
   DialogSearchField,
+  LONG_PRESS_MOVE_TOLERANCE,
+  LONG_PRESS_MS,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -13,11 +15,13 @@ import {
   appGroupId,
   groupApps,
   isGroupOpen,
+  movePinned,
   reorderWithinGroup,
   resolvePinnedApps,
   searchSwitcher,
   splitAtMatch,
   stepHighlight,
+  stepPinned,
   toggleCollapsedGroup,
   togglePinned,
   APP_GROUPS,
@@ -108,17 +112,34 @@ function Highlighted({ text, match }: { text: string; match: TextMatch | null })
   )
 }
 
+/** How a pin in the dropdown's pin row looks while a touch gesture holds or drags it. */
+interface PinDragView {
+  /** Held long enough to drag: lifted. Dragging: follows the finger by `offset`. */
+  phase?: "armed" | "dragging"
+  offset?: { x: number; y: number }
+  /** Where the dragged pin would land, shown on this pin. */
+  indicator?: "before" | "after" | null
+  onPointerDown?: (event: React.PointerEvent<HTMLButtonElement>) => void
+}
+
 /** A pinned app as an icon button: the dropdown's pin row and the header bar share it. */
 function PinnedAppButton({
   app,
   size,
   onSelect,
   onUnpin,
+  onMoveLeft,
+  onMoveRight,
+  drag,
 }: {
   app: SwitcherApp
   size: "sm" | "md"
   onSelect: () => void
   onUnpin?: () => void
+  /** Context items that move the pin one place, the non-drag way to reorder. */
+  onMoveLeft?: () => void
+  onMoveRight?: () => void
+  drag?: PinDragView
 }) {
   const { t: uiText } = useUiText()
   const ref = useRef<HTMLButtonElement>(null)
@@ -131,9 +152,12 @@ function PinnedAppButton({
         icon: "ph-bold ph-arrow-square-out",
         run: open,
       }] : []),
+      ...(onMoveLeft ? [{ id: "app-menu-pin-move-left", label: uiText("moveLeft"), icon: "ph-bold ph-arrow-left", run: onMoveLeft }] : []),
+      ...(onMoveRight ? [{ id: "app-menu-pin-move-right", label: uiText("moveRight"), icon: "ph-bold ph-arrow-right", run: onMoveRight }] : []),
       ...(onUnpin ? [{ id: "app-menu-unpin", label: uiText("unpinFromHeader"), icon: "ph-bold ph-push-pin-slash", run: onUnpin }] : []),
     ]
   })
+  const dragging = drag?.phase === "dragging"
   return (
     <button
       ref={ref}
@@ -141,16 +165,255 @@ function PinnedAppButton({
       data-slot="app-pin"
       data-app-id={app.id}
       data-active={app.active || undefined}
+      data-drag={drag?.phase}
       aria-label={app.active ? uiText("open", { v0: app.name }) : uiText("open2", { v0: app.name })}
       aria-current={app.active ? "page" : undefined}
       title={pinTitle(app)}
       disabled={app.disabled}
       onClick={onSelect}
+      onPointerDown={drag?.onPointerDown}
+      style={dragging && drag.offset
+        ? { transform: `translate(${drag.offset.x}px, ${drag.offset.y}px) scale(1.12)` }
+        : undefined}
       className="app-pin relative shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
     >
+      {drag?.indicator && (
+        <span
+          aria-hidden
+          data-slot="app-pin-drop-indicator"
+          className={cn(
+            "absolute inset-y-0.5 z-10 w-0.5 rounded-full bg-primary",
+            drag.indicator === "before" ? "-left-1" : "-right-1",
+          )}
+        />
+      )}
       <AppTile icon={app.icon} color={app.color} size={size} />
       <BadgePill app={app} floating />
     </button>
+  )
+}
+
+/** The move-left and move-right handlers for each pin, where the move is possible. */
+function pinMoves(pinnedIds: readonly string[], shown: readonly SwitcherApp[], onPinnedChange?: (ids: string[]) => void) {
+  const shownIds = shown.map((app) => app.id)
+  return (id: string) => {
+    if (!onPinnedChange) return {}
+    const left = stepPinned(pinnedIds, shownIds, id, -1)
+    const right = stepPinned(pinnedIds, shownIds, id, 1)
+    return {
+      onMoveLeft: left ? () => onPinnedChange(left) : undefined,
+      onMoveRight: right ? () => onPinnedChange(right) : undefined,
+    }
+  }
+}
+
+// ── Touch reorder of the dropdown's pin row ──────────────────────────────────
+//
+// One finger on a pin can mean four things. The timing keeps them apart and
+// never races the context-menu host's own long-press (LONG_PRESS_MS, with
+// LONG_PRESS_MOVE_TOLERANCE of slack):
+//
+//   0 .. PIN_DRAG_ARM_MS         moving past the tolerance is a scroll: the gesture is dropped.
+//   PIN_DRAG_ARM_MS .. window end the pin lifts; moving past the tolerance starts a drag. That
+//                                same move also cancels the host's long-press timer, which uses
+//                                the same tolerance, so the sheet cannot open during a drag.
+//   window end .. LONG_PRESS_MS  the pin settles back; the host opens its sheet at LONG_PRESS_MS.
+//   release without moving       a click, which opens the app as before.
+//
+// The window ends PIN_DRAG_GUARD_MS before the host's timer so a move landing at the same instant
+// as the sheet cannot start a drag under it. A platform long-press (Android's contextmenu, which
+// can come before 500 ms) also ends the window: the host opens the sheet from it.
+const PIN_DRAG_ARM_MS = 150
+const PIN_DRAG_GUARD_MS = 40
+const PIN_DRAG_WINDOW_END_MS = LONG_PRESS_MS - PIN_DRAG_GUARD_MS
+/** After a drop, the click a browser may still send is not an open. */
+const PIN_DRAG_CLICK_SUPPRESS_MS = 400
+
+interface PinDropTarget {
+  id: string
+  position: "before" | "after"
+}
+
+interface PinGesture {
+  pointerId: number
+  id: string
+  start: { x: number; y: number }
+  phase: "pending" | "armed" | "dragging"
+  target: PinDropTarget | null
+  timers: number[]
+  cleanup: () => void
+}
+
+/** The pin nearest the finger, and which side of it the dragged pin would land. */
+function pinDropTargetAt(container: HTMLElement, sourceId: string, x: number, y: number): PinDropTarget | null {
+  let best: PinDropTarget | null = null
+  let bestDistance = Infinity
+  for (const pin of Array.from(container.querySelectorAll<HTMLElement>('[data-slot="app-pin"]'))) {
+    const id = pin.dataset.appId
+    if (!id || id === sourceId) continue
+    const rect = pin.getBoundingClientRect()
+    const centerX = rect.left + rect.width / 2
+    const centerY = rect.top + rect.height / 2
+    const distance = Math.hypot(x - centerX, y - centerY)
+    if (distance < bestDistance) {
+      bestDistance = distance
+      best = { id, position: x < centerX ? "before" : "after" }
+    }
+  }
+  return best
+}
+
+/** The dropdown's pin row. On touch, hold a pin and move it to reorder. */
+function PinTray({
+  pinnedApps,
+  pinnedIds,
+  onPinnedChange,
+  onOpen,
+}: {
+  pinnedApps: SwitcherApp[]
+  pinnedIds: string[]
+  onPinnedChange?: (ids: string[]) => void
+  onOpen: (app: SwitcherApp) => void
+}) {
+  const { t: uiText } = useUiText()
+  const containerRef = useRef<HTMLDivElement>(null)
+  const gestureRef = useRef<PinGesture | null>(null)
+  const suppressClickUntil = useRef(0)
+  const [view, setView] = useState<{ id: string; phase: "armed" | "dragging"; offset: { x: number; y: number }; target: PinDropTarget | null } | null>(null)
+  const latest = useRef({ pinnedIds, onPinnedChange })
+  latest.current = { pinnedIds, onPinnedChange }
+  const movesFor = pinMoves(pinnedIds, pinnedApps, onPinnedChange)
+  const canDrag = !!onPinnedChange && pinnedApps.length > 1
+
+  const endGesture = useCallback(() => {
+    const gesture = gestureRef.current
+    if (!gesture) return
+    gestureRef.current = null
+    gesture.timers.forEach((timer) => window.clearTimeout(timer))
+    gesture.cleanup()
+    setView(null)
+  }, [])
+
+  useEffect(() => endGesture, [endGesture])
+
+  // Once a pin is lifted the finger's moves are the drag's, not a scroll of the list. Only a
+  // non-passive touchmove can say so, and only before the browser has started scrolling, which
+  // the pending phase guarantees by dropping the gesture on any earlier move.
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const onTouchMove = (event: TouchEvent) => {
+      const phase = gestureRef.current?.phase
+      if ((phase === "armed" || phase === "dragging") && event.cancelable) event.preventDefault()
+    }
+    container.addEventListener("touchmove", onTouchMove, { passive: false })
+    return () => container.removeEventListener("touchmove", onTouchMove)
+  }, [])
+
+  const startGesture = (app: SwitcherApp) => (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType !== "touch" || !event.isPrimary || !canDrag || app.disabled) return
+    endGesture()
+    const pointerId = event.pointerId
+    const start = { x: event.clientX, y: event.clientY }
+
+    const onMove = (move: PointerEvent) => {
+      const gesture = gestureRef.current
+      if (!gesture || move.pointerId !== pointerId) return
+      const offset = { x: move.clientX - start.x, y: move.clientY - start.y }
+      const moved = Math.hypot(offset.x, offset.y) > LONG_PRESS_MOVE_TOLERANCE
+      if (gesture.phase === "pending") {
+        if (moved) endGesture()
+        return
+      }
+      if (gesture.phase === "armed") {
+        if (!moved) return
+        gesture.phase = "dragging"
+      }
+      const container = containerRef.current
+      const target = container ? pinDropTargetAt(container, gesture.id, move.clientX, move.clientY) : null
+      gesture.target = target && movePinned(latest.current.pinnedIds, gesture.id, target.id, target.position) ? target : null
+      setView({ id: gesture.id, phase: "dragging", offset, target: gesture.target })
+    }
+    const onUp = (up: PointerEvent) => {
+      const gesture = gestureRef.current
+      if (!gesture || up.pointerId !== pointerId) return
+      if (gesture.phase === "dragging") {
+        suppressClickUntil.current = performance.now() + PIN_DRAG_CLICK_SUPPRESS_MS
+        const { pinnedIds: ids, onPinnedChange: change } = latest.current
+        const next = gesture.target ? movePinned(ids, gesture.id, gesture.target.id, gesture.target.position) : null
+        if (next) change?.(next)
+      }
+      endGesture()
+    }
+    const onCancel = (cancel: PointerEvent) => {
+      if (cancel.pointerId === pointerId) endGesture()
+    }
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", onUp)
+    window.addEventListener("pointercancel", onCancel)
+
+    const gesture: PinGesture = {
+      pointerId,
+      id: app.id,
+      start,
+      phase: "pending",
+      target: null,
+      timers: [],
+      cleanup: () => {
+        window.removeEventListener("pointermove", onMove)
+        window.removeEventListener("pointerup", onUp)
+        window.removeEventListener("pointercancel", onCancel)
+      },
+    }
+    gesture.timers.push(
+      window.setTimeout(() => {
+        if (gestureRef.current !== gesture || gesture.phase !== "pending") return
+        gesture.phase = "armed"
+        setView({ id: app.id, phase: "armed", offset: { x: 0, y: 0 }, target: null })
+      }, PIN_DRAG_ARM_MS),
+      // Still holding without a drag: the press is the host's long-press now.
+      window.setTimeout(() => {
+        if (gestureRef.current === gesture && gesture.phase !== "dragging") endGesture()
+      }, PIN_DRAG_WINDOW_END_MS),
+    )
+    gestureRef.current = gesture
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      role="group"
+      aria-label={uiText("pinnedApps")}
+      data-slot="app-menu-pins"
+      data-reordering={view?.phase === "dragging" || undefined}
+      onContextMenu={(event) => {
+        // A drag owns the finger: a late platform long-press must not open the sheet under it.
+        // Before the drag starts, the long-press wins and the host opens the sheet.
+        if (gestureRef.current?.phase === "dragging") event.preventDefault()
+        else endGesture()
+      }}
+      className="app-menu-pins flex flex-wrap gap-1.5 px-1 pt-1 pb-0.5"
+    >
+      {pinnedApps.map((app) => (
+        <PinnedAppButton
+          key={app.id}
+          app={app}
+          size="md"
+          onSelect={() => {
+            if (performance.now() < suppressClickUntil.current) return
+            onOpen(app)
+          }}
+          onUnpin={onPinnedChange ? () => onPinnedChange(togglePinned(pinnedIds, app.id)) : undefined}
+          {...movesFor(app.id)}
+          drag={{
+            phase: view?.id === app.id ? view.phase : undefined,
+            offset: view?.id === app.id ? view.offset : undefined,
+            indicator: view?.target?.id === app.id ? view.target.position : null,
+            onPointerDown: canDrag ? startGesture(app) : undefined,
+          }}
+        />
+      ))}
+    </div>
   )
 }
 
@@ -242,7 +505,7 @@ function AppRow({
   useContextTarget(rowRef, () => onTogglePin
     ? [{
         id: "app-menu-pin",
-        label: pinned ? "Unpin from header" : "Pin to header",
+        label: pinned ? uiText("unpinFromHeader") : uiText("pinToHeader"),
         icon: pinned ? "ph-bold ph-push-pin-slash" : "ph-bold ph-push-pin",
         run: onTogglePin,
       }]
@@ -741,17 +1004,7 @@ function AppMenu({
           ) : (
             <>
               {showPinRow && pinnedApps.length > 0 && (
-                <div role="group" aria-label={uiText("pinnedApps")} data-slot="app-menu-pins" className="flex flex-wrap gap-1.5 px-1 pt-1 pb-0.5">
-                  {pinnedApps.map((app) => (
-                    <PinnedAppButton
-                      key={app.id}
-                      app={app}
-                      size="md"
-                      onSelect={() => openApp(app)}
-                      onUnpin={onPinnedChange ? () => togglePin(app.id) : undefined}
-                    />
-                  ))}
-                </div>
+                <PinTray pinnedApps={pinnedApps} pinnedIds={pinnedIds} onPinnedChange={onPinnedChange} onOpen={openApp} />
               )}
               {groups.map((group) => {
                 const groupOpen = isGroupOpen(group.id, collapsedGroups, activeGroupId)
@@ -784,7 +1037,7 @@ export interface AppHeaderPinsProps {
   /** All switcher apps; the pinned ones are picked out in pin order. */
   apps: SwitcherApp[]
   pinnedIds: string[]
-  /** When provided, a pin's context menu offers "Unpin from header". */
+  /** When provided, a pin's context menu offers "Unpin from header" and moving it left or right. */
   onPinnedChange?: (ids: string[]) => void
 }
 
@@ -793,6 +1046,7 @@ function AppHeaderPins({ apps, pinnedIds, onPinnedChange }: AppHeaderPinsProps) 
   const { t: uiText } = useUiText()
   const pinned = useMemo(() => resolvePinnedApps(apps, pinnedIds), [apps, pinnedIds])
   if (pinned.length === 0) return null
+  const movesFor = pinMoves(pinnedIds, pinned, onPinnedChange)
   return (
     <div data-slot="app-header-pins" role="group" aria-label={uiText("pinnedApps")} className="app-header-pins flex shrink-0 items-center gap-1.5">
       <span aria-hidden className="mr-1.5 h-4 w-px shrink-0 bg-border/60" />
@@ -803,6 +1057,7 @@ function AppHeaderPins({ apps, pinnedIds, onPinnedChange }: AppHeaderPinsProps) 
           size="sm"
           onSelect={() => selectApp(app)}
           onUnpin={onPinnedChange ? () => onPinnedChange(togglePinned(pinnedIds, app.id)) : undefined}
+          {...movesFor(app.id)}
         />
       ))}
       <span aria-hidden className="ml-1.5 h-4 w-px shrink-0 bg-border/60" />
