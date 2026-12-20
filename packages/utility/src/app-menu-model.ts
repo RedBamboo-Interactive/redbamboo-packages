@@ -217,6 +217,40 @@ export function resolvePinnedApps<T extends { id: string }>(apps: readonly T[], 
   return pinned
 }
 
+/**
+ * The pins after dropping `sourceId` before or after `targetId`. Pins for apps
+ * that aren't listed keep their place relative to the others. Returns null when
+ * either id isn't pinned, they are the same, or nothing would change.
+ */
+export function movePinned(
+  pinnedIds: readonly string[],
+  sourceId: string,
+  targetId: string,
+  position: "before" | "after",
+): string[] | null {
+  if (sourceId === targetId || !pinnedIds.includes(sourceId) || !pinnedIds.includes(targetId)) return null
+  const rest = pinnedIds.filter((id) => id !== sourceId)
+  const at = rest.indexOf(targetId) + (position === "after" ? 1 : 0)
+  const next = [...rest.slice(0, at), sourceId, ...rest.slice(at)]
+  return next.every((id, index) => id === pinnedIds[index]) ? null : next
+}
+
+/**
+ * The pins after moving `id` one place left (-1) or right (1) among the pins
+ * shown (`shownIds`, in pin order). Null at either end or for an unknown id.
+ */
+export function stepPinned(
+  pinnedIds: readonly string[],
+  shownIds: readonly string[],
+  id: string,
+  direction: -1 | 1,
+): string[] | null {
+  const index = shownIds.indexOf(id)
+  const neighbour = index === -1 ? undefined : shownIds[index + direction]
+  if (neighbour === undefined) return null
+  return movePinned(pinnedIds, id, neighbour, direction === -1 ? "before" : "after")
+}
+
 /** Folds or unfolds a group. */
 export function toggleCollapsedGroup(collapsedIds: readonly string[], groupId: string): string[] {
   return collapsedIds.includes(groupId)

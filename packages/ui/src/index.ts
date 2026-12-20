@@ -232,6 +232,8 @@ export {
   getContextMenuConfig,
   getContextMenuProviders,
   isContextMenuSeparator,
+  LONG_PRESS_MOVE_TOLERANCE,
+  LONG_PRESS_MS,
   normalizeContextMenuEntries,
   registerBuiltinContextMenuProviders,
   registerContextMenuProvider,

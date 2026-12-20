@@ -5,12 +5,14 @@ import {
   groupApps,
   isGroupOpen,
   matchText,
+  movePinned,
   reorderWithinGroup,
   resolvePinnedApps,
   pinTitle,
   searchSwitcher,
   splitAtMatch,
   stepHighlight,
+  stepPinned,
   toggleCollapsedGroup,
   togglePinned,
 } from "./app-menu-model.ts"
@@ -124,6 +126,30 @@ test("pins toggle in and out, resolve in pin order and skip apps that are gone",
     ["ops", "alpha"],
   )
   assert.deepEqual(resolvePinnedApps(apps, []), [])
+})
+
+test("a dragged pin lands before or after its target and pins of missing apps keep their place", () => {
+  assert.deepEqual(movePinned(["a", "b", "c"], "c", "a", "before"), ["c", "a", "b"])
+  assert.deepEqual(movePinned(["a", "b", "c"], "a", "c", "after"), ["b", "c", "a"])
+  assert.deepEqual(movePinned(["a", "b", "c"], "a", "c", "before"), ["b", "a", "c"])
+  assert.deepEqual(movePinned(["a", "gone", "b"], "b", "a", "before"), ["b", "a", "gone"])
+  // Dropping beside itself, on itself, or with an id that isn't pinned changes nothing.
+  assert.equal(movePinned(["a", "b", "c"], "a", "b", "before"), null)
+  assert.equal(movePinned(["a", "b", "c"], "b", "a", "after"), null)
+  assert.equal(movePinned(["a", "b"], "a", "a", "after"), null)
+  assert.equal(movePinned(["a", "b"], "x", "a", "before"), null)
+  assert.equal(movePinned(["a", "b"], "a", "x", "before"), null)
+})
+
+test("move left and right step over the shown pins only, and stop at the ends", () => {
+  const pinned = ["a", "gone", "b", "c"]
+  const shown = ["a", "b", "c"]
+  assert.deepEqual(stepPinned(pinned, shown, "b", -1), ["b", "a", "gone", "c"])
+  assert.deepEqual(stepPinned(pinned, shown, "b", 1), ["a", "gone", "c", "b"])
+  assert.deepEqual(stepPinned(pinned, shown, "a", 1), ["gone", "b", "a", "c"])
+  assert.equal(stepPinned(pinned, shown, "a", -1), null)
+  assert.equal(stepPinned(pinned, shown, "c", 1), null)
+  assert.equal(stepPinned(pinned, shown, "gone", 1), null)
 })
 
 test("folded groups stay folded except the one holding the open app", () => {
