@@ -28,6 +28,14 @@ export const DOCK_WINDOW_TIMEOUT = 30_000
 export const DOCK_GRANT_TIMEOUT = 25_000
 /** A receiver accepts a grant only this soon after it arrived: always inside the source's wait. */
 export const DOCK_ACCEPT_LIMIT = 20_000
+/**
+ * A native drag never lasts longer: past it the source counts the drag as over
+ * even if its dragend never came (its element left the document mid-drag), so
+ * the window takes incoming panels again.
+ */
+export const DOCK_DRAG_LIMIT = 60_000
+/** Offers kept at once (granted ones waiting for their window, window offers not claimed yet). */
+const MAX_OFFERS = 16
 
 const MAX_ID = 128
 const MAX_TOKEN = 80
@@ -52,9 +60,13 @@ export interface DockTransferGrant {
 }
 
 export interface DockTransferHooks {
-  /** Read when the grant goes out: the owner's JSON payload for the receiving window. */
+  /**
+   * Read once, when the offer is made (drag start, Open in new window): the
+   * owner's JSON payload for the receiving window. What the source shows later
+   * does not change what moves.
+   */
   payload?: () => unknown
-  /** The receiving window docked the panel: remove it here. */
+  /** The receiving window docked the panel: remove it here. Bind it to what was offered, not to the latest. */
   onMoved: () => void
 }
 
@@ -66,9 +78,12 @@ type Timer = ReturnType<typeof setTimeout>
 type Address = { source: string; token: string; id: string }
 
 interface Offer {
+  kind: "drag" | "window"
   address: Address
   panel: DockTransferPanel
-  hooks: DockTransferHooks
+  /** The payload as it was when the offer was made, serialized. */
+  payload?: string
+  onMoved: () => void
   /** The one window it was granted to. */
   target?: string
   expiry?: Timer
@@ -81,6 +96,13 @@ interface Pending {
   id?: string
   accept: DockTransferAccept
   expiry?: Timer
+}
+
+/** A timer that never keeps a process alive on its own (node tests); a plain timer in browsers. */
+export function backgroundTimer(run: () => void, after: number): Timer {
+  const timer = setTimeout(run, after)
+  ;(timer as { unref?: () => void }).unref?.()
+  return timer
 }
 
 function text(value: unknown, max: number): value is string {
@@ -117,9 +139,16 @@ export function isDockTransferToken(value: unknown): value is string {
 }
 
 export class DockPanelTransfer {
-  /** The drag or window offer this window made; one at a time. */
-  private offer: Offer | null = null
+  /**
+   * Every live offer, by token. A drag offer lives while its drag does and a
+   * little after; a window offer until its window claims it; a granted offer
+   * until its window confirms. A newer offer never ends an older one.
+   */
+  private offers = new Map<string, Offer>()
+  /** The offer of the native drag under way here, if any. */
+  private dragOffer: Offer | null = null
   private dragging = false
+  private dragLimit: Timer | undefined
   /** Panels other windows are dragging, by token: what their hover indicator shows here. */
   private announced = new Map<string, Address & { panel: DockTransferPanel }>()
   private pending: Pending | null = null
@@ -140,8 +169,10 @@ export class DockPanelTransfer {
 
   /** Starts a native drag offer. Writes only the opaque address into the drag data. */
   startDrag(data: DataTransfer, panel: DockTransferPanel, hooks: DockTransferHooks): boolean {
-    if (!text(panel.id, MAX_ID)) return false
-    const address = this.replaceOffer(panel, hooks)
+    if (this.dragging) this.endDrag()
+    const offer = this.makeOffer("drag", panel, hooks)
+    if (!offer) return false
+    const { address } = offer
     // Nothing the browser put there by default (an image's address) travels with the panel.
     data.clearData?.()
     data.setData(DOCK_PANEL_MIME, JSON.stringify(address))
@@ -149,17 +180,22 @@ export class DockPanelTransfer {
     // names the token, so another window can find the announcement below.
     data.setData(OFFER_TYPE + address.token, "")
     data.effectAllowed = "move"
+    this.dragOffer = offer
     this.dragging = true
+    clearTimeout(this.dragLimit)
+    this.dragLimit = backgroundTimer(() => this.endDrag(), DOCK_DRAG_LIMIT)
     this.post({ kind: "announce", ...address, ...describe(panel) })
     return true
   }
 
   /** The drag ended here (dropped, cancelled, or released over another window). */
   endDrag(): void {
+    clearTimeout(this.dragLimit)
     if (!this.dragging) return
     this.dragging = false
-    const offer = this.offer
-    if (!offer) return
+    const offer = this.dragOffer
+    this.dragOffer = null
+    if (!offer || !this.offers.has(offer.address.token)) return
     this.post({ kind: "withdrawn", ...offer.address })
     // A drop in another window sends its request around now; give it time.
     if (!offer.target) this.expire(offer, DOCK_DRAG_TIMEOUT)
@@ -172,40 +208,57 @@ export class DockPanelTransfer {
 
   /** Offers a panel to a window about to open. Returns the token that window claims with. */
   offerWindow(panel: DockTransferPanel, hooks: DockTransferHooks): string | null {
-    if (!text(panel.id, MAX_ID)) return null
     if (this.dragging) this.endDrag()
-    const offer = this.replaceOffer(panel, hooks)
-    this.expire(this.offer!, DOCK_WINDOW_TIMEOUT)
-    return offer.token
+    const offer = this.makeOffer("window", panel, hooks)
+    if (!offer) return null
+    this.expire(offer, DOCK_WINDOW_TIMEOUT)
+    return offer.address.token
   }
 
-  /** Forgets an offer that will never be claimed (the window did not open). */
+  /** Forgets an offer that will never be claimed (the window did not open). Granted offers stay. */
   withdraw(token: string): void {
-    const offer = this.offer
-    if (!offer || offer.address.token !== token) return
-    if (this.dragging) this.post({ kind: "withdrawn", ...offer.address })
-    this.clearOffer()
+    const offer = this.offers.get(token)
+    if (!offer || offer.target) return
+    if (offer === this.dragOffer) {
+      this.post({ kind: "withdrawn", ...offer.address })
+      this.dragOffer = null
+      this.dragging = false
+      clearTimeout(this.dragLimit)
+    }
+    this.forget(offer)
   }
 
-  private replaceOffer(panel: DockTransferPanel, hooks: DockTransferHooks): Address {
-    if (this.offer && this.dragging) this.post({ kind: "withdrawn", ...this.offer.address })
-    this.clearOffer()
-    const address = { source: this.windowId, token: this.newToken(), id: panel.id }
-    this.offer = { address, panel, hooks }
-    return address
+  /** Makes an offer, its payload read now. Null when it cannot travel (bad id, payload over the cap). */
+  private makeOffer(kind: Offer["kind"], panel: DockTransferPanel, hooks: DockTransferHooks): Offer | null {
+    if (!text(panel.id, MAX_ID)) return null
+    let payload: string | undefined
+    try {
+      const value = hooks.payload?.()
+      payload = value === undefined ? undefined : JSON.stringify(value)
+    } catch {
+      return null
+    }
+    if (payload !== undefined && payload.length > DOCK_PAYLOAD_LIMIT) return null
+    // Bounded: the oldest offer that no window has been granted goes first.
+    if (this.offers.size >= MAX_OFFERS) {
+      const oldest = [...this.offers.values()].find((entry) => !entry.target && entry !== this.dragOffer)
+      if (!oldest) return null
+      this.forget(oldest)
+    }
+    const offer: Offer = { kind, address: { source: this.windowId, token: this.newToken(), id: panel.id }, panel, payload, onMoved: hooks.onMoved }
+    if (!isDockTransferToken(offer.address.token) || this.offers.has(offer.address.token)) return null
+    this.offers.set(offer.address.token, offer)
+    return offer
   }
 
   private expire(offer: Offer, after: number) {
     clearTimeout(offer.expiry)
-    offer.expiry = setTimeout(() => {
-      if (this.offer === offer) this.clearOffer()
-    }, after)
+    offer.expiry = backgroundTimer(() => this.forget(offer), after)
   }
 
-  private clearOffer() {
-    if (this.offer) clearTimeout(this.offer.expiry)
-    this.offer = null
-    this.dragging = false
+  private forget(offer: Offer) {
+    clearTimeout(offer.expiry)
+    if (this.offers.get(offer.address.token) === offer) this.offers.delete(offer.address.token)
   }
 
   // --- receiver -----------------------------------------------------------
@@ -253,14 +306,17 @@ export class DockPanelTransfer {
   private await(pending: Pending, after: number) {
     if (this.pending) clearTimeout(this.pending.expiry)
     this.pending = pending
-    pending.expiry = setTimeout(() => {
+    pending.expiry = backgroundTimer(() => {
       if (this.pending === pending) this.pending = null
     }, after)
   }
 
   dispose(): void {
-    if (this.offer && this.dragging) this.post({ kind: "withdrawn", ...this.offer.address })
-    this.clearOffer()
+    if (this.dragOffer && this.dragging) this.post({ kind: "withdrawn", ...this.dragOffer.address })
+    this.dragging = false
+    this.dragOffer = null
+    clearTimeout(this.dragLimit)
+    for (const offer of [...this.offers.values()]) this.forget(offer)
     if (this.pending) clearTimeout(this.pending.expiry)
     this.pending = null
     this.announced.clear()
@@ -309,26 +365,25 @@ export class DockPanelTransfer {
 
   private onClaim(data: Record<string, unknown>) {
     const { token, target } = data
-    const offer = this.offer
-    if (!offer || this.dragging || !isDockTransferToken(token) || !text(target, MAX_TOKEN)) return
-    if (offer.address.token !== token || target === this.windowId) return
-    this.onRequest(offer.address, target)
+    if (!isDockTransferToken(token) || !text(target, MAX_TOKEN) || target === this.windowId) return
+    const offer = this.offers.get(token)
+    // Only a window offer is claimed by its token alone; a drag offer needs the drop's full address.
+    if (offer?.kind === "window") this.grant(offer, target)
   }
 
   private onRequest(address: Address, target: string) {
-    const offer = this.offer
-    if (address.source !== this.windowId || !offer || !same(offer.address, address) || offer.target) return
-    let payload: string | undefined
-    try {
-      const value = offer.hooks.payload?.()
-      payload = value === undefined ? undefined : JSON.stringify(value)
-    } catch {
-      return
-    }
-    if (payload !== undefined && payload.length > DOCK_PAYLOAD_LIMIT) return
+    if (address.source !== this.windowId) return
+    const offer = this.offers.get(address.token)
+    if (offer?.kind === "drag" && same(offer.address, address)) this.grant(offer, target)
+  }
+
+  /** Grants an offer to one window, once: the payload as it was when offered. */
+  private grant(offer: Offer, target: string) {
+    if (offer.target) return
     offer.target = target
     this.expire(offer, DOCK_GRANT_TIMEOUT)
-    this.post({ kind: "grant", ...address, target, ...describe(offer.panel), ...(payload !== undefined ? { payload } : {}) })
+    const { payload } = offer
+    this.post({ kind: "grant", ...offer.address, target, ...describe(offer.panel), ...(payload !== undefined ? { payload } : {}) })
   }
 
   private onGrant(address: Address, target: string, data: Record<string, unknown>) {
@@ -353,10 +408,17 @@ export class DockPanelTransfer {
   }
 
   private onAccepted(address: Address, target: string) {
-    const offer = this.offer
-    if (address.source !== this.windowId || !offer || !same(offer.address, address) || offer.target !== target) return
-    this.clearOffer()
-    offer.hooks.onMoved()
+    if (address.source !== this.windowId) return
+    const offer = this.offers.get(address.token)
+    if (!offer || !same(offer.address, address) || offer.target !== target) return
+    this.forget(offer)
+    // The panel is gone from here: its drag is over, whether or not its element still gets dragend.
+    if (offer === this.dragOffer) {
+      this.dragOffer = null
+      this.dragging = false
+      clearTimeout(this.dragLimit)
+    }
+    try { offer.onMoved() } catch { /* the owner's failure moves nothing back */ }
   }
 }
 
@@ -370,10 +432,16 @@ export function withDockTransferClaim(path: string, token: string, base: string)
 type TransferWindow = Pick<Window, "location" | "history"> & {
   BroadcastChannel?: typeof BroadcastChannel
   crypto?: Pick<Crypto, "randomUUID">
+  sessionStorage?: Pick<Storage, "getItem" | "setItem">
 }
 
 const windowTransfers = new WeakMap<object, DockPanelTransfer | null>()
-const claimedWindows = new WeakMap<object, string | null>()
+/** The claim each window's address carried, read once (the address no longer has it). */
+const addressClaims = new WeakMap<object, string | null>()
+/** Claims spent in each window, for when its session storage is unavailable. */
+const spentInWindow = new WeakMap<object, Set<string>>()
+const SPENT_KEY = "redbamboo:dock:spent-claims"
+const MAX_SPENT = 32
 
 /** This window's transfer, shared by every dock in it; null where the browser lacks a channel. */
 export function windowPanelTransfer(view: TransferWindow | null | undefined): DockPanelTransfer | null {
@@ -393,22 +461,56 @@ export function windowPanelTransfer(view: TransferWindow | null | undefined): Do
   return transfer
 }
 
+function spentClaims(view: TransferWindow): string[] {
+  try {
+    const stored = JSON.parse(view.sessionStorage?.getItem(SPENT_KEY) ?? "[]") as unknown
+    return Array.isArray(stored) ? stored.filter(isDockTransferToken) : []
+  } catch {
+    return []
+  }
+}
+
+function isSpent(view: TransferWindow, token: string): boolean {
+  return spentInWindow.get(view)?.has(token) === true || spentClaims(view).includes(token)
+}
+
 /**
- * The claim this window was opened with. The address is read once and the
- * token taken out of it, so a reload or a copied link never claims again; later
- * reads in the same window get the same answer.
+ * The claim this window was opened with, until a dock here has sent it
+ * (`spendDockTransferClaim`). The address is read once and the token taken out
+ * of it; a host that routes should call this before its router reads the
+ * address, so the token never reaches its history or remembered paths. Every
+ * read gets the same token until it is spent, and nothing after: a remounted
+ * dock, a reload or a restored address in this tab never claims again.
  */
 export function takeDockTransferClaim(view: TransferWindow | null | undefined): string | null {
   if (!view) return null
-  if (claimedWindows.has(view)) return claimedWindows.get(view) ?? null
-  claimedWindows.set(view, null)
-  let url: URL
-  try { url = new URL(view.location.href) } catch { return null }
-  const token = url.searchParams.get(DOCK_TRANSFER_PARAM)
-  if (token === null) return null
-  url.searchParams.delete(DOCK_TRANSFER_PARAM)
-  try { view.history.replaceState(view.history.state, "", url) } catch { /* the token is single-use anyway */ }
-  const claim = isDockTransferToken(token) ? token : null
-  claimedWindows.set(view, claim)
-  return claim
+  let claim = addressClaims.get(view)
+  if (claim === undefined) {
+    claim = null
+    addressClaims.set(view, null)
+    let url: URL | null = null
+    try { url = new URL(view.location.href) } catch { url = null }
+    const token = url?.searchParams.get(DOCK_TRANSFER_PARAM) ?? null
+    if (url && token !== null) {
+      url.searchParams.delete(DOCK_TRANSFER_PARAM)
+      try { view.history.replaceState(view.history.state, "", url) } catch { /* spent claims stay spent anyway */ }
+      claim = isDockTransferToken(token) ? token : null
+      addressClaims.set(view, claim)
+    }
+  }
+  return claim !== null && !isSpent(view, claim) ? claim : null
+}
+
+/** A dock here sent the claim: it is never claimed again in this tab, reloads included. */
+export function spendDockTransferClaim(view: TransferWindow | null | undefined, token: string): void {
+  if (!view || !isDockTransferToken(token)) return
+  let spent = spentInWindow.get(view)
+  if (!spent) spentInWindow.set(view, spent = new Set())
+  spent.add(token)
+  try {
+    const stored = spentClaims(view).filter((entry) => entry !== token)
+    view.sessionStorage?.setItem(SPENT_KEY, JSON.stringify([...stored, token].slice(-MAX_SPENT)))
+  } catch {
+    // Storage unavailable: spent for this page's life.
+  }
 }

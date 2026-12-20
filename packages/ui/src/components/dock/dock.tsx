@@ -40,7 +40,7 @@ import {
 } from "./layout"
 import { appearanceThemeAttributes, isAppearanceThemeId, type AppearanceThemeId } from "../../themes/registry"
 import { DockStore, DOCK_DEFAULT_ZONE_SIZE, type DockDragSourceMeta, type DockDragState, type DockPanelMeta, type DockPanelReceiver, type DockPanelTravel, type DockSize, type DockSnapshot, type DockSurface } from "./store"
-import { DOCK_PANEL_MIME, takeDockTransferClaim, windowPanelTransfer } from "./panel-transfer"
+import { DOCK_PANEL_MIME, spendDockTransferClaim, takeDockTransferClaim, windowPanelTransfer } from "./panel-transfer"
 import { useUiText } from "../../ui-messages"
 import { DockDropIndicator } from "./drop-indicator"
 import { HostSlot, useStableHost } from "./host-slot"
@@ -100,10 +100,18 @@ export function DockHost({ layoutId, storagePrefix = null, enabled = true, openP
   useLayoutEffect(() => {
     store.setWindowOpener(openPanelWindow ?? null)
   }, [store, openPanelWindow])
+  // The window's transfer outlives this host: let go of it (its withdraw subscription) on unmount.
+  useEffect(() => {
+    store.setTransfer(windowPanelTransfer(environment.window))
+    return () => store.setTransfer(null)
+  }, [store, environment.window])
   // A window opened for a panel claims it; the panel docks once its owner's receiver takes it.
   useEffect(() => {
     const token = takeDockTransferClaim(environment.window)
-    if (token) store.claimTransfer(token)
+    if (!token) return
+    store.claimTransfer(token)
+    // Sent: a remounted host or a reload of this tab never claims it again.
+    spendDockTransferClaim(environment.window, token)
   }, [store, environment.window])
   return (
     <DockStoreContext.Provider value={store}>
@@ -1824,9 +1832,14 @@ export function DockTransferGrip({ panelId, title, icon, tabs, payload, onMoved,
   if (!store || !store.canTransfer()) return null
   const locked = store.isLocked()
   const panel = { id: panelId, title, icon, ...(tabs === false ? { tabs: false as const } : {}) }
-  const hooks = { payload: () => latest.current.payload, onMoved: () => latest.current.onMoved() }
+  // Read when an offer is made (drag start, Open in new window): the item offered then is the one the other
+  // window gets and the one `onMoved` removes, whatever this grip shows by the time that window confirms.
+  const offered = () => {
+    const { payload: snapshot, onMoved: moved } = latest.current
+    return { payload: () => snapshot, onMoved: () => moved() }
+  }
   const entries = store.canOpenWindows()
-    ? [openInNewWindowEntry(t("openPanelInNewWindow"), locked, () => { store.openSourceInNewWindow(panel, hooks) })]
+    ? [openInNewWindowEntry(t("openPanelInNewWindow"), locked, () => { store.openSourceInNewWindow(panel, offered()) })]
     : []
   return (
     <DropdownMenu open={open && entries.length > 0} onOpenChange={setOpen}>
@@ -1852,13 +1865,15 @@ export function DockTransferGrip({ panelId, title, icon, tabs, payload, onMoved,
             onPointerDown={(event) => event.stopPropagation()}
             onDragStart={(event) => {
               setOpen(false)
-              if (!store.startSourceDrag(panel, hooks, event.dataTransfer, event.clientX, event.clientY)) {
+              if (!store.startSourceDrag(panel, offered(), event.dataTransfer, event.clientX, event.clientY)) {
                 event.preventDefault()
                 return
               }
               hideDragImage(event.dataTransfer, event.currentTarget.ownerDocument)
+              // The grip can unmount mid-drag (a drop here empties the centre it sits in): dragend then reaches
+              // only the detached grip, never the window, so listen on the grip itself.
+              event.currentTarget.addEventListener("dragend", () => store.nativeDragEnd(), { once: true })
             }}
-            onDragEnd={() => store.nativeDragEnd()}
           />
         )}
       >

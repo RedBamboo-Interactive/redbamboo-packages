@@ -14,7 +14,7 @@ register("data:text/javascript," + encodeURIComponent(`
 globalThis.HTMLElement ??= class HTMLElement {}
 
 const { DockStore } = await import("./components/dock/store.ts")
-const { DockPanelTransfer } = await import("./components/dock/panel-transfer.ts")
+const { DOCK_DRAG_LIMIT, DockPanelTransfer } = await import("./components/dock/panel-transfer.ts")
 const { findPanel } = await import("./components/dock/layout.ts")
 
 const FRAME = { left: 0, top: 0, width: 1400, height: 900 }
@@ -103,8 +103,8 @@ function meta(title, extra = {}) {
 }
 
 /** A window's dock: the list on the left, Settings and History on the right. */
-function dock(transfer = null) {
-  const store = new DockStore({ defaultView: null, activeElement: null }, { layoutId: "test", storagePrefix: null, enabled: true })
+function dock(transfer = null, view = null) {
+  const store = new DockStore({ defaultView: view, activeElement: null }, { layoutId: "test", storagePrefix: null, enabled: true })
   store.claim("list", {}, meta("Discussions", { defaultZone: "left", affinity: "list" }))
   store.claim("settings", {}, meta("Settings", { order: 40 }))
   store.claim("history", {}, meta("History", { order: 20 }))
@@ -529,4 +529,125 @@ test("drops never ask claim: dragged into an open window, the panel docks where 
   flush()
   assert.equal(accepted.length, 1)
   a.nativeDragEnd()
+})
+
+/** Window A with two travelling panes, window B whose receiver comes later; A opens windows. */
+function openedWindows() {
+  const net = network()
+  const a = dock(net.open("window-a"))
+  const b = dock(net.open("window-b"))
+  const moved = []
+  a.claim("pane", {}, meta("Art review", { travels: true }), () => moved.push("pane closed"), {})
+  a.claim("tools", {}, meta("Tools", { travels: true }), () => moved.push("tools closed"), {})
+  const opened = []
+  a.setWindowOpener((token) => { opened.push(token); return true })
+  const accepted = []
+  const receive = () => b.addReceiver({
+    match: (panelId) => (panelId === "pane" ? "pane-b" : null),
+    accept: (panelId, payload, localId) => { accepted.push(localId); return true },
+  })
+  return { net, a, b, moved, opened, accepted, receive }
+}
+
+test("a granted window offer survives a newer drag and a newer window offer: the source lets go once, after the window docked it", async () => {
+  const { net, a, b, moved, opened, accepted, receive } = openedWindows()
+  a.openInNewWindow("pane")
+  b.claimTransfer(opened[0])
+  net.flush()
+  // B has the grant and waits for its owner's receiver. Meanwhile A drags another pane and opens another window.
+  const data = dragData()
+  assert.equal(a.startNativeDrag("tools", 0, 0, data), true)
+  a.nativeDragEnd()
+  assert.equal(a.openInNewWindow("tools"), true)
+  receive()
+  assert.deepEqual(accepted, ["pane-b"])
+  await new Promise((resolve) => setImmediate(resolve))
+  net.flush()
+  assert.deepEqual(moved, ["pane closed"], "the source removed it: never shown in both windows")
+})
+
+test("a window offer not claimed yet survives a newer drag and window offer: its window still gets it", async () => {
+  const { net, a, b, moved, opened, accepted, receive } = openedWindows()
+  receive()
+  a.openInNewWindow("pane")
+  // Before B's claim arrives, A starts a drag and opens a window for another pane.
+  assert.equal(a.startNativeDrag("tools", 0, 0, dragData()), true)
+  a.nativeDragEnd()
+  a.openInNewWindow("tools")
+  b.claimTransfer(opened[0])
+  net.flush()
+  assert.deepEqual(accepted, ["pane-b"], "claimed at once: no empty window waiting for a lost offer")
+  await new Promise((resolve) => setImmediate(resolve))
+  net.flush()
+  assert.deepEqual(moved, ["pane closed"])
+})
+
+test("what moves is what was offered: a panel that changed meanwhile sends the old payload and runs the old removal", async () => {
+  const net = network()
+  const a = dock(net.open("window-a"))
+  const b = dock(net.open("window-b"))
+  const moved = []
+  const owner = {}
+  a.claim("pane", owner, meta("Art review", { travels: true }), undefined, { payload: { discussionId: "x" }, onMoved: () => moved.push("x removed") })
+  const opened = []
+  a.setWindowOpener((token) => { opened.push(token); return true })
+  a.openInNewWindow("pane")
+  // The pane now shows another discussion (the owner re-registered it with its latest props).
+  a.claim("pane", owner, meta("Other", { travels: true }), undefined, { payload: { discussionId: "y" }, onMoved: () => moved.push("y removed") })
+  const payloads = []
+  b.addReceiver({ match: () => "pane-b", accept: (_panelId, payload) => { payloads.push(payload); return true } })
+  b.claimTransfer(opened[0])
+  net.flush()
+  await new Promise((resolve) => setImmediate(resolve))
+  net.flush()
+  assert.deepEqual(payloads, [{ discussionId: "x" }])
+  assert.deepEqual(moved, ["x removed"], "never the discussion the pane shows now")
+})
+
+test("a source drag whose dragend never comes (its grip unmounted) ends on the next press here: the window takes incoming panels again", () => {
+  const net = network()
+  const view = new EventTarget()
+  const transferA = net.open("window-a")
+  const a = dock(transferA, view)
+  const b = dock(net.open("window-b"))
+  b.claim("pane", {}, meta("Art review", { travels: true }), () => {}, {})
+  assert.equal(a.startSourceDrag({ id: "centre", title: "Art review", tabs: false }, { onMoved: () => {} }, dragData(), 0, 0), true)
+  assert.equal(transferA.isDragging(), true)
+  a.addReceiver({ match: () => "pane-a", accept: () => true })
+  // The drag ended without a dragend reaching the dock. B now drags a pane over A.
+  const data = dragData()
+  b.startNativeDrag("pane", 0, 0, data)
+  net.flush()
+  assert.equal(a.nativeDragOver(100, 100, protectedView(data)), false, "while A counts itself dragging, it refuses")
+  view.dispatchEvent(new Event("pointerdown"))
+  assert.equal(transferA.isDragging(), false)
+  assert.equal(a.getDrag(), null)
+  const [x, y] = [FRAME.width - LANE / 2, 100]
+  a.nativeDragOver(x, y, protectedView(data))
+  assert.equal(a.getDrag()?.native, "incoming", "A shows its targets for the incoming pane")
+  b.nativeDragEnd()
+  a.cancelDrag()
+})
+
+test("a source drag never stays dragging past the drag limit, even with no press", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const net = network()
+  const transferA = net.open("window-a")
+  const a = dock(transferA)
+  a.addReceiver({ match: () => "pane-a", accept: () => true })
+  a.startSourceDrag({ id: "centre", title: "Art review", tabs: false }, { onMoved: () => {} }, dragData(), 0, 0)
+  assert.equal(a.getDrag()?.native, "local")
+  t.mock.timers.tick(DOCK_DRAG_LIMIT)
+  assert.equal(transferA.isDragging(), false)
+  assert.equal(a.getDrag(), null)
+})
+
+test("a dock host letting go of the window's transfer drops its withdraw subscription", () => {
+  const listeners = new Set()
+  const transfer = { onWithdraw: (listener) => { listeners.add(listener); return () => listeners.delete(listener) } }
+  const a = dock()
+  a.setTransfer(transfer)
+  assert.equal(listeners.size, 1)
+  a.setTransfer(null)
+  assert.equal(listeners.size, 0)
 })

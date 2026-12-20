@@ -333,6 +333,15 @@ try {
   assert.ok(!(await pins(b)).includes("Discussion 3") && !(await pins(d)).includes("Discussion 3"), "no other window took it")
   await a.screenshot({ path: path.join(outputDir, "9-centre-pinned-in-own-window.png") })
 
+  // That drop emptied the centre, so its grip unmounted mid-drag: the drag still ended here, and A takes panes again.
+  const bPane = `pin:${(await pins(b)).indexOf("Discussion 2")}`
+  const fromB = await startDrag(b, bPane)
+  const historyThen = await box(groupOf(a, "history"))
+  await until(() => dragEvent(a, fromB, ["dragenter", "dragover"], historyThen.x + historyThen.width / 2, historyThen.y + historyThen.height * 0.12), "A shows its targets for B's pane after the unmounted grip's drag")
+  await overlay(a).waitFor()
+  await endDrag(b)
+  await overlay(a).waitFor({ state: "detached" })
+
   assert.deepEqual(errors, [])
   console.log(`dock windows story passed; screenshots in ${outputDir}`)
 } finally {

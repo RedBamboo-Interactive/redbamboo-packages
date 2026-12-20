@@ -32,7 +32,7 @@ import {
 } from "./layout"
 import { isPanelFloating, type DockFloatOptions, floatingGroupId } from "./float-layout"
 import { captureScroll, resyncScrollListeners, restoreScroll, type ScrollRecord } from "./scroll-memory"
-import { DOCK_ACCEPT_LIMIT, DOCK_WINDOW_TIMEOUT, type DockPanelTransfer, type DockTransferGrant, type DockTransferHooks, type DockTransferPanel } from "./panel-transfer"
+import { DOCK_ACCEPT_LIMIT, DOCK_DRAG_LIMIT, DOCK_WINDOW_TIMEOUT, backgroundTimer, type DockPanelTransfer, type DockTransferGrant, type DockTransferHooks, type DockTransferPanel } from "./panel-transfer"
 
 /** A zone thickness: pixels, or a share of the dock frame such as "26.3%". */
 export type DockSize = number | `${number}%`
@@ -848,15 +848,20 @@ export class DockStore {
     return { id: panelId, title: meta?.title ?? panelId, icon: meta?.icon, ...(meta?.tabs === false ? { tabs: false as const } : {}) }
   }
 
+  /**
+   * What the panel's owner gave when the offer is made: its payload then, and its
+   * own removal then. A panel that shows something else by the time the other
+   * window confirms is left alone by the owner's guard, never cleared by a newer one.
+   */
   private transferHooks(panelId: string): DockTransferHooks {
+    const registration = this.registrations.get(panelId)
+    const payload = registration?.travel?.payload
+    const onMoved = registration?.travel?.onMoved ?? registration?.onClose
     return {
-      // Read when the other window is granted the panel: the owner's latest.
-      payload: () => this.registrations.get(panelId)?.travel?.payload,
+      payload: () => payload,
       onMoved: () => {
-        const registration = this.registrations.get(panelId)
-        if (!registration) return
-        if (registration.travel?.onMoved) registration.travel.onMoved()
-        else registration.onClose?.()
+        if (this.registrations.get(panelId)?.token !== registration?.token) return
+        onMoved?.()
       },
     }
   }
@@ -924,6 +929,7 @@ export class DockStore {
   startSourceDrag(panel: DockTransferPanel, hooks: DockTransferHooks, data: DataTransfer, x: number, y: number): boolean {
     if (!this.transfer || !this.canTransfer() || this.isLocked() || this.drag) return false
     if (!this.transfer.startDrag(data, panel, hooks)) return false
+    this.watchNativeDrag()
     const match = this.matchReceiver(panel.id)
     if (match && !this.registrations.has(match.localId) && this.startDrag(match.localId, x, y, { title: panel.title, icon: panel.icon, tabs: panel.tabs })) {
       this.sourceHere = { panel, payload: hooks.payload }
@@ -959,8 +965,31 @@ export class DockStore {
     }
     this.drag = { ...this.drag!, native: "local" }
     this.emitDrag()
+    this.watchNativeDrag()
     return true
   }
+
+  /**
+   * A native drag this window started ends with its dragend, which reaches the
+   * dock only while its element is in the document. If that element went away
+   * mid-drag and its own listener missed too, the next press here, or the drag
+   * limit, ends it: a source never stays dragging, refusing every incoming panel.
+   */
+  private watchNativeDrag() {
+    this.stopDragWatch?.()
+    const view = this.ownerDocument.defaultView
+    const end = () => this.nativeDragEnd()
+    // No pointer event reaches the source document while a native drag is under way.
+    view?.addEventListener("pointerdown", end, true)
+    const limit = backgroundTimer(end, DOCK_DRAG_LIMIT)
+    this.stopDragWatch = () => {
+      this.stopDragWatch = null
+      view?.removeEventListener("pointerdown", end, true)
+      clearTimeout(limit)
+    }
+  }
+
+  private stopDragWatch: (() => void) | null = null
 
   /**
    * A native panel drag is over this window (`dragenter`/`dragover`). Returns
@@ -1034,6 +1063,7 @@ export class DockStore {
 
   /** The native drag this window started is over (`dragend`): dropped, cancelled, or taken by another window. */
   nativeDragEnd() {
+    this.stopDragWatch?.()
     this.transfer?.endDrag()
     this.sourceHere = null
     if (this.drag?.native === "local") this.cancelDrag()
@@ -1070,7 +1100,7 @@ export class DockStore {
       return false
     }
     // No grant at all (the source closed, the offer expired): stop waiting.
-    this.claimTimer = setTimeout(() => {
+    this.claimTimer = backgroundTimer(() => {
       if (this.waiting.size === 0) this.setClaimPending(false)
     }, DOCK_WINDOW_TIMEOUT)
     return true

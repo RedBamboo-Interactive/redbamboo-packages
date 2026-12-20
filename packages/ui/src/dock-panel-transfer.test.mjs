@@ -5,6 +5,7 @@ import {
   DOCK_PAYLOAD_LIMIT,
   DOCK_TRANSFER_PARAM,
   DockPanelTransfer,
+  spendDockTransferClaim,
   takeDockTransferClaim,
   withDockTransferClaim,
 } from "./components/dock/panel-transfer.ts"
@@ -218,4 +219,111 @@ test("the claim rides in the new window's address once, then leaves it", () => {
   assert.deepEqual(replaced, [[{ key: 1 }, "http://127.0.0.1:18804/apps/nova?tab=chat"]])
   assert.equal(takeDockTransferClaim(view), "token-12345", "the same claim on a later read")
   assert.equal(replaced.length, 1, "the address is rewritten once")
+})
+
+/** A source that makes a new token per offer, and a window opened for it. */
+function counted() {
+  const network = channels()
+  let next = 0
+  const source = new DockPanelTransfer(network.open(), "source", () => `token-${String(++next).padStart(4, "0")}`)
+  const opened = new DockPanelTransfer(network.open(), "opened", () => "opened-0001")
+  return { source, opened, flush: network.flush, dispose: () => { source.dispose(); opened.dispose() } }
+}
+
+const tools = { id: "tools", title: "Tools" }
+
+test("a granted window offer outlives a newer drag and window offer: its window's accept still removes the source", async (t) => {
+  const f = counted()
+  t.after(f.dispose)
+  const actions = []
+  const token = f.source.offerWindow(panel, { payload: () => ({ discussionId: "art-review" }), onMoved: () => actions.push("source removed") })
+  let release
+  const ready = new Promise((resolve) => { release = resolve })
+  f.opened.claim(token, (grant) => { actions.push(`granted ${grant.payload.discussionId}`); return ready })
+  f.flush()
+  assert.deepEqual(actions, ["granted art-review"])
+  // While the new window waits for its owner, the source drags another panel and opens another window.
+  assert.equal(f.source.startDrag(dragData(), tools, { onMoved: () => actions.push("tools moved") }), true)
+  f.source.endDrag()
+  assert.ok(f.source.offerWindow(tools, { onMoved: () => actions.push("tools moved") }))
+  f.flush()
+  release(true)
+  await ready
+  await Promise.resolve()
+  f.flush()
+  assert.deepEqual(actions, ["granted art-review", "source removed"])
+})
+
+test("an unclaimed window offer outlives a newer drag and window offer: its window still claims it", (t) => {
+  const f = counted()
+  t.after(f.dispose)
+  const actions = []
+  const token = f.source.offerWindow(panel, { payload: () => ({ discussionId: "art-review" }), onMoved: () => actions.push("source removed") })
+  assert.equal(f.source.startDrag(dragData(), tools, { onMoved: () => {} }), true)
+  f.source.offerWindow(tools, { onMoved: () => {} })
+  f.opened.claim(token, (grant) => { actions.push(`granted ${grant.panel.id} ${grant.payload.discussionId}`); return true })
+  f.flush()
+  f.flush()
+  assert.deepEqual(actions, ["granted nova-anchor-0 art-review", "source removed"])
+  f.source.endDrag()
+})
+
+test("a drag offer cannot be claimed by its token alone, and a window offer cannot be requested by a drop", (t) => {
+  const f = counted()
+  t.after(f.dispose)
+  const data = dragData()
+  f.source.startDrag(data, panel, { onMoved: () => assert.fail("moved") })
+  const dragToken = JSON.parse(data.getData(DOCK_PANEL_MIME)).token
+  let granted = false
+  f.opened.claim(dragToken, () => { granted = true; return true })
+  f.flush()
+  assert.equal(granted, false)
+  f.source.endDrag()
+})
+
+test("the payload is read when the offer is made: what the source shows by the grant does not travel", (t) => {
+  const f = counted()
+  t.after(f.dispose)
+  let current = "x"
+  const token = f.source.offerWindow(panel, { payload: () => ({ discussionId: current }), onMoved: () => {} })
+  current = "y"
+  const payloads = []
+  f.opened.claim(token, (grant) => { payloads.push(grant.payload.discussionId); return false })
+  f.flush()
+  assert.deepEqual(payloads, ["x"])
+})
+
+test("a payload over the cap makes no offer at all", (t) => {
+  const f = counted()
+  t.after(f.dispose)
+  assert.equal(f.source.offerWindow(panel, { payload: () => "x".repeat(DOCK_PAYLOAD_LIMIT), onMoved: () => {} }), null)
+  assert.equal(f.source.startDrag(dragData(), panel, { payload: () => "x".repeat(DOCK_PAYLOAD_LIMIT), onMoved: () => {} }), false)
+})
+
+/** A tab's window: its address, history and session storage, which a reload keeps. */
+function tabWindow(href, storage = new Map()) {
+  return {
+    location: { href },
+    history: { state: null, replaceState(_state, _title, url) { this.owner.location.href = String(url) } },
+    sessionStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+    storage,
+  }
+}
+const withOwner = (view) => { view.history.owner = view; return view }
+
+test("a claim is single-use per tab: once sent, a remounted dock or a reload with the address restored never claims it again", () => {
+  const href = "http://127.0.0.1:18804/apps/nova?" + DOCK_TRANSFER_PARAM + "=token-77777"
+  const view = withOwner(tabWindow(href))
+  assert.equal(takeDockTransferClaim(view), "token-77777", "the host reads it before its router does")
+  assert.equal(view.location.href, "http://127.0.0.1:18804/apps/nova", "and the address no longer has it")
+  assert.equal(takeDockTransferClaim(view), "token-77777", "the dock host gets the same claim until it sends it")
+  spendDockTransferClaim(view, "token-77777")
+  assert.equal(takeDockTransferClaim(view), null, "a remounted dock host claims nothing")
+  // A reload of this tab with the token back in its address (a remembered path restored).
+  const reloaded = withOwner(tabWindow(href, view.storage))
+  assert.equal(takeDockTransferClaim(reloaded), null)
+  assert.equal(reloaded.location.href, "http://127.0.0.1:18804/apps/nova", "still taken out of the address")
+  // Another tab (its own session storage) opened for another panel claims its own.
+  const other = withOwner(tabWindow("http://127.0.0.1:18804/apps/nova?" + DOCK_TRANSFER_PARAM + "=token-88888"))
+  assert.equal(takeDockTransferClaim(other), "token-88888")
 })
