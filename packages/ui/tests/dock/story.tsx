@@ -5,6 +5,7 @@ import {
   DockFrame,
   DockHost,
   DockPanel,
+  DockTransferGrip,
   MasterDetailLayout,
   PanelHeader,
   UiEnvironmentProvider,
@@ -72,13 +73,25 @@ function DiscussionList({ selected, onSelect }: { selected: number; onSelect: (i
   )
 }
 
-function Chat({ selected }: { selected: number }) {
+const TRAVEL = new URLSearchParams(window.location.search).has("travel")
+
+function Chat({ selected, onMoved }: { selected: number | null; onMoved: () => void }) {
   useMountCount("chat")
   const [draft, setDraft] = React.useState("")
+  const name = selected === null ? null : ROWS[selected]!
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title={ROWS[selected]} />
-      <div className="flex-1 p-3 text-sm" data-testid="chat-body">Transcript for {ROWS[selected]}</div>
+      {TRAVEL ? (
+        <div data-testid="centre-header" className="contents">
+          <PanelHeader leading={name && <>
+            {/* The centre is not a dock panel: the dock's own grip moves it to another window. */}
+            <DockTransferGrip panelId="centre" title={name} icon="ph-fill ph-push-pin" tabs={false}
+              payload={{ discussion: name }} onMoved={onMoved} className="-ml-1" />
+            <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-contrast">{name}</span>
+          </>} />
+        </div>
+      ) : <PanelHeader title={ROWS[selected ?? 0]} />}
+      <div className="flex-1 p-3 text-sm" data-testid="chat-body">{name ? `Transcript for ${name}` : "No discussion open"}</div>
       <textarea
         data-testid="composer"
         aria-label="Message"
@@ -91,7 +104,7 @@ function Chat({ selected }: { selected: number }) {
 }
 
 function NovaLikeApp() {
-  const [selected, setSelected] = React.useState(0)
+  const [selected, setSelected] = React.useState<number | null>(0)
   // `?compact=1` mirrors Floating Nova's compact presentation.
   const compact = new URLSearchParams(window.location.search).has("compact")
   // Stand-in for a federated plugin boundary: its portal container carries the CSS scope.
@@ -114,8 +127,8 @@ function NovaLikeApp() {
           presentation={compact ? "compact" : "responsive"}
           layoutKey="story-discussions"
           mobileLabels={["Discussions", "Chat"]}
-          sidebar={<DiscussionList selected={selected} onSelect={setSelected} />}
-          detail={<Chat selected={selected} />}
+          sidebar={<DiscussionList selected={selected ?? -1} onSelect={setSelected} />}
+          detail={<Chat selected={selected} onMoved={() => setSelected(null)} />}
         />
       </UiEnvironmentProvider>
     </div>
@@ -206,7 +219,7 @@ function usePins() {
   })
   const free = slots.indexOf(null)
   const receiver = React.useMemo<DockPanelReceiver | null>(() => free < 0 ? null : {
-    match: (panelId) => (/^pin:\d$/.test(panelId) ? pinPanelId(free) : null),
+    match: (panelId) => (/^pin:\d$/.test(panelId) || panelId === "centre" ? pinPanelId(free) : null),
     accept: (_panelId, payload, localId) => {
       const name = (payload as { discussion?: unknown } | undefined)?.discussion
       if (typeof name !== "string" || localId !== pinPanelId(free) || slots.includes(name)) return false

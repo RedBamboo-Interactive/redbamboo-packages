@@ -46,7 +46,7 @@ import { DockDropIndicator } from "./drop-indicator"
 import { HostSlot, useStableHost } from "./host-slot"
 import { ResizablePanel, ResizablePanelGroup } from "../resizable"
 import { ActionMenuItems, useContextMenuEnabled, useContextTarget } from "../action-menu"
-import { dockPanelEntries, type DockPanelEntry } from "./panel-actions"
+import { dockPanelEntries, openInNewWindowEntry, type DockPanelEntry } from "./panel-actions"
 import { clampFloatRect, floatingGroupId, initialFloatRect, type DockFloatOptions } from "./float-layout"
 
 const DockStoreContext = createContext<DockStore | null>(null)
@@ -543,10 +543,7 @@ function startNativeDragFrom(store: DockStore, panelId: string, event: DragEvent
     event.preventDefault()
     return false
   }
-  // The dock's own indicator follows the pointer, in this window and in the one it is over.
-  const blank = source.ownerDocument.createElement("canvas")
-  blank.width = blank.height = 1
-  event.dataTransfer.setDragImage(blank, 0, 0)
+  hideDragImage(event.dataTransfer, source.ownerDocument)
   // A source removed mid-drag (its panel moved away) gets dragend while detached: listen on it.
   event.target.addEventListener("dragend", () => store.nativeDragEnd(), { once: true })
   return true
@@ -674,6 +671,13 @@ function trackPointerDrag(
   view.addEventListener("pointercancel", onCancel)
   view.addEventListener("keydown", onKey, { capture: true })
   view.addEventListener("blur", onBlur)
+}
+
+/** The dock's own indicator follows the pointer, in this window and in the one it is over: no browser ghost. */
+function hideDragImage(data: DataTransfer, doc: Document) {
+  const blank = doc.createElement("canvas")
+  blank.width = blank.height = 1
+  data.setDragImage(blank, 0, 0)
 }
 
 function DockDragOverlay({ store }: { store: DockStore }) {
@@ -1711,11 +1715,11 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
             aria-label={label ?? `${meta.title} panel options`}
             title={floating ? "Drag to move, click for options. Alt + arrow keys move the panel." : "Drag to move, click for options"}
             aria-keyshortcuts={floating ? "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown" : undefined}
-            className="h-6 w-4 shrink-0 cursor-grab rounded-sm text-[12px] text-text-muted active:cursor-grabbing"
+            className={GRIP_CLASS}
           />
         )}
       >
-        <i className="ph-bold ph-dots-six-vertical" aria-hidden="true" />
+        <i className={GRIP_ICON} aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
         {leafMenu || meta.floating || snapshot.layout.locked ? <ActionMenuItems entries={dockPanelMenuEntries(store, snapshot, panelId, openLabel) ?? []} /> : <>
@@ -1760,6 +1764,92 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
           </>
         )}
         </>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+const GRIP_CLASS = "h-6 w-4 shrink-0 cursor-grab rounded-sm text-[12px] text-text-muted active:cursor-grabbing"
+const GRIP_ICON = "ph-bold ph-dots-six-vertical"
+
+export interface DockTransferGripProps {
+  /** The id receivers in other windows match on (`useDockPanelReceiver`). */
+  panelId: string
+  /** Shown by the receiving window's drop indicator. */
+  title: string
+  icon?: string
+  /** False: the receiving window offers no tab targets for it. */
+  tabs?: false
+  /** Small JSON the receiver gets (a record id, never content). */
+  payload?: unknown
+  /** Another window docked it: remove it here. */
+  onMoved: () => void
+  /** Accessible name; defaults to "<title> options". */
+  label?: string
+  className?: string
+}
+
+/**
+ * The dock panel grip, for something that is not a dock panel here, such as a
+ * page's centre content: put it left of its title. Dragged into another window
+ * of the app, that window's dock shows its targets and docks it through its
+ * receiver; a click opens a menu with "Open in new window". Either way `onMoved`
+ * runs only once the other window has docked it. Renders nothing where nothing
+ * can move (no dock, docking off, no channel).
+ */
+export function DockTransferGrip({ panelId, title, icon, tabs, payload, onMoved, label, className }: DockTransferGripProps) {
+  const store = useContext(DockStoreContext)
+  const { t } = useUiText()
+  const [open, setOpen] = useState(false)
+  // Re-render as docking, the lock or the host's opener change.
+  useSyncExternalStore(store?.subscribe ?? noopSubscribe, () => store?.getSnapshot() ?? null, () => null)
+  const latest = useRef({ payload, onMoved })
+  latest.current = { payload, onMoved }
+  if (!store || !store.canTransfer()) return null
+  const locked = store.isLocked()
+  const panel = { id: panelId, title, icon, ...(tabs === false ? { tabs: false as const } : {}) }
+  const hooks = { payload: () => latest.current.payload, onMoved: () => latest.current.onMoved() }
+  const entries = store.canOpenWindows()
+    ? [openInNewWindowEntry(t("openPanelInNewWindow"), locked, () => { store.openSourceInNewWindow(panel, hooks) })]
+    : []
+  return (
+    <DropdownMenu open={open && entries.length > 0} onOpenChange={setOpen}>
+      <DropdownMenuTrigger
+        // Opens on a click: a native drag never delivers the release a press-to-open menu waits for.
+        onMouseDown={(event) => event.preventBaseUIHandler()}
+        onClick={(event) => {
+          if (event.detail === 0) return
+          event.preventBaseUIHandler()
+          setOpen((current) => !current)
+        }}
+        render={(
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            data-dock-grip=""
+            data-dock-transfer-grip={panelId}
+            draggable={!locked}
+            aria-label={label ?? `${title} options`}
+            title="Drag to another window, click for options"
+            className={cn(GRIP_CLASS, className)}
+            // The press is the grip's own: a drag that the surrounding header starts must not start too.
+            onPointerDown={(event) => event.stopPropagation()}
+            onDragStart={(event) => {
+              setOpen(false)
+              if (!store.startSourceDrag(panel, hooks, event.dataTransfer)) {
+                event.preventDefault()
+                return
+              }
+              hideDragImage(event.dataTransfer, event.currentTarget.ownerDocument)
+            }}
+            onDragEnd={() => store.nativeDragEnd()}
+          />
+        )}
+      >
+        <i className={GRIP_ICON} aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-44">
+        <ActionMenuItems entries={entries} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

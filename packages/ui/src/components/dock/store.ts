@@ -860,14 +860,50 @@ export class DockStore {
    * it. The panel stays here until that window has docked it.
    */
   openInNewWindow(panelId: string): boolean {
+    if (!this.travels(panelId)) return false
+    return this.openWindowFor(this.transferPanel(panelId), this.transferHooks(panelId))
+  }
+
+  /** Something here can move to another window of the app: a channel, and docking on. */
+  canTransfer(): boolean {
+    return this.transfer !== null && this.config.enabled
+  }
+
+  /** The host can open a new window of the app for it. */
+  canOpenWindows(): boolean {
+    return this.canTransfer() && this.opener !== null
+  }
+
+  /**
+   * Offers something that is not a dock panel here (a page's centre content) to a
+   * new window, which docks it as `panel.id` through its receiver. `onMoved` runs
+   * once that window has.
+   */
+  openSourceInNewWindow(panel: DockTransferPanel, hooks: DockTransferHooks): boolean {
+    if (!this.canTransfer()) return false
+    return this.openWindowFor(panel, hooks)
+  }
+
+  private openWindowFor(panel: DockTransferPanel, hooks: DockTransferHooks): boolean {
     const transfer = this.transfer
-    if (!transfer || !this.opener || this.isLocked() || !this.travels(panelId)) return false
-    const token = transfer.offerWindow(this.transferPanel(panelId), this.transferHooks(panelId))
+    const opener = this.opener
+    if (!transfer || !opener || this.isLocked()) return false
+    const token = transfer.offerWindow(panel, hooks)
     if (!token) return false
     let opened = false
-    try { opened = this.opener(token) !== false } catch { opened = false }
+    try { opened = opener(token) !== false } catch { opened = false }
     if (!opened) transfer.withdraw(token)
     return opened
+  }
+
+  /**
+   * Starts a native drag of something that is not a dock panel here, toward
+   * another window of the app, whose dock shows its targets for `panel`. This
+   * window offers none: its own docking is the owner's business.
+   */
+  startSourceDrag(panel: DockTransferPanel, hooks: DockTransferHooks, data: DataTransfer): boolean {
+    if (!this.transfer || !this.canTransfer() || this.isLocked() || this.drag) return false
+    return this.transfer.startDrag(data, panel, hooks)
   }
 
   /**

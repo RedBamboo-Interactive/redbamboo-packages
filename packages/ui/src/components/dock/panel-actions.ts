@@ -37,6 +37,14 @@ const ZONE_ICON: Record<DockMenuZone, string> = {
   bottom: "ph-arrow-line-down",
 }
 
+/**
+ * "Open in new window": one entry for a dock panel's menu and for a grip that
+ * moves something that is not a dock panel yet (`DockTransferGrip`).
+ */
+export function openInNewWindowEntry(label: string, locked: boolean, run: () => void): DockPanelEntry {
+  return { id: "dock-new-window", label, icon: "ph-bold ph-arrow-square-out", disabled: locked, run }
+}
+
 /** Move to each zone (the current one disabled), own column, Open in new window, Collapse, Close. */
 export function dockPanelEntries(state: DockPanelActionState, handlers: DockPanelActionHandlers): DockPanelEntry[] {
   const entries: DockPanelEntry[] = state.zones.map((target) => ({
@@ -59,7 +67,7 @@ export function dockPanelEntries(state: DockPanelActionState, handlers: DockPane
     entries.push({ id: "dock-own-column", label: "Move to own column", icon: "ph-bold ph-columns", disabled: !!state.locked || !state.canMoveToOwnLane, run: () => handlers.moveToOwnLane() })
   }
   if (state.openInNewWindow && handlers.openInNewWindow) {
-    entries.push({ id: "dock-new-window", label: state.openInNewWindow, icon: "ph-bold ph-arrow-square-out", disabled: !!state.locked, run: handlers.openInNewWindow })
+    entries.push(openInNewWindowEntry(state.openInNewWindow, !!state.locked, handlers.openInNewWindow))
   }
   if (state.collapsible && !state.floating) {
     entries.push(

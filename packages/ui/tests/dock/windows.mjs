@@ -71,6 +71,18 @@ async function dragEvent(page, entries, types, x, y) {
   }, { entries, types, x, y })
 }
 
+/** The source window: starts the native drag of the centre's grip. Returns the drag data. */
+async function startCentreDrag(page) {
+  return page.evaluate(() => {
+    const grip = document.querySelector('[data-dock-transfer-grip="centre"]')
+    const { left, top, width, height } = grip.getBoundingClientRect()
+    const data = new DataTransfer()
+    grip.dispatchEvent(new DragEvent("dragstart", { clientX: left + width / 2, clientY: top + height / 2, bubbles: true, cancelable: true, dataTransfer: data }))
+    window.__dragSource = grip
+    return data.types.map((type) => [type, data.getData(type)])
+  })
+}
+
 async function endDrag(page) {
   await page.evaluate(() => {
     const source = window.__dragSource
@@ -215,7 +227,51 @@ try {
     const order = await a.locator('[data-dock-group]').evaluateAll((groups) => groups.map((group) => group.querySelector("[data-dock-panel]")?.dataset.dockPanel))
     return order.indexOf("pin:0") + 1 === order.indexOf("history")
   }, "the header drag split the pane above History")
-  assert.equal(await a.locator('[data-dock-group-header][draggable="true"], [data-dock-grip][draggable="true"]').count(), 0, "disarmed after the drag")
+  assert.equal(await a.locator('[data-dock-group-header][draggable="true"], [data-dock-group-header] [data-dock-grip][draggable="true"]').count(), 0, "disarmed after the drag")
+
+  // --- the centre (not a dock panel) has the same grip, left of its title, and moves the same way ---
+  const centreHeader = a.getByTestId("centre-header").locator('[data-slot="panel-header"]')
+  const centreGrip = centreHeader.locator("[data-dock-grip]")
+  assert.equal(await centreGrip.count(), 1, "one grip in the centre header")
+  assert.ok((await box(centreGrip)).x < (await box(centreHeader.getByText("Discussion 1"))).x, "left of the title")
+  const panelGripClass = await groupOf(a, "pin:0").locator("[data-dock-grip]").getAttribute("class")
+  assert.ok((await centreGrip.getAttribute("class")).startsWith(panelGripClass), "the dock grip's own look")
+  const centreBox = await box(centreHeader)
+  await a.screenshot({ path: path.join(outputDir, "4-centre-header-left-grip.png"), clip: { x: centreBox.x, y: centreBox.y - 4, width: Math.min(centreBox.width, 520), height: centreBox.height + 60 } })
+
+  // Its menu: the same Open in new window entry. The new window docks it; the centre here ends empty.
+  await centreGrip.click()
+  const centreEntry = a.getByRole("menuitem", { name: "Open in new window" })
+  await centreEntry.waitFor()
+  assert.equal(await a.getByRole("menuitem").count(), 1)
+  await a.screenshot({ path: path.join(outputDir, "5-centre-menu-open-in-new-window.png"), clip: { x: centreBox.x, y: centreBox.y - 4, width: Math.min(centreBox.width, 520), height: centreBox.height + 120 } })
+  const centrePopup = context.waitForEvent("page", { timeout: 10_000 })
+  await centreEntry.click()
+  const d = await centrePopup
+  await d.waitForLoadState("networkidle")
+  await until(async () => (await pins(d)).includes("Discussion 1"), "the new window docked the centre's discussion")
+  await a.getByTestId("chat-body").getByText("No discussion open").waitFor()
+
+  // Dragged across: the other window shows its normal targets, docks it where dropped; this centre empties after.
+  await a.getByTestId("row-1").click()
+  await a.getByTestId("chat-body").getByText("Transcript for Discussion 2").waitFor()
+  const centreDrag = await startCentreDrag(a)
+  assert.equal(await overlay(a).count(), 0, "no targets in its own window")
+  const bHistoryNow = await box(groupOf(b, "history"))
+  const centreTarget = { x: bHistoryNow.x + bHistoryNow.width / 2, y: bHistoryNow.y + bHistoryNow.height * 0.88 }
+  await until(() => dragEvent(b, centreDrag, ["dragenter", "dragover"], centreTarget.x, centreTarget.y), "B allows the centre's drop")
+  await overlay(b).waitFor()
+  assert.match(await overlay(b).getAttribute("data-dock-drop-target"), /^split:.*:after$/)
+  assert.equal(await overlay(b).getByText("Discussion 2").count(), 1)
+  await b.screenshot({ path: path.join(outputDir, "6-centre-cross-window-drop-indicator.png") })
+  assert.equal(await a.getByTestId("chat-body").getByText("Transcript for Discussion 2").count(), 1, "nothing moved while hovering")
+  await dragEvent(b, centreDrag, ["dragover", "drop"], centreTarget.x, centreTarget.y)
+  await until(async () => (await pins(b)).includes("Discussion 2"), "B docked the centre's discussion")
+  await a.getByTestId("chat-body").getByText("No discussion open").waitFor()
+  await endDrag(a)
+  const bOrder = await b.locator('[data-dock-group]').evaluateAll((groups) => groups.map((group) => group.querySelector("[data-dock-panel]")?.dataset.dockPanel))
+  assert.equal(bOrder.indexOf("history") + 1, bOrder.findIndex((id) => id?.startsWith("pin:")), "below History, where it was dropped")
+  await a.screenshot({ path: path.join(outputDir, "7-centre-empty-after-move.png") })
 
   assert.deepEqual(errors, [])
   console.log(`dock windows story passed; screenshots in ${outputDir}`)

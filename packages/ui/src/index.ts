@@ -367,6 +367,7 @@ export {
   DockFrame,
   DockHost,
   DockPanel,
+  DockTransferGrip,
   useDockController,
   useDockDragSource,
   useDockPanel,
@@ -382,7 +383,8 @@ export type {
   DockPanelHandle,
   DockPanelInfo,
   DockPanelOptions,
-  DockPanelProps
+  DockPanelProps,
+  DockTransferGripProps
 } from "./components/dock/dock"
 export {
   DOCK_CENTER_FLOOR,
