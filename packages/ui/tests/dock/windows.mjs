@@ -108,6 +108,17 @@ try {
     })
   }
   context.on("page", watch)
+  // Every text a window's centre shows, from its first render: a window opened for a moved discussion must
+  // never show the source's centre, even for a frame.
+  await context.addInitScript(() => {
+    window.__centres = []
+    new MutationObserver(() => {
+      const text = document.querySelector('[data-testid="chat-body"]')?.textContent
+      if (text && window.__centres.at(-1) !== text) window.__centres.push(text)
+    }).observe(document, { subtree: true, childList: true, characterData: true })
+  })
+  const centres = (page) => page.evaluate(() => window.__centres)
+  const centreTitle = (page) => page.getByTestId("centre-header").locator('[data-slot="panel-header"]')
 
   // --- window A: a pinned pane beside History and Settings -------------------
   const a = await context.newPage()
@@ -163,7 +174,7 @@ try {
   await a.keyboard.press("Escape")
   await a.getByRole("menu").waitFor({ state: "detached" })
 
-  // --- Open in new window moves the pane to a new window --------------------------
+  // --- Open in new window moves the pane: the new window shows it as its centre ----------
   await groupOf(a, "pin:0").locator("[data-dock-grip]").click()
   const entry = a.getByRole("menuitem", { name: "Open in new window" })
   await entry.waitFor()
@@ -172,14 +183,22 @@ try {
   await entry.click()
   const b = await popup
   await b.waitForLoadState("networkidle")
-  await b.locator('[data-dock-panel="pin:0"]').waitFor()
-  assert.deepEqual(await pins(b), ["Art review", null, null])
+  await b.getByTestId("chat-body").getByText("Transcript for Art review").waitFor()
+  await centreTitle(b).getByText("Art review").waitFor()
+  assert.deepEqual(await pins(b), [null, null, null], "not docked beside a centre")
+  assert.equal(await b.locator('[data-dock-panel^="pin:"]').count(), 0)
+  assert.deepEqual(await centres(b), ["No discussion open", "Transcript for Art review"], "never a copy of the source's centre")
   assert.ok(!b.url().includes("dockTransfer"), "the claim left the new window's address")
-  await until(async () => (await pins(a))[0] === null, "the source pane closed after the new window docked it")
+  await until(async () => (await pins(a))[0] === null, "the source pane closed after the new window had it")
   assert.equal(await groupOf(a, "pin:0").count(), 0, "no group shows it any more")
+  assert.equal(await a.getByTestId("chat-body").textContent(), "Transcript for Discussion 1", "the source keeps its own centre")
+  await b.screenshot({ path: path.join(outputDir, "2b-new-window-shows-moved-pane-as-centre.png") })
 
-  // --- across windows: drag the pane from B back into A's dock -----------------
-  const entries = await startDrag(b, "pin:0")
+  // --- across windows: drag a pane from an already open window E into A's dock -----------
+  const e = await context.newPage()
+  await e.goto(`${baseUrl}?travel=1&app=a&pin=Art%20review`, { waitUntil: "networkidle" })
+  await e.locator('[data-dock-panel="pin:0"]').waitFor()
+  const entries = await startDrag(e, "pin:0")
   assert.deepEqual(entries.map(([type]) => type).sort(), ["application/x-redbamboo-dock-panel-v1", expect(entries)].sort())
   assert.ok(!entries.some(([, value]) => value.includes("Art review")), "drag data carries no title or payload")
   const settingsBox = await box(groupOf(a, "settings"))
@@ -195,8 +214,11 @@ try {
   assert.equal(await dragEvent(a, entries, ["dragover"], 700, 450), false)
   await dragEvent(a, entries, ["dragover", "drop"], target.x, target.y)
   await a.locator('[data-dock-panel="pin:0"]').waitFor()
-  await until(async () => (await pins(b))[0] === null, "B removed its pane after A docked it")
-  await endDrag(b)
+  await until(async () => (await pins(e))[0] === null, "E removed its pane after A docked it")
+  await endDrag(e)
+  assert.deepEqual(await pins(a), ["Art review", null, null], "a drop into an open window docks, it does not take the centre")
+  assert.equal(await a.getByTestId("chat-body").textContent(), "Transcript for Discussion 1")
+  await e.close()
   const order = await a.locator('[data-dock-group]').evaluateAll((groups) => groups.map((group) => group.querySelector("[data-dock-panel]")?.dataset.dockPanel))
   assert.equal(order.indexOf("pin:0"), order.indexOf("settings") + 1, "docked where it was dropped: below Settings")
 
@@ -239,7 +261,7 @@ try {
   const centreBox = await box(centreHeader)
   await a.screenshot({ path: path.join(outputDir, "4-centre-header-left-grip.png"), clip: { x: centreBox.x, y: centreBox.y - 4, width: Math.min(centreBox.width, 520), height: centreBox.height + 60 } })
 
-  // Its menu: the same Open in new window entry. The new window docks it; the centre here ends empty.
+  // Its menu: the same Open in new window entry. The new window shows it as its centre; this centre ends empty.
   await centreGrip.click()
   const centreEntry = a.getByRole("menuitem", { name: "Open in new window" })
   await centreEntry.waitFor()
@@ -249,8 +271,12 @@ try {
   await centreEntry.click()
   const d = await centrePopup
   await d.waitForLoadState("networkidle")
-  await until(async () => (await pins(d)).includes("Discussion 1"), "the new window docked the centre's discussion")
+  await d.getByTestId("chat-body").getByText("Transcript for Discussion 1").waitFor()
+  await centreTitle(d).getByText("Discussion 1").waitFor()
+  assert.deepEqual(await pins(d), [null, null, null], "the moved centre is the new window's centre, not a pane")
+  assert.deepEqual(await centres(d), ["No discussion open", "Transcript for Discussion 1"])
   await a.getByTestId("chat-body").getByText("No discussion open").waitFor()
+  await d.screenshot({ path: path.join(outputDir, "5b-new-window-shows-moved-centre.png") })
 
   // Dragged across: the other window shows its normal targets, docks it where dropped; this centre empties after.
   await a.getByTestId("row-1").click()

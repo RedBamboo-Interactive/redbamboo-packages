@@ -92,6 +92,9 @@ export function DockHost({ layoutId, storagePrefix = null, enabled = true, openP
   const [store] = useState(() => {
     const created = new DockStore(environment.document, { layoutId, storagePrefix, enabled })
     created.setTransfer(windowPanelTransfer(environment.window))
+    // Pending from the first render: the owner holds back its default content until the claim settles.
+    const claim = takeDockTransferClaim(environment.window)
+    if (claim) created.expectClaim(claim)
     return created
   })
   useLayoutEffect(() => {
@@ -272,11 +275,22 @@ export function useDockPanelReceiver(receiver: DockPanelReceiver | null) {
   const [proxy] = useState<DockPanelReceiver>(() => ({
     match: (panelId) => ref.current?.match(panelId) ?? null,
     accept: (panelId, payload, localId) => ref.current?.accept(panelId, payload, localId) ?? false,
+    claim: (panelId, payload) => ref.current?.claim?.(panelId, payload) ?? false,
   }))
   useLayoutEffect(() => store?.addReceiver(proxy), [store, proxy])
   useLayoutEffect(() => {
     store?.receiversChanged()
   }, [store, receiver, receiver?.match, receiver?.accept])
+}
+
+/**
+ * True while this window, opened for something moving here ("Open in new
+ * window"), waits for it: hold back default content (a page's first item) that
+ * the receiver's `claim` is about to replace.
+ */
+export function useDockWindowClaimPending(): boolean {
+  const store = useContext(DockStoreContext)
+  return useSyncExternalStore(store?.subscribe ?? noopSubscribe, () => store?.isClaimPending() ?? false, () => false)
 }
 
 /** True inside content rendered by a dock panel. */

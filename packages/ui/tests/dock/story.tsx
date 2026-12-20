@@ -12,6 +12,7 @@ import {
   useDockController,
   useDockDragSource,
   useDockPanelReceiver,
+  useDockWindowClaimPending,
   withDockTransferClaim,
   type DockDragSource,
   type DockPanelReceiver,
@@ -75,10 +76,9 @@ function DiscussionList({ selected, onSelect }: { selected: number; onSelect: (i
 
 const TRAVEL = new URLSearchParams(window.location.search).has("travel")
 
-function Chat({ selected, onMoved }: { selected: number | null; onMoved: () => void }) {
+function Chat({ name, onMoved }: { name: string | null; onMoved: () => void }) {
   useMountCount("chat")
   const [draft, setDraft] = React.useState("")
-  const name = selected === null ? null : ROWS[selected]!
   return (
     <div className="flex h-full flex-col">
       {TRAVEL ? (
@@ -90,7 +90,7 @@ function Chat({ selected, onMoved }: { selected: number | null; onMoved: () => v
             <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-contrast">{name}</span>
           </>} />
         </div>
-      ) : <PanelHeader title={ROWS[selected ?? 0]} />}
+      ) : <PanelHeader title={name ?? ROWS[0]} />}
       <div className="flex-1 p-3 text-sm" data-testid="chat-body">{name ? `Transcript for ${name}` : "No discussion open"}</div>
       <textarea
         data-testid="composer"
@@ -103,8 +103,11 @@ function Chat({ selected, onMoved }: { selected: number | null; onMoved: () => v
   )
 }
 
-function NovaLikeApp() {
-  const [selected, setSelected] = React.useState<number | null>(0)
+function NovaLikeApp({ chosen, setChosen }: { chosen: string | null; setChosen: (name: string | null) => void }) {
+  // A window opened for a moved discussion holds its centre empty until the claim lands, then shows it there:
+  // Nova's centre, never a copy of the source window's centre with the discussion beside it.
+  const claimPending = useDockWindowClaimPending()
+  const centre = claimPending ? null : chosen
   // `?compact=1` mirrors Floating Nova's compact presentation.
   const compact = new URLSearchParams(window.location.search).has("compact")
   // Stand-in for a federated plugin boundary: its portal container carries the CSS scope.
@@ -127,8 +130,8 @@ function NovaLikeApp() {
           presentation={compact ? "compact" : "responsive"}
           layoutKey="story-discussions"
           mobileLabels={["Discussions", "Chat"]}
-          sidebar={<DiscussionList selected={selected ?? -1} onSelect={setSelected} />}
-          detail={<Chat selected={selected} onMoved={() => setSelected(null)} />}
+          sidebar={<DiscussionList selected={centre === null ? -1 : ROWS.indexOf(centre)} onSelect={(index) => setChosen(ROWS[index]!)} />}
+          detail={<Chat name={centre} onMoved={() => setChosen(null)} />}
         />
       </UiEnvironmentProvider>
     </div>
@@ -209,24 +212,32 @@ const pinPanelId = (slot: number) => `pin:${slot}`
 /**
  * `?travel=1`: discussions pinned in dock panes, as Nova's anchored panes are. A pane moves to another window
  * of the story (its grip or header dragged across, or Open in new window) carrying only its discussion's name;
- * the receiving window pins it in its first free slot, and this one frees the slot once that window docked it.
+ * a window it is dragged into pins it in its first free slot (where it was dropped); a window opened for it shows
+ * it as its centre (NovaLikeApp claims it). The source frees the slot once the other window has it.
  */
-function usePins() {
+function usePins(onClaim: (name: string) => void) {
   const params = new URLSearchParams(window.location.search)
   const [slots, setSlots] = React.useState<(string | null)[]>(() => {
     const initial = params.getAll("pin").slice(0, PIN_SLOTS)
     return Array.from({ length: PIN_SLOTS }, (_, index) => initial[index] ?? null)
   })
   const free = slots.indexOf(null)
-  const receiver = React.useMemo<DockPanelReceiver | null>(() => free < 0 ? null : {
-    match: (panelId) => (/^pin:\d$/.test(panelId) || panelId === "centre" ? pinPanelId(free) : null),
+  const receiver = React.useMemo<DockPanelReceiver>(() => ({
+    match: (panelId) => (free >= 0 && (/^pin:\d$/.test(panelId) || panelId === "centre") ? pinPanelId(free) : null),
     accept: (_panelId, payload, localId) => {
       const name = (payload as { discussion?: unknown } | undefined)?.discussion
-      if (typeof name !== "string" || localId !== pinPanelId(free) || slots.includes(name)) return false
+      if (typeof name !== "string" || free < 0 || localId !== pinPanelId(free) || slots.includes(name)) return false
       setSlots((current) => current.map((entry, index) => (index === free ? name : entry)))
       return true
     },
-  }, [free, slots])
+    // One receiver owns both, as Nova's does: claimed by a window opened for it, the discussion is the centre.
+    claim: (_panelId, payload) => {
+      const name = (payload as { discussion?: unknown } | undefined)?.discussion
+      if (typeof name !== "string") return false
+      onClaim(name)
+      return true
+    },
+  }), [free, onClaim, slots])
   useDockPanelReceiver(receiver)
   const unpin = (slot: number) => setSlots((current) => current.map((entry, index) => (index === slot ? null : entry)))
   return { slots, unpin }
@@ -249,8 +260,8 @@ function PinnedPane({ name, onUnpin }: { name: string; onUnpin: () => void }) {
   )
 }
 
-function Pins() {
-  const { slots, unpin } = usePins()
+function Pins({ onClaim }: { onClaim: (name: string) => void }) {
+  const { slots, unpin } = usePins(onClaim)
   return (
     <>
       {slots.map((name, slot) => name && (
@@ -276,6 +287,8 @@ function Story() {
   const params = new URLSearchParams(window.location.search)
   const [app, setApp] = React.useState(params.get("app") ?? "a")
   const narrow = useNarrow()
+  // The centre discussion, by name (`?centre=` sets it in travel mode).
+  const [centre, setCentre] = React.useState<string | null>(() => (params.has("travel") && params.get("centre")) || ROWS[0]!)
   const [open, setOpen] = React.useState<Record<string, boolean>>({})
   const toggle = (name: string) => setOpen((current) => ({ ...current, [name]: !current[name] }))
   const close = (name: string) => setOpen((current) => ({ ...current, [name]: false }))
@@ -297,7 +310,7 @@ function Story() {
         <Controls app={app} setApp={setApp} open={open} toggle={toggle} onDrop={dropped} />
         <DockFrame>
           <main data-testid="main" className="h-full">
-            {app === "a" ? <NovaLikeApp /> : <div className="p-4 text-sm" data-testid="app-b-content">App B has no list.</div>}
+            {app === "a" ? <NovaLikeApp chosen={centre} setChosen={setCentre} /> : <div className="p-4 text-sm" data-testid="app-b-content">App B has no list.</div>}
           </main>
         </DockFrame>
         <DockPanel id="history" title="History" icon="ph-bold ph-clock" order={20} defaultSize={340} minSize={180} open={!!open.history} onClose={() => close("history")}>
@@ -314,7 +327,7 @@ function Story() {
         <DockPanel id="notes" title="Notes" icon="ph-bold ph-note" defaultZone="bottom" open={!!open.notes}>
           <HeaderlessPanel />
         </DockPanel>
-        {params.has("travel") && <Pins />}
+        {params.has("travel") && <Pins onClaim={setCentre} />}
         {panes.map((panelId) => {
           const source = SOURCES.find((entry) => entry.panelId === panelId)!
           const remove = () => setPanes((current) => current.filter((id) => id !== panelId))

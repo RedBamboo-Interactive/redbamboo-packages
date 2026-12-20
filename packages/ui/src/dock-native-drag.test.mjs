@@ -404,3 +404,72 @@ test("a centre source opens in a new window, only where the host opens windows a
   off.configure({ layoutId: "test", storagePrefix: null, enabled: false })
   assert.equal(off.canTransfer(), false, "docking off: no grip, nothing moves")
 })
+
+test("a window opened for a panel is pending from its first render and shows it as its own content through claim", async () => {
+  const net = network()
+  const a = dock(net.open("window-a"))
+  const b = dock(net.open("window-b"))
+  const moved = []
+  a.claim("pane", {}, meta("Art review", { travels: true }), () => moved.push("closed"), { payload: { discussionId: "art-review" } })
+  const opened = []
+  a.setWindowOpener((token) => { opened.push(token); return true })
+  a.openInNewWindow("pane")
+
+  // The new window's dock reads its claim before anything renders.
+  b.expectClaim(opened[0])
+  assert.equal(b.isClaimPending(), true)
+  const layout = b.getSnapshot().layout
+  const shown = []
+  assert.equal(b.claimTransfer(opened[0]), true)
+  assert.equal(b.claimTransfer(opened[0]), false, "claimed once")
+  net.flush()
+  assert.equal(b.isClaimPending(), true, "granted, still waiting for the owner's receiver (it is loading)")
+  b.addReceiver({
+    match: () => "pane-b",
+    accept: () => assert.fail("a fresh window shows it as its own content, not as a dock panel"),
+    claim: (panelId, payload) => { shown.push([panelId, payload]); return true },
+  })
+  assert.deepEqual(shown, [["pane", { discussionId: "art-review" }]])
+  assert.equal(b.isClaimPending(), false)
+  assert.equal(b.getSnapshot().layout, layout, "nothing docked")
+  await new Promise((resolve) => setImmediate(resolve))
+  net.flush()
+  assert.deepEqual(moved, ["closed"], "the source removes it once the new window showed it")
+})
+
+test("without claim, or when claim declines, a fresh window docks the panel in its default place", async () => {
+  const net = network()
+  const a = dock(net.open("window-a"))
+  const b = dock(net.open("window-b"))
+  const moved = []
+  a.claim("pane", {}, meta("Art review", { travels: true }), () => moved.push("closed"), {})
+  const opened = []
+  a.setWindowOpener((token) => { opened.push(token); return true })
+  a.openInNewWindow("pane")
+  const accepted = []
+  b.addReceiver({ match: () => "pane-b", accept: (_id, _payload, localId) => { accepted.push(localId); return true }, claim: () => false })
+  b.claimTransfer(opened[0])
+  net.flush()
+  assert.deepEqual(accepted, ["pane-b"])
+  assert.equal(b.isClaimPending(), false)
+  await new Promise((resolve) => setImmediate(resolve))
+  net.flush()
+  assert.deepEqual(moved, ["closed"])
+})
+
+test("drops never ask claim: dragged into an open window, the panel docks where it was dropped", () => {
+  const { a, b, flush, accepted } = twoWindows({
+    receiver: undefined,
+  })
+  b.addReceiver({ match: () => null, accept: () => false, claim: () => assert.fail("a drop is not a claim") })
+  const data = dragData()
+  a.startNativeDrag("pane", 0, 0, data)
+  flush()
+  b.nativeDragOver(100, 100, protectedView(data))
+  const [x, y] = pick(b, { kind: "split", groupId: groupOf(b, "settings"), side: "after" })
+  b.nativeDragOver(x, y, protectedView(data))
+  b.nativeDrop(x, y, data)
+  flush()
+  assert.equal(accepted.length, 1)
+  a.nativeDragEnd()
+})

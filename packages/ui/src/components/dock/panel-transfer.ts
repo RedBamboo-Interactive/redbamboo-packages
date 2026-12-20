@@ -373,7 +373,7 @@ type TransferWindow = Pick<Window, "location" | "history"> & {
 }
 
 const windowTransfers = new WeakMap<object, DockPanelTransfer | null>()
-const claimedWindows = new WeakSet<object>()
+const claimedWindows = new WeakMap<object, string | null>()
 
 /** This window's transfer, shared by every dock in it; null where the browser lacks a channel. */
 export function windowPanelTransfer(view: TransferWindow | null | undefined): DockPanelTransfer | null {
@@ -394,17 +394,21 @@ export function windowPanelTransfer(view: TransferWindow | null | undefined): Do
 }
 
 /**
- * The claim this window was opened with, read once and taken out of the
- * address bar, so a reload or a copied link never claims again.
+ * The claim this window was opened with. The address is read once and the
+ * token taken out of it, so a reload or a copied link never claims again; later
+ * reads in the same window get the same answer.
  */
 export function takeDockTransferClaim(view: TransferWindow | null | undefined): string | null {
-  if (!view || claimedWindows.has(view)) return null
-  claimedWindows.add(view)
+  if (!view) return null
+  if (claimedWindows.has(view)) return claimedWindows.get(view) ?? null
+  claimedWindows.set(view, null)
   let url: URL
   try { url = new URL(view.location.href) } catch { return null }
   const token = url.searchParams.get(DOCK_TRANSFER_PARAM)
   if (token === null) return null
   url.searchParams.delete(DOCK_TRANSFER_PARAM)
   try { view.history.replaceState(view.history.state, "", url) } catch { /* the token is single-use anyway */ }
-  return isDockTransferToken(token) ? token : null
+  const claim = isDockTransferToken(token) ? token : null
+  claimedWindows.set(view, claim)
+  return claim
 }

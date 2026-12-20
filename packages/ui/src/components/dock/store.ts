@@ -32,7 +32,7 @@ import {
 } from "./layout"
 import { isPanelFloating, type DockFloatOptions, floatingGroupId } from "./float-layout"
 import { captureScroll, resyncScrollListeners, restoreScroll, type ScrollRecord } from "./scroll-memory"
-import { DOCK_ACCEPT_LIMIT, type DockPanelTransfer, type DockTransferGrant, type DockTransferHooks, type DockTransferPanel } from "./panel-transfer"
+import { DOCK_ACCEPT_LIMIT, DOCK_WINDOW_TIMEOUT, type DockPanelTransfer, type DockTransferGrant, type DockTransferHooks, type DockTransferPanel } from "./panel-transfer"
 
 /** A zone thickness: pixels, or a share of the dock frame such as "26.3%". */
 export type DockSize = number | `${number}%`
@@ -83,6 +83,14 @@ export interface DockPanelReceiver {
    * source keeps its panel.
    */
   accept(panelId: string, payload: unknown, localId: string): boolean
+  /**
+   * Optional. This window was opened for the panel ("Open in new window"): show
+   * it as the window's own main content (a page's centre) instead of a dock
+   * panel. True once it does. False, or no `claim`, docks it through `match` and
+   * `accept` in its default place. Asked again as the receiver changes, until
+   * the claim times out; drops never ask it.
+   */
+  claim?(panelId: string, payload: unknown): boolean
 }
 
 /** A drag that starts outside the dock (a list row) for a panel that is not registered yet. */
@@ -195,6 +203,11 @@ export class DockStore {
   private waiting = new Set<() => void>()
   /** The incoming drag no receiver here takes: not asked again on every dragover. */
   private refused: string | null = null
+  /** The claim this window was opened with, from the first render until it is docked, refused or timed out. */
+  private claimToken: string | null = null
+  private claimSent = false
+  private claimPending = false
+  private claimTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(ownerDocument: Document, config: DockConfig) {
     this.ownerDocument = ownerDocument
@@ -996,12 +1009,45 @@ export class DockStore {
     if (this.drag?.native === "local") this.cancelDrag()
   }
 
-  /** This window was opened for a panel: claims it, and docks it once a receiver here takes it. */
+  /**
+   * This window was opened for a panel: pending from its first render, so its
+   * owner can hold back what it would otherwise show (`isClaimPending`).
+   */
+  expectClaim(token: string) {
+    if (this.claimToken !== null) return
+    this.claimToken = token
+    this.setClaimPending(true)
+  }
+
+  /** A window opened for something moving here, still waiting for it. */
+  isClaimPending = () => this.claimPending
+
+  private setClaimPending(pending: boolean) {
+    if (this.claimPending === pending) return
+    this.claimPending = pending
+    if (!pending) clearTimeout(this.claimTimer)
+    this.emit()
+  }
+
+  /** Claims what this window was opened for, and docks or shows it once a receiver here takes it. */
   claimTransfer(token: string): boolean {
-    return this.transfer?.claim(token, (grant) => this.whenReceived(grant)) ?? false
+    this.expectClaim(token)
+    if (this.claimToken !== token || this.claimSent) return false
+    this.claimSent = true
+    const sent = this.transfer?.claim(token, (grant) => this.whenReceived(grant)) ?? false
+    if (!sent) {
+      this.setClaimPending(false)
+      return false
+    }
+    // No grant at all (the source closed, the offer expired): stop waiting.
+    this.claimTimer = setTimeout(() => {
+      if (this.waiting.size === 0) this.setClaimPending(false)
+    }, DOCK_WINDOW_TIMEOUT)
+    return true
   }
 
   private whenReceived(grant: DockTransferGrant): Promise<boolean> {
+    clearTimeout(this.claimTimer)
     return new Promise((resolve) => {
       let done = false
       const finish = (ok: boolean) => {
@@ -1009,9 +1055,16 @@ export class DockStore {
         done = true
         clearTimeout(timer)
         this.waiting.delete(check)
+        this.setClaimPending(false)
         resolve(ok)
       }
       const check = () => {
+        // Shown as the window's own content first, where an owner can.
+        for (const receiver of this.receivers) {
+          let claimed = false
+          try { claimed = receiver.claim?.(grant.panel.id, grant.payload) === true } catch { claimed = false }
+          if (claimed) return finish(true)
+        }
         if (this.config.enabled && this.matchReceiver(grant.panel.id)) finish(this.acceptIncoming(grant, null))
       }
       // Never later than the source still waits: a late accept would show the panel twice.

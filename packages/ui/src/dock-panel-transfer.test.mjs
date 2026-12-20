@@ -216,5 +216,6 @@ test("the claim rides in the new window's address once, then leaves it", () => {
   }
   assert.equal(takeDockTransferClaim(view), "token-12345")
   assert.deepEqual(replaced, [[{ key: 1 }, "http://127.0.0.1:18804/apps/nova?tab=chat"]])
-  assert.equal(takeDockTransferClaim(view), null, "read once per window")
+  assert.equal(takeDockTransferClaim(view), "token-12345", "the same claim on a later read")
+  assert.equal(replaced.length, 1, "the address is rewritten once")
 })

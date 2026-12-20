@@ -372,6 +372,7 @@ export {
   useDockDragSource,
   useDockPanel,
   useDockPanelReceiver,
+  useDockWindowClaimPending,
   useIsInDockPanel
 } from "./components/dock/dock"
 export type {
