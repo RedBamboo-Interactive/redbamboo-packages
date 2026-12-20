@@ -10,7 +10,10 @@ import {
   UiEnvironmentProvider,
   useDockController,
   useDockDragSource,
+  useDockPanelReceiver,
+  withDockTransferClaim,
   type DockDragSource,
+  type DockPanelReceiver,
 } from "../../src/index"
 import "./story.css"
 
@@ -187,6 +190,74 @@ function Controls({ app, setApp, open, toggle, onDrop }: {
   )
 }
 
+const PIN_SLOTS = 3
+const pinPanelId = (slot: number) => `pin:${slot}`
+
+/**
+ * `?travel=1`: discussions pinned in dock panes, as Nova's anchored panes are. A pane moves to another window
+ * of the story (its grip or header dragged across, or Open in new window) carrying only its discussion's name;
+ * the receiving window pins it in its first free slot, and this one frees the slot once that window docked it.
+ */
+function usePins() {
+  const params = new URLSearchParams(window.location.search)
+  const [slots, setSlots] = React.useState<(string | null)[]>(() => {
+    const initial = params.getAll("pin").slice(0, PIN_SLOTS)
+    return Array.from({ length: PIN_SLOTS }, (_, index) => initial[index] ?? null)
+  })
+  const free = slots.indexOf(null)
+  const receiver = React.useMemo<DockPanelReceiver | null>(() => free < 0 ? null : {
+    match: (panelId) => (/^pin:\d$/.test(panelId) ? pinPanelId(free) : null),
+    accept: (_panelId, payload, localId) => {
+      const name = (payload as { discussion?: unknown } | undefined)?.discussion
+      if (typeof name !== "string" || localId !== pinPanelId(free) || slots.includes(name)) return false
+      setSlots((current) => current.map((entry, index) => (index === free ? name : entry)))
+      return true
+    },
+  }, [free, slots])
+  useDockPanelReceiver(receiver)
+  const unpin = (slot: number) => setSlots((current) => current.map((entry, index) => (index === slot ? null : entry)))
+  return { slots, unpin }
+}
+
+function PinnedPane({ name, onUnpin }: { name: string; onUnpin: () => void }) {
+  return (
+    <div className="flex h-full flex-col" data-testid={`pinned-${name}`}>
+      <PanelHeader
+        leading={<>
+          <i aria-hidden="true" className="ph-fill ph-push-pin text-sm text-text-muted" />
+          <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-contrast">{name}</span>
+        </>}
+      >
+        <button type="button" aria-label="Discussion actions" className="px-1 text-xs">⋮</button>
+        <button type="button" aria-label="Unpin discussion" onClick={onUnpin} className="px-1 text-xs">x</button>
+      </PanelHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 text-xs">Transcript for {name}</div>
+    </div>
+  )
+}
+
+function Pins() {
+  const { slots, unpin } = usePins()
+  return (
+    <>
+      {slots.map((name, slot) => name && (
+        <DockPanel key={pinPanelId(slot)} id={pinPanelId(slot)} title={name} icon="ph-fill ph-push-pin" tabs={false}
+          defaultZone="right" minSize={260} onClose={() => unpin(slot)}
+          transfer={{ payload: { discussion: name }, onMoved: () => unpin(slot) }}>
+          <PinnedPane name={name} onUnpin={() => unpin(slot)} />
+        </DockPanel>
+      ))}
+      <span data-testid="pins" hidden>{JSON.stringify(slots)}</span>
+    </>
+  )
+}
+
+/** The story's own window opener, as RedLeaf builds one on `openAppWindow`: same page, in travel mode. */
+function openStoryWindow(token: string) {
+  window.open(withDockTransferClaim(`${window.location.pathname}?travel=1`, token, window.location.href), "_blank", "popup,noopener,width=1440,height=900")
+  return true
+}
+
 function Story() {
   useMountCount("story")
   const params = new URLSearchParams(window.location.search)
@@ -207,7 +278,8 @@ function Story() {
   }, [])
 
   return (
-    <DockHost layoutId={app} storagePrefix="story:dock" enabled={!narrow}>
+    <DockHost layoutId={app} storagePrefix={params.has("travel") ? null : "story:dock"} enabled={!narrow}
+      openPanelWindow={params.has("travel") ? openStoryWindow : undefined}>
       <div className="flex h-full flex-col">
         <Controls app={app} setApp={setApp} open={open} toggle={toggle} onDrop={dropped} />
         <DockFrame>
@@ -229,6 +301,7 @@ function Story() {
         <DockPanel id="notes" title="Notes" icon="ph-bold ph-note" defaultZone="bottom" open={!!open.notes}>
           <HeaderlessPanel />
         </DockPanel>
+        {params.has("travel") && <Pins />}
         {panes.map((panelId) => {
           const source = SOURCES.find((entry) => entry.panelId === panelId)!
           const remove = () => setPanes((current) => current.filter((id) => id !== panelId))

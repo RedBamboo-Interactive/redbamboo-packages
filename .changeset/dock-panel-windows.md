@@ -1,0 +1,5 @@
+---
+"@redbamboo/ui": minor
+---
+
+Dock panels move between windows of the same app. A `DockPanel` with `transfer` (an optional small JSON `payload`, an optional `onMoved`) drags natively from its grip, header or tab: inside its window it docks exactly as before, with the same targets and indicator; over another window of the same origin, that window's dock shows its full targets for the incoming panel and docks it where it is dropped. The panel menu gains "Open in new window" when the `DockHost` has `openPanelWindow` (build the address with `withDockTransferClaim`); it is disabled while the dock is locked. Each window that can take panels registers `useDockPanelReceiver({ match, accept })`. The source removes its panel (`onMoved`, else `onClose`) only after the receiving window confirms; refusals, timeouts and cancelled drags move nothing. Native drag data carries only an opaque address; titles and payloads travel on a same-origin BroadcastChannel. Panels without `transfer` keep the pointer drag unchanged.

@@ -34,3 +34,31 @@ test("bottom panels have no own column; fixed panels have no Collapse or Close",
   const side = dockPanelEntries({ zones, zone: "left", canMoveToOwnLane: false, collapsible: false, closable: false }, handlers([]))
   assert.equal(side.find((entry) => entry.id === "dock-own-column").disabled, true)
 })
+
+test("Open in new window sits with the moves, after own column, and runs its handler", () => {
+  const calls = []
+  const state = { zones, zone: "right", canMoveToOwnLane: true, collapsible: true, closable: true, openInNewWindow: "Ouvrir dans une nouvelle fenêtre" }
+  const entries = dockPanelEntries(state, { ...handlers(calls), openInNewWindow: () => calls.push("window") })
+  assert.deepEqual(ids(entries), [
+    "dock-move-left", "dock-move-right", "dock-move-bottom", "dock-own-column", "dock-new-window",
+    "dock-collapse-separator", "dock-collapse", "dock-close-separator", "dock-close",
+  ])
+  const entry = entries.find((item) => item.id === "dock-new-window")
+  assert.equal(entry.label, "Ouvrir dans une nouvelle fenêtre", "the caller's localized label")
+  assert.equal(entry.icon, "ph-bold ph-arrow-square-out", "the app switcher's new-window icon")
+  assert.equal(entry.disabled, false)
+  entry.run()
+  assert.deepEqual(calls, ["window"])
+  // A bottom panel has no own column: the entry follows the zone moves.
+  const bottom = dockPanelEntries({ ...state, zone: "bottom", collapsible: false, closable: false }, { ...handlers([]), openInNewWindow: () => {} })
+  assert.deepEqual(ids(bottom), ["dock-move-left", "dock-move-right", "dock-move-bottom", "dock-new-window"])
+})
+
+test("Open in new window is absent unless the panel can travel, and disabled while locked", () => {
+  const base = { zones, zone: "left", canMoveToOwnLane: true, collapsible: false, closable: true }
+  const open = { ...handlers([]), openInNewWindow: () => {} }
+  assert.ok(!ids(dockPanelEntries(base, open)).includes("dock-new-window"), "no label: the host cannot open windows or the panel cannot travel")
+  assert.ok(!ids(dockPanelEntries({ ...base, openInNewWindow: "Open in new window" }, handlers([]))).includes("dock-new-window"), "no handler")
+  const locked = dockPanelEntries({ ...base, locked: true, openInNewWindow: "Open in new window" }, open)
+  assert.equal(locked.find((entry) => entry.id === "dock-new-window").disabled, true)
+})

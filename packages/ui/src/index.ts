@@ -370,6 +370,7 @@ export {
   useDockController,
   useDockDragSource,
   useDockPanel,
+  useDockPanelReceiver,
   useIsInDockPanel
 } from "./components/dock/dock"
 export type {
@@ -396,7 +397,8 @@ export { DockDropIndicator } from "./components/dock/drop-indicator"
 export { findDockDropCandidate } from "./components/dock/drop-target"
 export type { DockDropCandidate } from "./components/dock/drop-target"
 export type { DockFloatOptions } from "./components/dock/float-layout"
-export type { DockSize, DockSurface } from "./components/dock/store"
+export type { DockPanelReceiver, DockPanelTravel, DockSize, DockSurface } from "./components/dock/store"
+export { DOCK_TRANSFER_PARAM, withDockTransferClaim } from "./components/dock/panel-transfer"
 
 export { FilterBar, FilterPillGroup } from "./components/filter-bar"
 export type {

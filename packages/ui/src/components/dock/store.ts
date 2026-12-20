@@ -32,6 +32,7 @@ import {
 } from "./layout"
 import { isPanelFloating, type DockFloatOptions, floatingGroupId } from "./float-layout"
 import { captureScroll, resyncScrollListeners, restoreScroll, type ScrollRecord } from "./scroll-memory"
+import { DOCK_ACCEPT_LIMIT, type DockPanelTransfer, type DockTransferGrant, type DockTransferHooks, type DockTransferPanel } from "./panel-transfer"
 
 /** A zone thickness: pixels, or a share of the dock frame such as "26.3%". */
 export type DockSize = number | `${number}%`
@@ -54,6 +55,34 @@ export interface DockPanelMeta {
   floating?: DockFloatOptions
   /** False: the panel is never dropped into a tab group (no tab targets while it is dragged). */
   tabs?: false
+  /** The panel can move to another window of the app (its owner gave `transfer`). */
+  travels?: true
+}
+
+/** What a panel that can move to another window gives the dock. */
+export interface DockPanelTravel {
+  /** Small JSON the receiving window's receiver gets with the panel id (a record id, never content). */
+  payload?: unknown
+  /** Runs once the other window docked the panel. Default: the panel's `onClose`. */
+  onMoved?: () => void
+}
+
+/**
+ * Takes panels another window of the app moves here. Register one in every
+ * window the owning app runs in (`useDockPanelReceiver`).
+ */
+export interface DockPanelReceiver {
+  /**
+   * Whether this window takes the panel, asked while it hovers and again at the
+   * drop: the id it would render it as (true: the same id), or null to refuse.
+   */
+  match(panelId: string): string | boolean | null | undefined
+  /**
+   * Render a `DockPanel` with `localId` now (state set in this call is enough).
+   * The dock has already recorded where a drop put it. False refuses: the
+   * source keeps its panel.
+   */
+  accept(panelId: string, payload: unknown, localId: string): boolean
 }
 
 /** A drag that starts outside the dock (a list row) for a panel that is not registered yet. */
@@ -93,6 +122,12 @@ export interface DockDragState {
   y: number
   candidates: DockDropCandidate[]
   active: DockDropCandidate | null
+  /** A native (HTML5) drag: of this window's own panel, or of another window's panel hovering here. */
+  native?: "local" | "incoming"
+  /** The incoming drag's transfer token. */
+  token?: string
+  /** The pointer left the window: no indicator until it comes back. */
+  hidden?: boolean
 }
 
 export interface DockConfig {
@@ -105,6 +140,7 @@ interface Registration {
   token: object
   meta: DockPanelMeta
   onClose?: () => void
+  travel?: DockPanelTravel
 }
 
 interface HeaderRegistration {
@@ -151,6 +187,14 @@ export class DockStore {
   private pendingFocus: HTMLElement | null = null
   /** Side zones the frame currently renders as one stacked column (render-time only). */
   private fold: DockFold = { left: false, right: false }
+  private transfer: DockPanelTransfer | null = null
+  private stopWithdrawals: (() => void) | null = null
+  private opener: ((token: string) => boolean | void) | null = null
+  private receivers = new Set<DockPanelReceiver>()
+  /** Grants waiting for a receiver to match (a window opened for a panel, its owner still loading). */
+  private waiting = new Set<() => void>()
+  /** The incoming drag no receiver here takes: not asked again on every dragover. */
+  private refused: string | null = null
 
   constructor(ownerDocument: Document, config: DockConfig) {
     this.ownerDocument = ownerDocument
@@ -231,6 +275,7 @@ export class DockStore {
       }
     }
     this.emit()
+    this.checkWaiting()
   }
 
   private storageKey(): string | null {
@@ -329,10 +374,10 @@ export class DockStore {
   }
 
   /** Claims a panel id. Returns false when another live owner already holds it. */
-  claim(id: string, token: object, meta: DockPanelMeta, onClose?: () => void): boolean {
+  claim(id: string, token: object, meta: DockPanelMeta, onClose?: () => void, travel?: DockPanelTravel): boolean {
     const existing = this.registrations.get(id)
     if (existing && existing.token !== token) return false
-    this.registrations.set(id, { token, meta, onClose })
+    this.registrations.set(id, { token, meta, onClose, travel })
     if (this.config.enabled) {
       // A panel appearing can move others: lanes shift outward, a side may fold.
       this.captureMoveState()
@@ -373,10 +418,11 @@ export class DockStore {
     }
   }
 
-  update(id: string, token: object, meta: DockPanelMeta, onClose?: () => void) {
+  update(id: string, token: object, meta: DockPanelMeta, onClose?: () => void, travel?: DockPanelTravel) {
     const existing = this.registrations.get(id)
     if (!existing || existing.token !== token) return
     existing.onClose = onClose
+    existing.travel = travel
     if (sameMeta(existing.meta, meta)) return
     existing.meta = meta
     this.emit()
@@ -690,7 +736,7 @@ export class DockStore {
 
   updateDrag(x: number, y: number) {
     if (!this.drag) return
-    this.drag = { ...this.drag, x, y, active: findDockDropCandidate(this.drag.candidates, x, y) }
+    this.drag = { ...this.drag, x, y, hidden: undefined, active: findDockDropCandidate(this.drag.candidates, x, y) }
     this.emitDrag()
   }
 
@@ -728,6 +774,241 @@ export class DockStore {
     if (!this.drag) return
     this.drag = null
     this.emitDrag()
+  }
+
+  // --- moving panels between windows ---------------------------------------
+
+  /** This window's transfer (the dock host sets it); null where the browser has no channel. */
+  setTransfer(transfer: DockPanelTransfer | null) {
+    if (transfer === this.transfer) return
+    this.stopWithdrawals?.()
+    this.transfer = transfer
+    // The other window's drag ended (Escape, a release elsewhere): its indicator here goes too.
+    this.stopWithdrawals = transfer?.onWithdraw((token) => {
+      if (this.drag?.native === "incoming" && this.drag.token === token) this.cancelDrag()
+    }) ?? null
+    this.emit()
+  }
+
+  /** Opens a window of the current app carrying `token`; false when it could not. Set by the dock host. */
+  setWindowOpener(opener: ((token: string) => boolean | void) | null) {
+    if (opener === this.opener) return
+    this.opener = opener
+    this.emit()
+  }
+
+  addReceiver(receiver: DockPanelReceiver): () => void {
+    this.receivers.add(receiver)
+    this.checkWaiting()
+    return () => { this.receivers.delete(receiver) }
+  }
+
+  /** A receiver's answer may have changed (its owner's state did): a waiting grant asks again. */
+  receiversChanged() {
+    this.refused = null
+    this.checkWaiting()
+  }
+
+  private checkWaiting() {
+    for (const check of [...this.waiting]) check()
+  }
+
+  /** The panel can move to another window: its owner opted in and this window has a channel. */
+  travels(panelId: string): boolean {
+    return this.transfer !== null && this.config.enabled && !!this.registrations.get(panelId)?.travel
+  }
+
+  canOpenInNewWindow(panelId: string): boolean {
+    return this.opener !== null && this.travels(panelId)
+  }
+
+  /** Docked travelling panels drag natively, so the drag can leave the window; floating ones move their window. */
+  dragsNatively(panelId: string): boolean {
+    return this.travels(panelId) && !this.isFloating(panelId)
+  }
+
+  private transferPanel(panelId: string): DockTransferPanel {
+    const meta = this.registrations.get(panelId)?.meta
+    return { id: panelId, title: meta?.title ?? panelId, icon: meta?.icon, ...(meta?.tabs === false ? { tabs: false as const } : {}) }
+  }
+
+  private transferHooks(panelId: string): DockTransferHooks {
+    return {
+      // Read when the other window is granted the panel: the owner's latest.
+      payload: () => this.registrations.get(panelId)?.travel?.payload,
+      onMoved: () => {
+        const registration = this.registrations.get(panelId)
+        if (!registration) return
+        if (registration.travel?.onMoved) registration.travel.onMoved()
+        else registration.onClose?.()
+      },
+    }
+  }
+
+  private matchReceiver(panelId: string): { receiver: DockPanelReceiver; localId: string } | null {
+    for (const receiver of this.receivers) {
+      let answer: ReturnType<DockPanelReceiver["match"]>
+      try { answer = receiver.match(panelId) } catch { continue }
+      if (answer === true) return { receiver, localId: panelId }
+      if (typeof answer === "string" && answer) return { receiver, localId: answer }
+    }
+    return null
+  }
+
+  /**
+   * "Open in new window": offers the panel to a new window of the app and opens
+   * it. The panel stays here until that window has docked it.
+   */
+  openInNewWindow(panelId: string): boolean {
+    const transfer = this.transfer
+    if (!transfer || !this.opener || this.isLocked() || !this.travels(panelId)) return false
+    const token = transfer.offerWindow(this.transferPanel(panelId), this.transferHooks(panelId))
+    if (!token) return false
+    let opened = false
+    try { opened = this.opener(token) !== false } catch { opened = false }
+    if (!opened) transfer.withdraw(token)
+    return opened
+  }
+
+  /**
+   * A native drag of this window's panel starts (`dragstart`). In this window it
+   * shows the same targets and indicator as a pointer drag; another window of
+   * the app shows its own while the drag is over it.
+   */
+  startNativeDrag(panelId: string, x: number, y: number, data: DataTransfer): boolean {
+    const transfer = this.transfer
+    if (!transfer || !this.dragsNatively(panelId) || this.drag) return false
+    if (!this.startDrag(panelId, x, y)) return false
+    if (!transfer.startDrag(data, this.transferPanel(panelId), this.transferHooks(panelId))) {
+      this.cancelDrag()
+      return false
+    }
+    this.drag = { ...this.drag!, native: "local" }
+    this.emitDrag()
+    return true
+  }
+
+  /**
+   * A native panel drag is over this window (`dragenter`/`dragover`). Returns
+   * whether a drop here would land: the caller allows the drop only then, so
+   * anywhere else shows no-drop.
+   */
+  nativeDragOver(x: number, y: number, data: Pick<DataTransfer, "types">): boolean {
+    const drag = this.drag
+    if (drag?.native === "local") {
+      this.updateDrag(x, y)
+      return this.drag?.active != null
+    }
+    const transfer = this.transfer
+    const incoming = transfer && this.config.enabled && !this.isLocked() ? transfer.incoming(data) : null
+    if (!incoming) {
+      this.cancelIncoming()
+      return false
+    }
+    if (drag?.native === "incoming" && drag.token === incoming.token) {
+      this.updateDrag(x, y)
+      return this.drag?.active != null
+    }
+    // A pointer drag of this window's own is under way.
+    if (drag && !drag.native) return false
+    if (this.refused === incoming.token) return false
+    const match = this.matchReceiver(incoming.id)
+    if (!match) {
+      this.cancelIncoming()
+      this.refused = incoming.token
+      return false
+    }
+    const candidates = this.dropCandidates(match.localId, incoming.tabs !== false)
+    this.drag = {
+      panelId: match.localId, title: incoming.title, icon: incoming.icon, floating: false, external: true,
+      native: "incoming", token: incoming.token, x, y, candidates, active: findDockDropCandidate(candidates, x, y),
+    }
+    this.emitDrag()
+    return this.drag.active !== null
+  }
+
+  /** The native drag left this window. */
+  nativeDragLeave() {
+    const drag = this.drag
+    if (drag?.native === "incoming") this.cancelDrag()
+    else if (drag?.native === "local" && !drag.hidden) {
+      this.drag = { ...drag, hidden: true, active: null }
+      this.emitDrag()
+    }
+  }
+
+  /**
+   * A native panel drag was released over this window (`drop`). This window's
+   * own panel moves as a pointer drop does. Another window's panel is asked
+   * for: the receiver docks it where it was dropped, then the source removes it.
+   */
+  nativeDrop(x: number, y: number, data: Pick<DataTransfer, "types" | "getData">): boolean {
+    const drag = this.drag
+    if (!drag?.native) return false
+    this.updateDrag(x, y)
+    if (drag.native === "local") return this.drop()
+    const target = this.drag?.active?.target ?? null
+    this.drag = null
+    this.emitDrag()
+    if (!target || !this.transfer) return false
+    return this.transfer.drop(data, (grant) => this.acceptIncoming(grant, target))
+  }
+
+  /** The native drag this window started is over (`dragend`): dropped, cancelled, or taken by another window. */
+  nativeDragEnd() {
+    this.transfer?.endDrag()
+    if (this.drag?.native === "local") this.cancelDrag()
+  }
+
+  /** This window was opened for a panel: claims it, and docks it once a receiver here takes it. */
+  claimTransfer(token: string): boolean {
+    return this.transfer?.claim(token, (grant) => this.whenReceived(grant)) ?? false
+  }
+
+  private whenReceived(grant: DockTransferGrant): Promise<boolean> {
+    return new Promise((resolve) => {
+      let done = false
+      const finish = (ok: boolean) => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        this.waiting.delete(check)
+        resolve(ok)
+      }
+      const check = () => {
+        if (this.config.enabled && this.matchReceiver(grant.panel.id)) finish(this.acceptIncoming(grant, null))
+      }
+      // Never later than the source still waits: a late accept would show the panel twice.
+      const timer = setTimeout(() => finish(false), DOCK_ACCEPT_LIMIT)
+      this.waiting.add(check)
+      check()
+    })
+  }
+
+  /**
+   * Docks a granted panel: records the drop's placement first (none for a
+   * claimed window: the panel takes its default place), then the receiver
+   * renders it. A refusal puts the layout back.
+   */
+  private acceptIncoming(grant: DockTransferGrant, target: DockTarget | null): boolean {
+    if (!this.config.enabled) return false
+    const match = this.matchReceiver(grant.panel.id)
+    if (!match) return false
+    const before = this.layout
+    if (target) {
+      if (this.isLocked()) return false
+      if (this.registrations.has(match.localId)) this.move(match.localId, target)
+      else this.placeExternal(match.localId, target)
+    }
+    const placed = this.layout
+    let accepted = false
+    try { accepted = match.receiver.accept(grant.panel.id, grant.payload, match.localId) === true } catch { accepted = false }
+    if (!accepted && placed !== before && this.layout === placed) this.apply(before, true)
+    return accepted
+  }
+
+  private cancelIncoming() {
+    if (this.drag?.native === "incoming") this.cancelDrag()
   }
 
   /** Floating windows dock only when dropped on an explicit target, leaving the rest of the frame free. */
@@ -934,7 +1215,7 @@ function toRect(rect: DOMRect): DockRect {
 function sameMeta(a: DockPanelMeta, b: DockPanelMeta): boolean {
   return a.title === b.title && a.icon === b.icon && a.defaultZone === b.defaultZone && a.order === b.order
     && a.minSize === b.minSize && a.maxSize === b.maxSize && a.defaultSize === b.defaultSize && a.surface === b.surface
-    && a.collapsible === b.collapsible && a.closable === b.closable && a.tabs === b.tabs
+    && a.collapsible === b.collapsible && a.closable === b.closable && a.tabs === b.tabs && a.travels === b.travels
     && !!a.floating === !!b.floating
     && a.floating?.defaultPlacement === b.floating?.defaultPlacement
     && a.floating?.anchor === b.floating?.anchor

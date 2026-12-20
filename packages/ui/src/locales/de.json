@@ -6,5 +6,6 @@
   "themeTerminal": "Terminal",
   "propertyUnsaved": "Nicht gespeicherte Änderung",
   "propertyReadOnly": "Schreibgeschützt",
-  "propertyEditColour": "{label} bearbeiten"
+  "propertyEditColour": "{label} bearbeiten",
+  "openPanelInNewWindow": "In neuem Fenster öffnen"
 }

@@ -3,6 +3,7 @@ import {
   Fragment,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -38,7 +39,9 @@ import {
   type VisibleDockLane,
 } from "./layout"
 import { appearanceThemeAttributes, isAppearanceThemeId, type AppearanceThemeId } from "../../themes/registry"
-import { DockStore, DOCK_DEFAULT_ZONE_SIZE, type DockDragSourceMeta, type DockDragState, type DockPanelMeta, type DockSize, type DockSnapshot, type DockSurface } from "./store"
+import { DockStore, DOCK_DEFAULT_ZONE_SIZE, type DockDragSourceMeta, type DockDragState, type DockPanelMeta, type DockPanelReceiver, type DockPanelTravel, type DockSize, type DockSnapshot, type DockSurface } from "./store"
+import { DOCK_PANEL_MIME, takeDockTransferClaim, windowPanelTransfer } from "./panel-transfer"
+import { useUiText } from "../../ui-messages"
 import { DockDropIndicator } from "./drop-indicator"
 import { HostSlot, useStableHost } from "./host-slot"
 import { ResizablePanel, ResizablePanelGroup } from "../resizable"
@@ -75,12 +78,30 @@ export interface DockHostProps {
   storagePrefix?: string | null
   /** Docking is off when false: `useDockPanel` reports `docked: false` and callers render inline. */
   enabled?: boolean
+  /**
+   * Opens a new window of the current app, same origin, with `token` in its
+   * address as `withDockTransferClaim` puts it. Given, panels that can travel
+   * get "Open in new window". Return false when no window opened.
+   */
+  openPanelWindow?: (token: string) => boolean | void
   children: ReactNode
 }
 
-export function DockHost({ layoutId, storagePrefix = null, enabled = true, children }: DockHostProps) {
+export function DockHost({ layoutId, storagePrefix = null, enabled = true, openPanelWindow, children }: DockHostProps) {
   const environment = useUiEnvironment()
-  const [store] = useState(() => new DockStore(environment.document, { layoutId, storagePrefix, enabled }))
+  const [store] = useState(() => {
+    const created = new DockStore(environment.document, { layoutId, storagePrefix, enabled })
+    created.setTransfer(windowPanelTransfer(environment.window))
+    return created
+  })
+  useLayoutEffect(() => {
+    store.setWindowOpener(openPanelWindow ?? null)
+  }, [store, openPanelWindow])
+  // A window opened for a panel claims it; the panel docks once its owner's receiver takes it.
+  useEffect(() => {
+    const token = takeDockTransferClaim(environment.window)
+    if (token) store.claimTransfer(token)
+  }, [store, environment.window])
   return (
     <DockStoreContext.Provider value={store}>
       <DockConfigSync store={store} layoutId={layoutId} storagePrefix={storagePrefix} enabled={enabled} />
@@ -144,6 +165,13 @@ export interface DockPanelOptions {
   floating?: DockFloatOptions
   /** False: the panel only splits, never joins a tab group (its drags offer no tab targets). */
   tabs?: false
+  /**
+   * Lets the panel move to another window of the app: dragged out by its grip or
+   * header, or "Open in new window". The other window's `useDockPanelReceiver`
+   * gets the panel id and `payload`; this one removes the panel (`onMoved`, else
+   * `onClose`) only once that window has docked it.
+   */
+  transfer?: DockPanelTravel
   content: ReactNode
   onClose?: () => void
   /** Register only while true (default true). Closing unregisters and unmounts the content. */
@@ -177,20 +205,24 @@ export function useDockPanel(id: string, options: DockPanelOptions): DockPanelHa
     title, icon, defaultZone = "right", order, minSize, maxSize, defaultSize, surface = "elevated", affinity = "tools", collapsible = false, floating,
   } = options
   const tabs = options.tabs === false ? false : undefined
+  const travel = options.transfer
+  const travels = travel ? true : undefined
   const closable = typeof options.onClose === "function"
   const meta = useMemo<DockPanelMeta>(
-    () => ({ title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs }),
-    [title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs],
+    () => ({ title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs, travels }),
+    [title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs, travels],
   )
   const metaRef = useRef(meta)
   metaRef.current = meta
+  const travelRef = useRef(travel)
+  travelRef.current = travel
   const onCloseRef = useRef(options.onClose)
   onCloseRef.current = options.onClose
   const close = useCallback(() => onCloseRef.current?.(), [])
 
   useLayoutEffect(() => {
     if (!store || !wanted || !enabled) return
-    if (!store.claim(id, token, metaRef.current, close)) {
+    if (!store.claim(id, token, metaRef.current, close, travelRef.current)) {
       setRejected(true)
       return
     }
@@ -198,8 +230,8 @@ export function useDockPanel(id: string, options: DockPanelOptions): DockPanelHa
   }, [store, id, token, wanted, enabled, close])
 
   useLayoutEffect(() => {
-    if (active) store!.update(id, token, meta, close)
-  }, [active, store, id, token, meta, close])
+    if (active) store!.update(id, token, meta, close, travel)
+  }, [active, store, id, token, meta, close, travel])
 
   const panelContext = useMemo(() => (store ? { store, panelId: id } : null), [store, id])
   const element = active && store
@@ -225,6 +257,26 @@ export interface DockPanelProps extends Omit<DockPanelOptions, "content"> {
 export function DockPanel({ id, children, fallback = null, ...options }: DockPanelProps) {
   const handle = useDockPanel(id, { ...options, content: children })
   return <>{handle.docked ? handle.element : fallback}</>
+}
+
+/**
+ * Takes panels that another window of this app moves here (dragged across, or
+ * "Open in new window"). Render it in every window the app runs in, where its
+ * panels are rendered; null receives nothing. The answers may depend on state:
+ * a new `match` or `accept` is asked again by a window still waiting to dock.
+ */
+export function useDockPanelReceiver(receiver: DockPanelReceiver | null) {
+  const store = useContext(DockStoreContext)
+  const ref = useRef(receiver)
+  ref.current = receiver
+  const [proxy] = useState<DockPanelReceiver>(() => ({
+    match: (panelId) => ref.current?.match(panelId) ?? null,
+    accept: (panelId, payload, localId) => ref.current?.accept(panelId, payload, localId) ?? false,
+  }))
+  useLayoutEffect(() => store?.addReceiver(proxy), [store, proxy])
+  useLayoutEffect(() => {
+    store?.receiversChanged()
+  }, [store, receiver, receiver?.match, receiver?.accept])
 }
 
 /** True inside content rendered by a dock panel. */
@@ -444,10 +496,60 @@ function dragHandleOf(event: PointerDownLike): HTMLElement | null {
   return handle
 }
 
-function startDragFrom(store: DockStore | null, panelId: string | null, event: PointerDownLike) {
+function startDragFrom(store: DockStore | null, panelId: string | null, event: PointerDownLike & { pointerType?: string }) {
   if (!store || !panelId || store.isLocked()) return
   const handle = dragHandleOf(event)
-  if (handle) trackPointerDrag(store, panelId, handle, event)
+  if (!handle) return
+  // A panel that can travel drags natively, so the drag can cross into another
+  // window; touch keeps the pointer drag, which stays in this window.
+  if (event.pointerType !== "touch" && store.dragsNatively(panelId)) armNativeDrag(handle, event)
+  else trackPointerDrag(store, panelId, handle, event)
+}
+
+/** The element a press armed for a native panel drag, until its drag starts or the press ends. */
+let armedSource: HTMLElement | null = null
+
+/**
+ * Lets the browser start a native drag from the pressed handle (or the grip in
+ * it). Only for this press: a header that is always draggable would stop text
+ * selection in the inputs it holds (a rename field).
+ */
+function armNativeDrag(handle: HTMLElement, event: PointerDownLike) {
+  const grip = (event.target as Element | null)?.closest?.("[data-dock-grip]")
+  const source = grip instanceof HTMLElement && handle.contains(grip) ? grip : handle
+  const view = handle.ownerDocument.defaultView ?? window
+  armedSource = source
+  source.draggable = true
+  const disarm = () => {
+    source.draggable = false
+    if (armedSource === source) armedSource = null
+    view.removeEventListener("pointerup", disarm, true)
+    view.removeEventListener("dragend", disarm, true)
+  }
+  view.addEventListener("pointerup", disarm, true)
+  view.addEventListener("dragend", disarm, true)
+}
+
+/**
+ * `dragstart` on a handle: starts the native drag of the panel when this press
+ * armed it (a link or image dragged from a header is left alone). Returns
+ * whether it did.
+ */
+function startNativeDragFrom(store: DockStore, panelId: string, event: DragEvent): boolean {
+  const source = armedSource
+  // The armed handle itself, or something natively draggable inside it (an avatar image).
+  if (!source || !(event.target instanceof Node) || !source.contains(event.target) || !event.dataTransfer) return false
+  if (!store.startNativeDrag(panelId, event.clientX, event.clientY, event.dataTransfer)) {
+    event.preventDefault()
+    return false
+  }
+  // The dock's own indicator follows the pointer, in this window and in the one it is over.
+  const blank = source.ownerDocument.createElement("canvas")
+  blank.width = blank.height = 1
+  event.dataTransfer.setDragImage(blank, 0, 0)
+  // A source removed mid-drag (its panel moved away) gets dragend while detached: listen on it.
+  event.target.addEventListener("dragend", () => store.nativeDragEnd(), { once: true })
+  return true
 }
 
 /** What an external drag source carries: the id the panel will register with, and how it looks while dragged. */
@@ -576,7 +678,7 @@ function trackPointerDrag(
 
 function DockDragOverlay({ store }: { store: DockStore }) {
   const drag = useSyncExternalStore(store.subscribeDrag, store.getDrag, store.getDrag)
-  if (!drag) return null
+  if (!drag || drag.hidden) return null
   const icon = drag.icon && <i className={cn(drag.icon, "text-text-muted")} aria-hidden="true" />
   return <DockDropIndicator {...drag} icon={icon} describeTarget={describeTarget} />
 }
@@ -738,6 +840,49 @@ export function DockFrame({ children, className }: DockFrameProps) {
     view.addEventListener("pointerdown", onPointerDown, { capture: true })
     return () => view.removeEventListener("pointerdown", onPointerDown, { capture: true })
   }, [enabled])
+
+  // Native panel drags, this window's own or another window's of the same app:
+  // the same targets and indicator as a pointer drag. Only an allowed drop
+  // prevents the default, so anywhere else shows no-drop and releases nothing.
+  useLayoutEffect(() => {
+    const view = frameRef.current?.ownerDocument.defaultView
+    if (!enabled || !view) return
+    const panelDrag = (event: DragEvent) => event.dataTransfer && Array.from(event.dataTransfer.types).includes(DOCK_PANEL_MIME) ? event.dataTransfer : null
+    const onOver = (event: DragEvent) => {
+      const data = panelDrag(event)
+      if (!data) return
+      event.stopPropagation()
+      if (store.nativeDragOver(event.clientX, event.clientY, data)) {
+        event.preventDefault()
+        data.dropEffect = "move"
+      } else {
+        data.dropEffect = "none"
+      }
+    }
+    const onLeave = (event: DragEvent) => {
+      if (panelDrag(event) && event.relatedTarget === null) store.nativeDragLeave()
+    }
+    const onDrop = (event: DragEvent) => {
+      const data = panelDrag(event)
+      if (!data) return
+      event.preventDefault()
+      event.stopPropagation()
+      store.nativeDrop(event.clientX, event.clientY, data)
+    }
+    const onEnd = () => store.nativeDragEnd()
+    view.addEventListener("dragenter", onOver, true)
+    view.addEventListener("dragover", onOver, true)
+    view.addEventListener("dragleave", onLeave, true)
+    view.addEventListener("drop", onDrop, true)
+    view.addEventListener("dragend", onEnd, true)
+    return () => {
+      view.removeEventListener("dragenter", onOver, true)
+      view.removeEventListener("dragover", onOver, true)
+      view.removeEventListener("dragleave", onLeave, true)
+      view.removeEventListener("drop", onDrop, true)
+      view.removeEventListener("dragend", onEnd, true)
+    }
+  }, [store, enabled])
 
   // Children (group bodies) have attached their panels by now.
   useLayoutEffect(() => {
@@ -1300,8 +1445,16 @@ function DockGroupHeader({ store, group, snapshot, floatHeader }: DockGroupProps
       if (floatHeader) floatHeader.onPointerDown(event)
       else startDragFrom(store, active, event)
     }
+    const onDragStart = (event: DragEvent) => {
+      if (floatHeader || (event.target as Element | null)?.closest?.("[data-dock-tab]")) return
+      startNativeDragFrom(store, active, event)
+    }
     row.addEventListener("pointerdown", onPointerDown)
-    return () => row.removeEventListener("pointerdown", onPointerDown)
+    row.addEventListener("dragstart", onDragStart)
+    return () => {
+      row.removeEventListener("pointerdown", onPointerDown)
+      row.removeEventListener("dragstart", onDragStart)
+    }
   }, [store, active, floatHeader])
 
   // Show only the active panel's taken-over header; others wait detached.
@@ -1332,8 +1485,9 @@ function DockGroupHeader({ store, group, snapshot, floatHeader }: DockGroupProps
   // narrows to 8px and the header's own gap (icon to title) follows the grip, so
   // the title moves right by the grip's slot, by design.
   const rowClass = (hasHeader ? snapshot.headerClasses.get(active) : undefined) ?? DEFAULT_HEADER_ROW
+  const { t } = useUiText()
   // A right-click on the header row (outside a tab) is the active panel's menu.
-  useContextTarget(rowRef, () => dockPanelMenuEntries(store, store.getSnapshot(), active))
+  useContextTarget(rowRef, () => dockPanelMenuEntries(store, store.getSnapshot(), active, t("openPanelInNewWindow")))
   return (
     <div
       data-slot="dock-group-header"
@@ -1400,7 +1554,8 @@ function DockTab({ store, panelId, meta, active }: { store: DockStore; panelId: 
   const onPointerDown = useDragHandle(store, panelId)
   const title = meta?.title ?? panelId
   const tabRef = useRef<HTMLDivElement>(null)
-  useContextTarget(tabRef, () => dockPanelMenuEntries(store, store.getSnapshot(), panelId))
+  const { t } = useUiText()
+  useContextTarget(tabRef, () => dockPanelMenuEntries(store, store.getSnapshot(), panelId, t("openPanelInNewWindow")))
   return (
     <div
       ref={tabRef}
@@ -1412,6 +1567,7 @@ function DockTab({ store, panelId, meta, active }: { store: DockStore; panelId: 
       data-dock-handle={panelId}
       data-dock-tab={panelId}
       onPointerDown={onPointerDown}
+      onDragStart={(event) => startNativeDragFrom(store, panelId, event.nativeEvent)}
       onClick={() => store.activate(panelId)}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -1493,7 +1649,7 @@ function ExpandButton({ store, panelId, meta }: { store: DockStore; panelId: str
 // ---------------------------------------------------------------------------
 
 /** The panel menu's items (grip menu and right-click), or null for an unknown panel. */
-function dockPanelMenuEntries(store: DockStore, snapshot: DockSnapshot, panelId: string): DockPanelEntry[] | null {
+function dockPanelMenuEntries(store: DockStore, snapshot: DockSnapshot, panelId: string, openInNewWindow: string): DockPanelEntry[] | null {
   const meta = snapshot.panels.get(panelId)
   if (!meta) return null
   return dockPanelEntries({
@@ -1504,12 +1660,14 @@ function dockPanelMenuEntries(store: DockStore, snapshot: DockSnapshot, panelId:
     closable: !!meta.closable,
     floating: meta.floating ? store.isFloating(panelId) : undefined,
     locked: store.isLocked(),
+    openInNewWindow: store.canOpenInNewWindow(panelId) ? openInNewWindow : undefined,
   }, {
     moveToZone: (zone) => store.moveToZone(panelId, zone),
     moveToOwnLane: () => store.moveToOwnLane(panelId),
     collapse: () => store.setCollapsed(panelId, true),
     close: () => store.close(panelId),
     toggleFloating: () => store.setFloating(panelId, !store.isFloating(panelId)),
+    openInNewWindow: () => { store.openInNewWindow(panelId) },
   })
 }
 
@@ -1518,14 +1676,32 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
   // With the Leaf context menu on, the grip menu renders the same descriptors
   // as a right-click on the panel's tab or header; off, it is the JSX below.
   const leafMenu = useContextMenuEnabled()
+  const { t } = useUiText()
+  // The grip is also the drag handle. A menu trigger opens on press and expects the release; a native drag
+  // never delivers it (the browser takes the mouse), so a grip that drags natively opens its menu on a click
+  // instead, and the menu stays shut while any drag of this dock is under way.
+  const [open, setOpen] = useState(false)
+  const native = store.dragsNatively(panelId)
+  const dragging = useSyncExternalStore(store.subscribeDrag, () => store.getDrag() !== null, () => false)
+  useLayoutEffect(() => {
+    if (dragging) setOpen(false)
+  }, [dragging])
   const meta = snapshot.panels.get(panelId)
   if (!meta) return null
+  const openLabel = t("openPanelInNewWindow")
   const zone = findPanel(snapshot.layout, panelId)?.zone ?? null
   const ownColumn = store.canMoveToOwnLane(panelId)
   const floating = store.isFloating(panelId)
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open && !dragging} onOpenChange={setOpen}>
       <DropdownMenuTrigger
+        onMouseDown={native ? (event) => event.preventBaseUIHandler() : undefined}
+        onClick={native ? (event) => {
+          // A pointer click; a keyboard click (detail 0) stays the trigger's own.
+          if (event.detail === 0) return
+          event.preventBaseUIHandler()
+          setOpen((current) => !current)
+        } : undefined}
         render={(
           <Button
             variant="ghost"
@@ -1542,7 +1718,7 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
         <i className="ph-bold ph-dots-six-vertical" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
-        {leafMenu || meta.floating || snapshot.layout.locked ? <ActionMenuItems entries={dockPanelMenuEntries(store, snapshot, panelId) ?? []} /> : <>
+        {leafMenu || meta.floating || snapshot.layout.locked ? <ActionMenuItems entries={dockPanelMenuEntries(store, snapshot, panelId, openLabel) ?? []} /> : <>
         {DOCK_ZONES.map((target) => (
           <DropdownMenuItem
             key={target}
@@ -1557,6 +1733,12 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
           <DropdownMenuItem disabled={!ownColumn} onClick={() => store.moveToOwnLane(panelId)}>
             <i className="ph-bold ph-columns size-4 text-center" aria-hidden="true" />
             Move to own column
+          </DropdownMenuItem>
+        )}
+        {store.canOpenInNewWindow(panelId) && (
+          <DropdownMenuItem data-dock-action="new-window" onClick={() => store.openInNewWindow(panelId)}>
+            <i className="ph-bold ph-arrow-square-out size-4 text-center" aria-hidden="true" />
+            {openLabel}
           </DropdownMenuItem>
         )}
         {meta.collapsible && (

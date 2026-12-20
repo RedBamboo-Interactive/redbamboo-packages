@@ -8,6 +8,10 @@
       "sourceHash": "953240c80591f196daa8f4b1cbd822415529188a80c8c08b7861074b512f52ca",
       "status": "machine-drafted"
     },
+    "openPanelInNewWindow": {
+      "sourceHash": "11c24a719aee6fcde641faec9fd3b585a6154cecbedd16e03c23139453e589a2",
+      "status": "machine-drafted"
+    },
     "propertyEditColour": {
       "sourceHash": "aa5f2367cc5eddaf4063a8ff720e3a9dd8f31a1f6cbaf3a5290f394929795bb6",
       "status": "machine-drafted"
@@ -36,6 +40,10 @@
   "fr": {
     "dismissNotification": "e7e8d65987f7dcf7d72e0d0baa7413258be8ea59f3afb3c255e51c0cd002a65c",
     "notifications": "953240c80591f196daa8f4b1cbd822415529188a80c8c08b7861074b512f52ca",
+    "openPanelInNewWindow": {
+      "sourceHash": "11c24a719aee6fcde641faec9fd3b585a6154cecbedd16e03c23139453e589a2",
+      "status": "machine-drafted"
+    },
     "propertyEditColour": {
       "sourceHash": "aa5f2367cc5eddaf4063a8ff720e3a9dd8f31a1f6cbaf3a5290f394929795bb6",
       "status": "machine-drafted"
@@ -68,6 +76,10 @@
     },
     "notifications": {
       "sourceHash": "953240c80591f196daa8f4b1cbd822415529188a80c8c08b7861074b512f52ca",
+      "status": "machine-drafted"
+    },
+    "openPanelInNewWindow": {
+      "sourceHash": "11c24a719aee6fcde641faec9fd3b585a6154cecbedd16e03c23139453e589a2",
       "status": "machine-drafted"
     },
     "propertyEditColour": {

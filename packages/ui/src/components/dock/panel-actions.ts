@@ -14,6 +14,8 @@ export interface DockPanelActionState {
   closable: boolean
   floating?: boolean
   locked?: boolean
+  /** "Open in new window", localized; present only while the panel can move to a new window of its app. */
+  openInNewWindow?: string
 }
 
 export interface DockPanelActionHandlers {
@@ -22,6 +24,7 @@ export interface DockPanelActionHandlers {
   collapse: () => void
   close: () => void
   toggleFloating?: () => void
+  openInNewWindow?: () => void
 }
 
 export type DockPanelEntry =
@@ -34,7 +37,7 @@ const ZONE_ICON: Record<DockMenuZone, string> = {
   bottom: "ph-arrow-line-down",
 }
 
-/** Move to each zone (the current one disabled), own column, Collapse, Close. */
+/** Move to each zone (the current one disabled), own column, Open in new window, Collapse, Close. */
 export function dockPanelEntries(state: DockPanelActionState, handlers: DockPanelActionHandlers): DockPanelEntry[] {
   const entries: DockPanelEntry[] = state.zones.map((target) => ({
     id: `dock-move-${target}`,
@@ -54,6 +57,9 @@ export function dockPanelEntries(state: DockPanelActionState, handlers: DockPane
   }
   if (!state.floating && state.zone !== "bottom") {
     entries.push({ id: "dock-own-column", label: "Move to own column", icon: "ph-bold ph-columns", disabled: !!state.locked || !state.canMoveToOwnLane, run: () => handlers.moveToOwnLane() })
+  }
+  if (state.openInNewWindow && handlers.openInNewWindow) {
+    entries.push({ id: "dock-new-window", label: state.openInNewWindow, icon: "ph-bold ph-arrow-square-out", disabled: !!state.locked, run: handlers.openInNewWindow })
   }
   if (state.collapsible && !state.floating) {
     entries.push(

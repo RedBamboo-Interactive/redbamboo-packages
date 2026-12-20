@@ -6,5 +6,6 @@
   "themeTerminal": "Terminal",
   "propertyUnsaved": "Unsaved change",
   "propertyReadOnly": "Read only",
-  "propertyEditColour": "Edit {label}"
+  "propertyEditColour": "Edit {label}",
+  "openPanelInNewWindow": "Open in new window"
 }
