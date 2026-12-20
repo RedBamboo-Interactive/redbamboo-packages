@@ -100,8 +100,16 @@
       "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
       "status": "machine-drafted"
     },
+    "digest.baseModel": {
+      "sourceHash": "462c1d270bfae754e1412828601be6ffec169d7ac9df1a5b6da25eff979e5708",
+      "status": "machine-drafted"
+    },
     "digest.coding": {
       "sourceHash": "f484e11c40f87282432f0c3d041e697770be4113d02ad53d255466ec545600b3",
+      "status": "machine-drafted"
+    },
+    "digest.cost": {
+      "sourceHash": "a1f2c1102bd68cd9512344a5b6579f859fd219736a7bdff6ab9bf8f4c7788d46",
       "status": "machine-drafted"
     },
     "digest.estimated": {
@@ -687,8 +695,16 @@
       "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
       "status": "machine-drafted"
     },
+    "digest.baseModel": {
+      "sourceHash": "462c1d270bfae754e1412828601be6ffec169d7ac9df1a5b6da25eff979e5708",
+      "status": "machine-drafted"
+    },
     "digest.coding": {
       "sourceHash": "f484e11c40f87282432f0c3d041e697770be4113d02ad53d255466ec545600b3",
+      "status": "machine-drafted"
+    },
+    "digest.cost": {
+      "sourceHash": "a1f2c1102bd68cd9512344a5b6579f859fd219736a7bdff6ab9bf8f4c7788d46",
       "status": "machine-drafted"
     },
     "digest.estimated": {
@@ -1061,8 +1077,16 @@
       "sourceHash": "ae6eeb7a26afe4342f3d6e58f86797bb46b7c25b075b82e5601f22367229a840",
       "status": "machine-drafted"
     },
+    "digest.baseModel": {
+      "sourceHash": "462c1d270bfae754e1412828601be6ffec169d7ac9df1a5b6da25eff979e5708",
+      "status": "machine-drafted"
+    },
     "digest.coding": {
       "sourceHash": "f484e11c40f87282432f0c3d041e697770be4113d02ad53d255466ec545600b3",
+      "status": "machine-drafted"
+    },
+    "digest.cost": {
+      "sourceHash": "a1f2c1102bd68cd9512344a5b6579f859fd219736a7bdff6ab9bf8f4c7788d46",
       "status": "machine-drafted"
     },
     "digest.estimated": {

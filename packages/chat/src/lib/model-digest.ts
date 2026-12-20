@@ -15,27 +15,33 @@ export const DEFAULT_DIGEST_SOURCES: readonly Pick<ModelDigestSource, "id" | "na
 ]
 
 export function digestSources(sources?: readonly ModelDigestSource[] | null): Pick<ModelDigestSource, "id" | "name" | "url">[] {
-  return DEFAULT_DIGEST_SOURCES.map(fallback => {
+  const links = DEFAULT_DIGEST_SOURCES.map(fallback => {
     const source = sources?.find(candidate => candidate.id === fallback.id)
     return source?.url && source.name ? { id: fallback.id, name: source.name, url: source.url } : fallback
   })
+  const venice = sources?.find(source => source.id === "venice")
+  if (venice?.url && venice.name) links.push({ id: venice.id, name: venice.name, url: venice.url })
+  return links
 }
 
-function amount(value: number, whole: boolean): string {
+function amount(value: number, whole: boolean, listPrice = false): string {
   if (value > 0 && value < 0.01) return "<$0.01"
+  if (listPrice && value < 1 && Number(value.toFixed(2)) !== value) return "$" + value.toFixed(3)
   return whole ? "$" + value : "$" + value.toFixed(2)
 }
 
 /**
  * A price pair per million tokens, `in / out`: `$4 / $20` when both are whole dollars,
  * otherwise two decimals (`$0.09 / $0.47`), and `<$0.01` for anything under a cent.
+ * API list prices below $1 can show a third decimal.
  * `cents` always shows two decimals (`$4.00 / $20.00`).
  */
-export function formatDigestPrice(price: ModelDigestPrice | null | undefined, options?: { cents?: boolean }): string {
+export function formatDigestPrice(price: ModelDigestPrice | null | undefined, options?: { cents?: boolean; listPrice?: boolean }): string {
   if (!price || !Number.isFinite(price.inputPerM) || !Number.isFinite(price.outputPerM)) return DIGEST_NONE
   const { inputPerM, outputPerM } = price
   const whole = !options?.cents && [inputPerM, outputPerM].every(value => value >= 1 && Number.isInteger(value))
-  return amount(inputPerM, whole) + " / " + amount(outputPerM, whole)
+  const list = options?.listPrice && !options.cents
+  return amount(inputPerM, whole, list) + " / " + amount(outputPerM, whole, list)
 }
 
 export function formatDigestRank(rank: number | null | undefined): string {
@@ -160,7 +166,7 @@ export function deriveModelDigestRows({ mode, entries, options, provider, qualit
       rank: formatDigestRank(entry?.benchmark?.rank),
       score: formatDigestScore(entry?.benchmark?.score),
       free: !!entry?.local,
-      api: entry?.local ? "" : formatDigestPrice(entry?.price),
+      api: entry?.local ? "" : formatDigestPrice(entry?.price, { listPrice: true }),
       plan: entry?.local ? "" : formatDigestPrice(entry?.plan?.effective),
     }
   })

@@ -76,7 +76,9 @@ async function main() {
       assert.deepEqual(await cells("claude-code"), ["#8", "82", "$4 / $20", "$0.09 / $0.47"])
       assert.deepEqual(await cells("antigravity"), ["#3", "93", "$3 / $15", "$0.06 / $0.31"])
       assert.deepEqual(await cells("codex"), ["#6", "86", "$2 / $10", "$0.10 / $0.50"])
-      assert.deepEqual(await cells("venice"), ["–", "–", "$0.50 / $2.00", "–"])
+      assert.deepEqual(await cells("venice"), ["#25", "71", "$0.33 / $1.32", "–"])
+      assert.equal(await text(row("venice").locator('[data-slot="model-digest-base"]')), "Base model")
+      assert.equal(await menu.locator('[data-slot="model-digest-base"]').count(), 1)
       assert.deepEqual(await cells("muse-spark"), ["–", "–", "–", "–"])
       assert.deepEqual(await cells("ollama"), ["–", "–", "Free", "Free"])
       assert.deepEqual(await cells("opencode"), [null, null, null, null])
@@ -124,6 +126,31 @@ async function main() {
       await menu.waitFor({ state: "hidden" })
       assert.deepEqual(await page.evaluate(() => window.__selected), ["codex"])
       check("rows are keyboard-selectable menu items")
+      assert.deepEqual(errors, [])
+      await close()
+    }
+
+    {
+      const { page, errors, close } = await open("view=provider", { phone: true })
+      await page.locator('[data-slot="fixture-trigger"]').click()
+      const menu = page.getByRole("menu")
+      await menu.waitFor()
+      const cost = id => menu.locator(`[data-value="${id}"] [data-slot="model-digest-cost"]`)
+      assert.equal(await text(cost("venice")), "$0.33 / $1.32")
+      assert.equal(await text(cost("codex")), "$0.10 / $0.50")
+      assert.equal(await text(cost("ollama")), "Free")
+      assert.equal(await text(cost("muse-spark")), "–")
+      assert.ok(await menu.locator('[data-slot="model-digest-base"]').isVisible())
+      assert.ok(await cost("venice").evaluate(el => el.clientWidth >= el.scrollWidth))
+      await shot(menu, "provider-phone")
+      await page.goto(`${server.resolvedUrls.local[0]}?view=tier&provider=venice`)
+      await page.locator('[data-slot="fixture-trigger"]').click()
+      await menu.waitFor()
+      assert.equal(await text(cost("fast")), "$0.165 / $0.55")
+      assert.equal(await text(cost("deep")), "$0.33 / $1.32")
+      assert.equal(await menu.locator('[data-slot="model-digest-base"]').count(), 2)
+      assert.ok(await cost("fast").evaluate(el => el.clientWidth >= el.scrollWidth))
+      await shot(menu, "tier-phone")
       assert.deepEqual(errors, [])
       await close()
     }
@@ -226,6 +253,19 @@ async function main() {
       const suffix = phone ? "phone" : "desktop"
       await details.evaluate(el => el.scrollIntoView({ block: "end" }))
       await shot(dialog, `v3-usage-model-card-${suffix}`)
+      assert.deepEqual(errors, [])
+      await close()
+    }
+
+    {
+      const { page, errors, close } = await open("view=modal&tab=usage&variant=base", { phone: true })
+      await openModal(page, "session-info-usage")
+      const badge = page.locator('[data-slot="model-digest-rank-badge"]')
+      await badge.waitFor()
+      assert.equal(await text(badge), "Base model #25")
+      assert.match(await text(page.locator('[data-slot="model-digest-rank"]')), /Base model · DeepSeek V4.1 Flash 1017/)
+      assert.equal(await text(page.locator('[data-slot="model-digest-price-headline"]')), "$0.33 / $1.32")
+      await shot(page.getByRole("dialog"), "usage-base-phone")
       assert.deepEqual(errors, [])
       await close()
     }

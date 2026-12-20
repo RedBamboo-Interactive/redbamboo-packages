@@ -30,10 +30,11 @@ export function DigestRankBadge({ entry }: { entry: ModelDigestEntry }) {
   const { t } = useUiText()
   if (!entry.benchmark) return null
   const rank = formatDigestRank(entry.benchmark.rank)
+  const base = entry.benchmark.baseModel
   return (
-    <span data-slot="model-digest-rank-badge" title={t("digest.rankBadge", { rank })}
+    <span data-slot="model-digest-rank-badge" title={[base, t("digest.rankBadge", { rank })].filter(Boolean).join(" · ")}
       className="-mr-1 inline-flex h-4 shrink-0 items-center rounded bg-overlay-10 px-1 text-[10px] tabular-nums text-contrast">
-      {rank}
+      {base && t("digest.baseModel") + " "}{rank}
     </span>
   )
 }
@@ -65,9 +66,9 @@ export function ModelDigestDetails({ entry, totalRanked, sources, className }: {
   const priced = local
     ? { label: t("digest.runsLocally"), headline: t("digest.free"), api: null }
     : planPrice
-      ? { label: t("digest.perMillion", { label: plan!.label }), headline: formatDigestPrice(planPrice), api: price ? formatDigestPrice(price) : null }
+      ? { label: t("digest.perMillion", { label: plan!.label }), headline: formatDigestPrice(planPrice), api: price ? formatDigestPrice(price, { listPrice: true }) : null }
       : price
-        ? { label: t("digest.perMillion", { label: t("digest.apiKey") }), headline: formatDigestPrice(price), api: null }
+        ? { label: t("digest.perMillion", { label: t("digest.apiKey") }), headline: formatDigestPrice(price, { listPrice: true }), api: null }
         : null
 
   if (!benchmark && !priced) return null
@@ -89,6 +90,9 @@ export function ModelDigestDetails({ entry, totalRanked, sources, className }: {
           : benchmark ? "grid-cols-1 min-[480px]:grid-cols-[9rem_minmax(0,1fr)] min-[480px]:gap-5" : "grid-cols-1")}>
         {benchmark && (
           <div className="flex min-w-0 flex-col" data-slot="model-digest-rank">
+            {benchmark.baseModel && (
+              <span className="text-[11px] text-text-muted">{t("digest.baseModel")} · {benchmark.baseModel}</span>
+            )}
             <span className="text-2xl font-semibold tabular-nums text-contrast">
               {formatDigestRank(benchmark.rank)}
               {totalRanked != null && <>{" "}<span className="text-xs font-normal text-text-muted">{t("digest.rankOf", { total: totalRanked })}</span></>}

@@ -113,6 +113,8 @@
   "digest.tierOn": "{tier} on",
   "digest.onProvider": "On {provider}",
   "digest.model": "Model",
+  "digest.baseModel": "Base model",
+  "digest.cost": "Cost",
   "digest.rank": "Rank",
   "digest.score": "Score",
   "digest.apiKey": "API key",

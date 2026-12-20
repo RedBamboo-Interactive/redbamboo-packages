@@ -10,6 +10,8 @@
   "digest.tierOn": "Header of the model digest picker's first column when comparing one quality tier across providers, e.g. “Deep on”, followed by provider names in the rows. {tier} is a quality tier name.",
   "digest.onProvider": "Header of the model digest picker's first column when comparing quality tiers on one provider, e.g. “On Claude Code”. {provider} is a provider name.",
   "digest.model": "Column header in the model digest: the AI model a provider runs.",
+  "digest.baseModel": "Marks a benchmark that belongs to the original model from which the selected variant was derived.",
+  "digest.cost": "Compact picker column for the effective subscription price or the API price per million tokens.",
   "digest.rank": "Column header in the model digest: the model's position on the BenchLM leaderboard, e.g. #8.",
   "digest.score": "Column header in the model digest: the model's BenchLM benchmark score out of 100.",
   "digest.apiKey": "Column header in the model digest: the price when paying per token with an API key.",

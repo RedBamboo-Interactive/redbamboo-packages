@@ -30,6 +30,7 @@ test("prices under a dollar keep two decimals, and under a cent read <$0.01", ()
   assert.equal(formatDigestPrice(price(0.1, 0.5)), "$0.10 / $0.50")
   assert.equal(formatDigestPrice(price(0.004, 0.012)), "<$0.01 / $0.01")
   assert.equal(formatDigestPrice(price(0.0099, 0.01)), "<$0.01 / $0.01")
+  assert.equal(formatDigestPrice(price(0.165, 0.55), { listPrice: true }), "$0.165 / $0.55")
   assert.equal(formatDigestPrice(price(0, 0)), "$0.00 / $0.00")
 })
 
@@ -73,7 +74,7 @@ test("provider rows: unmapped models, missing prices, local runtimes and a missi
     mode: "provider", entries: DIGEST_ENTRIES, options: DIGEST_PROVIDER_OPTIONS, qualityTier: "deep",
   })
   const byValue = Object.fromEntries(rows.map(row => [row.option.value, row]))
-  assert.deepEqual([byValue.venice.rank, byValue.venice.score, byValue.venice.api, byValue.venice.plan], ["–", "–", "$0.50 / $2.00", "–"])
+  assert.deepEqual([byValue.venice.rank, byValue.venice.score, byValue.venice.api, byValue.venice.plan], ["#25", "71", "$0.33 / $1.32", "–"])
   assert.deepEqual([byValue["muse-spark"].rank, byValue["muse-spark"].api, byValue["muse-spark"].plan], ["–", "–", "–"])
   assert.equal(byValue.ollama.free, true)
   assert.equal(byValue.ollama.rank, "–")
@@ -133,6 +134,8 @@ test("the current entry is the session's provider and tier while the tier's mode
 
 test("sources always credit BenchLM.ai and Wokey, preferring the digest's own links", () => {
   assert.deepEqual(digestSources(null).map(source => source.name), ["BenchLM.ai", "Wokey"])
+  const venice = { id: "venice", name: "Venice", url: "https://docs.venice.ai/models", ok: true }
+  assert.deepEqual(digestSources([venice]).map(source => source.name), ["BenchLM.ai", "Wokey", "Venice"])
   const moved = digestSources([{ id: "wokey", name: "Wokey", url: "https://wokey.ai/limits", ok: false }])
   assert.deepEqual(moved.map(source => source.url), ["https://benchlm.ai", "https://wokey.ai/limits"])
 })

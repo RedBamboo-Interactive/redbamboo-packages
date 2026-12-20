@@ -100,8 +100,14 @@ export const DIGEST_ENTRIES: ModelDigestEntry[] = [
     plan: plan("chatgpt-pro", "ChatGPT Pro", 200, [0.1, 0.5]),
   },
   {
+    provider: "venice", qualityTier: "fast", qualityMode: "fast-venice", model: "glm-5-3-flash-uncensored", modelLabel: "GLM 5.3 Flash Uncensored",
+    local: false, benchmark: { ...bench("glm-5-3-flash", 75, 60, null), baseModel: "GLM-5.3-Flash" },
+    price: { inputPerM: 0.165, outputPerM: 0.55 }, plan: null,
+  },
+  {
     provider: "venice", qualityTier: "deep", qualityMode: "deep-venice", model: "deepseek-v4.1-flash-uncensored", modelLabel: "DeepSeek V4.1 Flash, uncensored",
-    local: false, benchmark: null, price: { inputPerM: 0.5, outputPerM: 2 }, plan: null,
+    local: false, benchmark: { ...bench("deepseek-v4-1-flash", 25, 70.7, [67, 75]), baseModel: "DeepSeek V4.1 Flash 1017" },
+    price: { inputPerM: 0.33, outputPerM: 1.32 }, plan: null,
   },
   {
     provider: "muse-spark", qualityTier: "deep", qualityMode: "deep-muse", model: "meta/muse-spark-deep", modelLabel: "Muse Spark Deep",

@@ -85,7 +85,7 @@ const inferenceSettingsClient: SessionInferenceSettingsClient = {
 }
 
 function MenuFixture({ mode }: { mode: "provider" | "tier" }) {
-  const [provider, setProvider] = useState("claude-code")
+  const [provider, setProvider] = useState(params.get("provider") ?? "claude-code")
   const [tier, setTier] = useState("deep")
   const triggerOption = mode === "provider"
     ? DIGEST_PROVIDER_OPTIONS.find(option => option.value === provider)!
@@ -117,8 +117,8 @@ function MenuFixture({ mode }: { mode: "provider" | "tier" }) {
 const stats: SessionStats = {
   sessionId: "session-1",
   name: "API Probe: benchlm.ai Endpoints",
-  provider: "claude-code",
-  model: "claude-opus-5-5",
+  provider: params.get("variant") === "base" ? "venice" : "claude-code",
+  model: params.get("variant") === "base" ? "deepseek-v4.1-flash-uncensored" : "claude-opus-5-5",
   status: "active",
   qualityTier: params.get("tier") ?? "deep",
   accessLevel: "auto",
@@ -136,7 +136,7 @@ function ModalFixture() {
         qualityTierOptions={DIGEST_TIER_OPTIONS}
         node={{ name: "Leaf PC", icon: "ph-bold ph-desktop-tower" }}
         initialTab={(params.get("tab") as SessionInfoTab | null) ?? "settings"}
-        inferenceSettingsClient={inferenceSettingsClient}
+        inferenceSettingsClient={params.get("variant") === "base" ? undefined : inferenceSettingsClient}
         onConfigChange={async change => { window.__configChanges.push(change) }}
         modelDigestClient={digestMode === "none" ? undefined : modelDigestClient}
       />

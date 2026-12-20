@@ -736,6 +736,8 @@ export interface ModelDigestCategoryScore {
 
 /** The model's BenchLM standing. Present only for a model explicitly mapped to a BenchLM slug. */
 export interface ModelDigestBenchmark {
+  /** When present, all benchmark figures describe this base model, not the running variant. */
+  baseModel?: string
   slug: string
   url: string
   rank: number
