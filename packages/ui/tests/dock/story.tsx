@@ -84,7 +84,7 @@ function Chat({ name, onMoved }: { name: string | null; onMoved: () => void }) {
       {TRAVEL ? (
         <div data-testid="centre-header" className="contents">
           <PanelHeader leading={name && <>
-            {/* The centre is not a dock panel: the dock's own grip moves it to another window. */}
+            {/* The centre is not a dock panel: the dock's own grip pins it in this dock or moves it to another window. */}
             <DockTransferGrip panelId="centre" title={name} icon="ph-fill ph-push-pin" tabs={false}
               payload={{ discussion: name }} onMoved={onMoved} className="-ml-1" />
             <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-contrast">{name}</span>
@@ -215,7 +215,7 @@ const pinPanelId = (slot: number) => `pin:${slot}`
  * a window it is dragged into pins it in its first free slot (where it was dropped); a window opened for it shows
  * it as its centre (NovaLikeApp claims it). The source frees the slot once the other window has it.
  */
-function usePins(onClaim: (name: string) => void) {
+function usePins(onClaim: (name: string) => void, onPinned: (name: string) => void) {
   const params = new URLSearchParams(window.location.search)
   const [slots, setSlots] = React.useState<(string | null)[]>(() => {
     const initial = params.getAll("pin").slice(0, PIN_SLOTS)
@@ -228,6 +228,7 @@ function usePins(onClaim: (name: string) => void) {
       const name = (payload as { discussion?: unknown } | undefined)?.discussion
       if (typeof name !== "string" || free < 0 || localId !== pinPanelId(free) || slots.includes(name)) return false
       setSlots((current) => current.map((entry, index) => (index === free ? name : entry)))
+      onPinned(name)
       return true
     },
     // One receiver owns both, as Nova's does: claimed by a window opened for it, the discussion is the centre.
@@ -237,7 +238,7 @@ function usePins(onClaim: (name: string) => void) {
       onClaim(name)
       return true
     },
-  }), [free, onClaim, slots])
+  }), [free, onClaim, onPinned, slots])
   useDockPanelReceiver(receiver)
   const unpin = (slot: number) => setSlots((current) => current.map((entry, index) => (index === slot ? null : entry)))
   return { slots, unpin }
@@ -260,8 +261,8 @@ function PinnedPane({ name, onUnpin }: { name: string; onUnpin: () => void }) {
   )
 }
 
-function Pins({ onClaim }: { onClaim: (name: string) => void }) {
-  const { slots, unpin } = usePins(onClaim)
+function Pins({ onClaim, onPinned }: { onClaim: (name: string) => void; onPinned: (name: string) => void }) {
+  const { slots, unpin } = usePins(onClaim, onPinned)
   return (
     <>
       {slots.map((name, slot) => name && (
@@ -289,6 +290,8 @@ function Story() {
   const narrow = useNarrow()
   // The centre discussion, by name (`?centre=` sets it in travel mode).
   const [centre, setCentre] = React.useState<string | null>(() => (params.has("travel") && params.get("centre")) || ROWS[0]!)
+  // As Nova's route rule: a centre whose discussion gets pinned (its grip dragged into this dock) empties.
+  const unsetCentre = React.useCallback((name: string) => setCentre((current) => (current === name ? null : current)), [])
   const [open, setOpen] = React.useState<Record<string, boolean>>({})
   const toggle = (name: string) => setOpen((current) => ({ ...current, [name]: !current[name] }))
   const close = (name: string) => setOpen((current) => ({ ...current, [name]: false }))
@@ -327,7 +330,7 @@ function Story() {
         <DockPanel id="notes" title="Notes" icon="ph-bold ph-note" defaultZone="bottom" open={!!open.notes}>
           <HeaderlessPanel />
         </DockPanel>
-        {params.has("travel") && <Pins onClaim={setCentre} />}
+        {params.has("travel") && <Pins onClaim={setCentre} onPinned={unsetCentre} />}
         {panes.map((panelId) => {
           const source = SOURCES.find((entry) => entry.panelId === panelId)!
           const remove = () => setPanes((current) => current.filter((id) => id !== panelId))

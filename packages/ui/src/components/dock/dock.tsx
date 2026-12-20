@@ -1805,11 +1805,13 @@ export interface DockTransferGripProps {
 
 /**
  * The dock panel grip, for something that is not a dock panel here, such as a
- * page's centre content: put it left of its title. Dragged into another window
- * of the app, that window's dock shows its targets and docks it through its
- * receiver; a click opens a menu with "Open in new window". Either way `onMoved`
- * runs only once the other window has docked it. Renders nothing where nothing
- * can move (no dock, docking off, no channel).
+ * page's centre content: put it left of its title. One gesture wherever it is
+ * dropped: in this window the dock shows its targets for what this window's
+ * receiver would make of it, and docks it there through that receiver (nothing
+ * is removed: the owner sees its receiver take it); in another window of the
+ * app, that window's dock does the same, and `onMoved` runs once it has. A click
+ * opens a menu with "Open in new window", which also ends in `onMoved`. Renders
+ * nothing where nothing can move (no dock, docking off, no channel).
  */
 export function DockTransferGrip({ panelId, title, icon, tabs, payload, onMoved, label, className }: DockTransferGripProps) {
   const store = useContext(DockStoreContext)
@@ -1844,13 +1846,13 @@ export function DockTransferGrip({ panelId, title, icon, tabs, payload, onMoved,
             data-dock-transfer-grip={panelId}
             draggable={!locked}
             aria-label={label ?? `${title} options`}
-            title="Drag to another window, click for options"
+            title="Drag to move, click for options"
             className={cn(GRIP_CLASS, className)}
             // The press is the grip's own: a drag that the surrounding header starts must not start too.
             onPointerDown={(event) => event.stopPropagation()}
             onDragStart={(event) => {
               setOpen(false)
-              if (!store.startSourceDrag(panel, hooks, event.dataTransfer)) {
+              if (!store.startSourceDrag(panel, hooks, event.dataTransfer, event.clientX, event.clientY)) {
                 event.preventDefault()
                 return
               }

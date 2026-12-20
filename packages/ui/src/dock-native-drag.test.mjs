@@ -346,7 +346,7 @@ test("Open in new window is refused while locked, and a window that did not open
   net.flush()
 })
 
-test("a source that is not a dock panel (a page's centre) drags into another window's targets; this window offers none", () => {
+test("a source that is not a dock panel (a page's centre) drags into another window's targets; a window that takes none here offers none", () => {
   const net = network()
   const a = dock(net.open("window-a"))
   const b = dock(net.open("window-b"))
@@ -359,8 +359,8 @@ test("a source that is not a dock panel (a page's centre) drags into another win
   const centre = { id: "centre", title: "Art review", icon: "ph-bold ph-push-pin", tabs: false }
   const hooks = { payload: () => ({ discussionId: "art-review" }), onMoved: () => moved.push("centre emptied") }
   const data = dragData()
-  assert.equal(a.startSourceDrag(centre, hooks, data), true)
-  assert.equal(a.getDrag(), null, "no indicator in its own window")
+  assert.equal(a.startSourceDrag(centre, hooks, data, 0, 0), true)
+  assert.equal(a.getDrag(), null, "no receiver here: no indicator in its own window")
   assert.equal(a.nativeDragOver(100, 100, protectedView(data)), false, "and no drop there")
   net.flush()
   b.nativeDragOver(100, 100, protectedView(data))
@@ -377,6 +377,63 @@ test("a source that is not a dock panel (a page's centre) drags into another win
   a.nativeDragEnd()
 })
 
+test("dragged in its own window, a centre source offers the targets its title's pointer drag does and docks through the receiver", () => {
+  const net = network()
+  const a = dock(net.open("window-a"))
+  const b = dock(net.open("window-b"))
+  const pointer = dock()
+  const accepted = []
+  a.addReceiver({
+    match: (panelId) => (panelId === "centre" ? "anchor-0" : null),
+    accept: (panelId, payload, localId) => {
+      accepted.push([panelId, payload, localId, findPanel(a.getSnapshot().layout, localId)?.group.id ?? null])
+      return true
+    },
+  })
+  b.addReceiver({ match: () => "pane-b", accept: () => assert.fail("dropped in its own window") })
+  const moved = []
+  const centre = { id: "centre", title: "Art review", icon: "ph-bold ph-push-pin", tabs: false }
+  const data = dragData()
+  assert.equal(a.startSourceDrag(centre, { payload: () => ({ discussionId: "art-review" }), onMoved: () => moved.push("moved") }, data, 0, 0), true)
+  // The title's drag today: an external source for the pane the drop will create.
+  pointer.startDrag("anchor-0", 0, 0, { title: "Art review", icon: "ph-bold ph-push-pin", tabs: false })
+  assert.equal(a.getDrag().native, "local")
+  assert.equal(a.getDrag().panelId, "anchor-0")
+  assert.deepEqual(targets(a.getDrag()), targets(pointer.getDrag()), "same targets, no tabs")
+  const below = { kind: "split", groupId: groupOf(a, "settings"), side: "after" }
+  const [x, y] = pick(a, below)
+  assert.equal(a.nativeDragOver(x, y, data), true)
+  assert.equal(a.nativeDrop(x, y, data), true)
+  pointer.updateDrag(x, y)
+  pointer.drop()
+  assert.deepEqual(accepted, [["centre", { discussionId: "art-review" }, "anchor-0", groupOf(pointer, "anchor-0")]], "placed where dropped before the receiver takes it")
+  assert.deepEqual(a.getSnapshot().layout.zones, pointer.getSnapshot().layout.zones, "docked exactly as the title's drop")
+  a.nativeDragEnd()
+  assert.equal(a.getDrag(), null)
+  // Nothing left the window, and the offer is gone: another window cannot take it any more.
+  net.flush()
+  assert.equal(b.nativeDragOver(10, 10, protectedView(data)), false)
+  assert.deepEqual(moved, [])
+})
+
+test("a centre source dragged in its own window and released off target, or cancelled, moves nothing", () => {
+  const a = dock(network().open("window-a"))
+  const accepted = []
+  a.addReceiver({ match: () => "anchor-0", accept: () => { accepted.push("accepted"); return true } })
+  const layout = a.getSnapshot().layout
+  const centre = { id: "centre", title: "Art review", tabs: false }
+  const data = dragData()
+  a.startSourceDrag(centre, { onMoved: () => assert.fail("moved") }, data, 0, 0)
+  assert.equal(a.nativeDragOver(700, 450, data), false, "no-drop off target")
+  assert.equal(a.nativeDrop(700, 450, data), false)
+  a.nativeDragEnd()
+  a.startSourceDrag(centre, { onMoved: () => assert.fail("moved") }, dragData(), 0, 0)
+  a.cancelDrag()
+  a.nativeDragEnd()
+  assert.deepEqual(accepted, [])
+  assert.equal(a.getSnapshot().layout, layout)
+})
+
 test("a centre source opens in a new window, only where the host opens windows and the dock is not locked", async () => {
   const net = network()
   const a = dock(net.open("window-a"))
@@ -391,7 +448,7 @@ test("a centre source opens in a new window, only where the host opens windows a
   assert.equal(a.canOpenWindows(), true)
   a.setLocked(true)
   assert.equal(a.openSourceInNewWindow(centre, hooks), false)
-  assert.equal(a.startSourceDrag(centre, hooks, dragData()), false, "a locked dock moves nothing")
+  assert.equal(a.startSourceDrag(centre, hooks, dragData(), 0, 0), false, "a locked dock moves nothing")
   a.setLocked(false)
   assert.equal(a.openSourceInNewWindow(centre, hooks), true)
   b.addReceiver({ match: () => "pane-b", accept: () => true })

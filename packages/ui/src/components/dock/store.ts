@@ -204,6 +204,8 @@ export class DockStore {
   /** The incoming drag no receiver here takes: not asked again on every dragover. */
   private refused: string | null = null
   /** The claim this window was opened with, from the first render until it is docked, refused or timed out. */
+  /** The source being dragged natively in its own window (`startSourceDrag`), for a drop here. */
+  private sourceHere: { panel: DockTransferPanel; payload?: () => unknown } | null = null
   private claimToken: string | null = null
   private claimSent = false
   private claimPending = false
@@ -784,6 +786,7 @@ export class DockStore {
   }
 
   cancelDrag() {
+    this.sourceHere = null
     if (!this.drag) return
     this.drag = null
     this.emitDrag()
@@ -910,13 +913,35 @@ export class DockStore {
   }
 
   /**
-   * Starts a native drag of something that is not a dock panel here, toward
-   * another window of the app, whose dock shows its targets for `panel`. This
-   * window offers none: its own docking is the owner's business.
+   * Starts a native drag of something that is not a dock panel (a page's centre
+   * content). One gesture wherever it is dropped: another window of the app
+   * shows its targets for `panel` and takes it through the transfer; this window
+   * shows its own, for the panel its receiver would make of it, and a drop here
+   * hands it to that receiver at the drop's place, as an incoming panel is.
+   * Nothing is removed from the source then (`onMoved` is for another window):
+   * the owner sees its receiver take it.
    */
-  startSourceDrag(panel: DockTransferPanel, hooks: DockTransferHooks, data: DataTransfer): boolean {
+  startSourceDrag(panel: DockTransferPanel, hooks: DockTransferHooks, data: DataTransfer, x: number, y: number): boolean {
     if (!this.transfer || !this.canTransfer() || this.isLocked() || this.drag) return false
-    return this.transfer.startDrag(data, panel, hooks)
+    if (!this.transfer.startDrag(data, panel, hooks)) return false
+    const match = this.matchReceiver(panel.id)
+    if (match && !this.registrations.has(match.localId) && this.startDrag(match.localId, x, y, { title: panel.title, icon: panel.icon, tabs: panel.tabs })) {
+      this.sourceHere = { panel, payload: hooks.payload }
+      this.drag = { ...this.drag!, native: "local" }
+      this.emitDrag()
+    }
+    return true
+  }
+
+  /** A source dragged in its own window was dropped here: its receiver takes it where it was dropped. */
+  private dropSourceHere(source: { panel: DockTransferPanel; payload?: () => unknown }): boolean {
+    const target = this.drag?.active?.target ?? null
+    this.drag = null
+    this.emitDrag()
+    if (!target) return false
+    let payload: unknown
+    try { payload = source.payload?.() } catch { return false }
+    return this.acceptIncoming({ panel: source.panel, payload }, target)
   }
 
   /**
@@ -995,7 +1020,11 @@ export class DockStore {
     const drag = this.drag
     if (!drag?.native) return false
     this.updateDrag(x, y)
-    if (drag.native === "local") return this.drop()
+    if (drag.native === "local") {
+      const source = this.sourceHere
+      this.sourceHere = null
+      return source ? this.dropSourceHere(source) : this.drop()
+    }
     const target = this.drag?.active?.target ?? null
     this.drag = null
     this.emitDrag()
@@ -1006,6 +1035,7 @@ export class DockStore {
   /** The native drag this window started is over (`dragend`): dropped, cancelled, or taken by another window. */
   nativeDragEnd() {
     this.transfer?.endDrag()
+    this.sourceHere = null
     if (this.drag?.native === "local") this.cancelDrag()
   }
 
