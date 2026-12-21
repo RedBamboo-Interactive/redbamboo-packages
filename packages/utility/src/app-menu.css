@@ -22,49 +22,29 @@
   }
 }
 
-/* Pinned app buttons (dropdown pin row and header bar): the tile's own tint
-   deepens on hover and for the open app, instead of an outline. */
-.app-pin:not(:disabled):hover .app-menu-tile__bg,
-.app-pin[data-active] .app-menu-tile__bg {
-  opacity: 0.3;
-}
-
-/* Taskbar-style state, drawn on the button's own pseudo-elements so it never shifts layout, sits
-   clear of the badge (top right) and travels with a dragged or sliding pin. The plate is a wash
-   of the foreground colour: it reads on light and dark themes and over a translucent header. The
-   active app's plate is stronger and gets an accent pill centred under the icon. Pressing scales
-   the pin down a little (the `scale` property, so it never fights a drag's transform). */
+/* Pinned app buttons (dropdown pin row and header bar), taskbar style. The tile is already the
+   plate, so there is no frame around it: its own tint deepens on hover and for the open app, and
+   the open app gets an accent pill centred under it. The pill is the button's own pseudo-element,
+   so it never shifts layout, sits clear of the badge (top right) and travels with a dragged or
+   sliding pin. Pressing scales the pin down a little (the `scale` property, so it never fights a
+   drag's transform). */
 .app-pin {
-  isolation: isolate;
   transition: scale 100ms ease-out;
 }
 
-.app-pin::before {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  z-index: -1;
-  border-radius: 0.5rem;
-  background: color-mix(in oklab, var(--foreground) 9%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 7%, transparent);
-  opacity: 0;
-  transition: opacity 120ms ease-out;
-  pointer-events: none;
+.app-pin:not(:disabled):hover .app-menu-tile__bg {
+  opacity: 0.26;
 }
 
-.app-pin:not(:disabled):hover::before {
-  opacity: 0.55;
-}
-
-.app-pin[data-active]::before {
-  opacity: 1;
+.app-pin[data-active] .app-menu-tile__bg {
+  opacity: 0.34;
 }
 
 .app-pin::after {
   content: "";
   position: absolute;
   left: 50%;
-  bottom: -6px;
+  bottom: -5px;
   width: 0;
   height: 3px;
   translate: -50% 0;
@@ -76,7 +56,7 @@
 }
 
 .app-pin[data-active]::after {
-  width: 14px;
+  width: 12px;
   opacity: 1;
 }
 
@@ -84,9 +64,14 @@
   scale: 0.94;
 }
 
+/* A host may make the header row scroll sideways (RedLeaf does), and a scroll box clips both
+   ways: the row keeps room for the pill and a lifted pin inside its own box. */
+.app-header-pins {
+  padding-block: 6px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-pin,
-  .app-pin::before,
   .app-pin::after {
     transition: none;
   }
