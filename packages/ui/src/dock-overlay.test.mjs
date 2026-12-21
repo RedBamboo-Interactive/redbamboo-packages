@@ -430,6 +430,46 @@ test("another window sees the overlay as taken, and taking it there is a clean h
   for (const w of [a, b]) w.slot.disconnect()
 })
 
+test("without user activation nothing is requested or announced: the holder keeps its overlay", async () => {
+  const net = network()
+  const a = appWindow({ id: "window-a", channel: net.open() })
+  const posted = []
+  const channel = net.open()
+  const post = channel.postMessage
+  channel.postMessage = (data) => { posted.push(data.type); post(data) }
+  const activation = { isActive: false }
+  const desktop = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140"
+  const b = appWindow({ id: "window-b", channel, support: { navigator: { userAgent: desktop, userActivation: activation } } })
+  net.flush()
+  a.popOut("voice")
+  await settle()
+  net.flush()
+  assert.equal(b.store.getSnapshot().overlayElsewhere, true)
+  posted.length = 0
+
+  // A timer, a socket event, an automation: no activation.
+  const { result } = b.popOut("settings")
+  assert.equal(result, false)
+  assert.equal(b.requests.length, 0, "requestWindow never called")
+  assert.deepEqual(posted, [], "no claim posted")
+  net.flush()
+  await settle()
+  assert.equal(a.store.getSnapshot().overlayPanelId, "voice", "the other window keeps its overlay")
+  assert.equal(a.opened[0].closeCalls, 0)
+  assert.ok(!a.events.some(([kind]) => kind === "closed"))
+  assert.equal(b.slot.isOpen(), false)
+
+  // The same call inside a click (activation active) takes it.
+  activation.isActive = true
+  const { result: taken, requestedInside } = b.popOut("settings")
+  assert.equal(taken, true)
+  assert.equal(requestedInside, true)
+  assert.deepEqual(posted, ["claim"])
+  net.flush()
+  assert.deepEqual(a.events.at(-1), ["closed", "taken", "voice"])
+  for (const w of [a, b]) w.slot.disconnect()
+})
+
 test("the browser closing the holder's window first ends the same way; a window opened later learns who holds it", async () => {
   const net = network()
   const a = appWindow({ id: "window-a", channel: net.open() })

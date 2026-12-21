@@ -65,7 +65,12 @@ type Listening = {
 export type DockOverlayView = Partial<Listening> & {
   top?: unknown
   documentPictureInPicture?: DockOverlayController
-  navigator?: { userAgent?: string; userAgentData?: { mobile?: boolean } }
+  navigator?: {
+    userAgent?: string
+    userAgentData?: { mobile?: boolean }
+    /** Where the browser reports it: the transient activation a new overlay window needs. */
+    userActivation?: { isActive: boolean }
+  }
   matchMedia?: (query: string) => { matches: boolean }
 }
 
@@ -177,7 +182,8 @@ export class DockOverlaySlot {
   /**
    * Gives the overlay to `tenant`. Call it straight from the click or key press:
    * when no window is open yet it is requested first, before anything else runs,
-   * since the browser grants it only inside the user's activation. An open
+   * since the browser grants it only inside the user's activation; without one
+   * (where the browser reports it) nothing is requested or announced. An open
    * window is reused: its tenant leaves first, then `tenant` enters, with no new
    * window. False when nothing could be requested.
    */
@@ -201,6 +207,9 @@ export class DockOverlaySlot {
     }
     const controller = this.view.documentPictureInPicture
     if (!controller || !this.supported()) return false
+    // No user activation (a timer, a socket event, an automation): the browser would refuse the
+    // window, and a claim posted anyway would make another window give up its overlay for nothing.
+    if (this.view.navigator?.userActivation?.isActive === false) return false
     let request: Promise<Window>
     try {
       request = controller.requestWindow({ width: size.width, height: size.height })
