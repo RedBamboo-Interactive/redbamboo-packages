@@ -7,5 +7,7 @@
   "propertyUnsaved": "Modification non enregistrée",
   "propertyReadOnly": "Lecture seule",
   "propertyEditColour": "Modifier {label}",
-  "openPanelInNewWindow": "Ouvrir dans une nouvelle fenêtre"
+  "openPanelInNewWindow": "Ouvrir dans une nouvelle fenêtre",
+  "popOutAsOverlay": "Détacher en superposition",
+  "dockBackFromOverlay": "Rattacher au dock"
 }

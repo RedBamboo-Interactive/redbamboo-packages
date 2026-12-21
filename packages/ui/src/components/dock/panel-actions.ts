@@ -16,6 +16,8 @@ export interface DockPanelActionState {
   locked?: boolean
   /** "Open in new window", localized; present only while the panel can move to a new window of its app. */
   openInNewWindow?: string
+  /** "Pop out as overlay", localized; present only where the browser can open the overlay and the panel allows it. */
+  overlay?: string
 }
 
 export interface DockPanelActionHandlers {
@@ -25,6 +27,8 @@ export interface DockPanelActionHandlers {
   close: () => void
   toggleFloating?: () => void
   openInNewWindow?: () => void
+  /** Must reach the dock in the same click or key press: the overlay window needs the user's activation. */
+  popOut?: () => void
 }
 
 export type DockPanelEntry =
@@ -45,7 +49,12 @@ export function openInNewWindowEntry(label: string, locked: boolean, run: () => 
   return { id: "dock-new-window", label, icon: "ph-bold ph-arrow-square-out", disabled: locked, run }
 }
 
-/** Move to each zone (the current one disabled), own column, Open in new window, Collapse, Close. */
+/** "Pop out as overlay": the panel moves into the always-on-top overlay window, live. */
+export function overlayEntry(label: string, locked: boolean, run: () => void): DockPanelEntry {
+  return { id: "dock-overlay", label, icon: "ph-bold ph-picture-in-picture", disabled: locked, run }
+}
+
+/** Move to each zone (the current one disabled), own column, Open in new window, Pop out as overlay, Collapse, Close. */
 export function dockPanelEntries(state: DockPanelActionState, handlers: DockPanelActionHandlers): DockPanelEntry[] {
   const entries: DockPanelEntry[] = state.zones.map((target) => ({
     id: `dock-move-${target}`,
@@ -68,6 +77,9 @@ export function dockPanelEntries(state: DockPanelActionState, handlers: DockPane
   }
   if (state.openInNewWindow && handlers.openInNewWindow) {
     entries.push(openInNewWindowEntry(state.openInNewWindow, !!state.locked, handlers.openInNewWindow))
+  }
+  if (state.overlay && handlers.popOut) {
+    entries.push(overlayEntry(state.overlay, !!state.locked, handlers.popOut))
   }
   if (state.collapsible && !state.floating) {
     entries.push(

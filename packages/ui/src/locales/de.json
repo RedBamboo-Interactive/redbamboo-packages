@@ -7,5 +7,7 @@
   "propertyUnsaved": "Nicht gespeicherte Änderung",
   "propertyReadOnly": "Schreibgeschützt",
   "propertyEditColour": "{label} bearbeiten",
-  "openPanelInNewWindow": "In neuem Fenster öffnen"
+  "openPanelInNewWindow": "In neuem Fenster öffnen",
+  "popOutAsOverlay": "Als Overlay lösen",
+  "dockBackFromOverlay": "Wieder andocken"
 }

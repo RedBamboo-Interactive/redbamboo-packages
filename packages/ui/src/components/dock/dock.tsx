@@ -17,8 +17,10 @@ import {
 import { createPortal } from "react-dom"
 import { Group, Panel, Separator, type Layout } from "react-resizable-panels"
 import { cn } from "../../utils"
-import { useUiEnvironment, type UiEnvironment } from "../../ui-environment"
+import { UiEnvironmentProvider, useUiEnvironment, type UiEnvironment } from "../../ui-environment"
 import { Button } from "../button"
+import { ContextMenuHost } from "../context-menu-host"
+import { Toaster } from "../toast"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,6 +49,7 @@ import { HostSlot, useStableHost } from "./host-slot"
 import { ResizablePanel, ResizablePanelGroup } from "../resizable"
 import { ActionMenuItems, useContextMenuEnabled, useContextTarget } from "../action-menu"
 import { dockPanelEntries, openInNewWindowEntry, type DockPanelEntry } from "./panel-actions"
+import { windowOverlaySlot, type DockOverlayCloseReason, type DockOverlaySurface } from "./overlay"
 import { clampFloatRect, floatingGroupId, initialFloatRect, type DockFloatOptions } from "./float-layout"
 
 const DockStoreContext = createContext<DockStore | null>(null)
@@ -84,10 +87,18 @@ export interface DockHostProps {
    * get "Open in new window". Return false when no window opened.
    */
   openPanelWindow?: (token: string) => boolean | void
+  /**
+   * The overlay window ("Pop out as overlay") is this dock's now: opened for one
+   * of its panels, or handed over by another dock of this window. Not called
+   * again when another panel of this dock takes the same window.
+   */
+  onOverlayOpened?: (window: Window, panelId: string) => void
+  /** This dock's panel left the overlay and the window is no longer this dock's (usually closed). */
+  onOverlayClosed?: (reason: DockOverlayCloseReason, panelId: string) => void
   children: ReactNode
 }
 
-export function DockHost({ layoutId, storagePrefix = null, enabled = true, openPanelWindow, children }: DockHostProps) {
+export function DockHost({ layoutId, storagePrefix = null, enabled = true, openPanelWindow, onOverlayOpened, onOverlayClosed, children }: DockHostProps) {
   const environment = useUiEnvironment()
   const [store] = useState(() => {
     const created = new DockStore(environment.document, { layoutId, storagePrefix, enabled })
@@ -100,6 +111,17 @@ export function DockHost({ layoutId, storagePrefix = null, enabled = true, openP
   useLayoutEffect(() => {
     store.setWindowOpener(openPanelWindow ?? null)
   }, [store, openPanelWindow])
+  const overlayHooks = useRef({ onOverlayOpened, onOverlayClosed })
+  overlayHooks.current = { onOverlayOpened, onOverlayClosed }
+  // The overlay slot is the window's, shared by its docks; leaving it hands this dock's panel back.
+  useLayoutEffect(() => {
+    store.setOverlayHooks({
+      opened: (view, panelId) => overlayHooks.current.onOverlayOpened?.(view, panelId),
+      closed: (reason, panelId) => overlayHooks.current.onOverlayClosed?.(reason, panelId),
+    })
+    store.setOverlaySlot(windowOverlaySlot(environment.window))
+    return () => store.setOverlaySlot(null)
+  }, [store, environment.window])
   // The window's transfer outlives this host: let go of it (its withdraw subscription) on unmount.
   useEffect(() => {
     store.setTransfer(windowPanelTransfer(environment.window))
@@ -117,6 +139,7 @@ export function DockHost({ layoutId, storagePrefix = null, enabled = true, openP
     <DockStoreContext.Provider value={store}>
       <DockConfigSync store={store} layoutId={layoutId} storagePrefix={storagePrefix} enabled={enabled} />
       {children}
+      <DockOverlayLayer store={store} />
     </DockStoreContext.Provider>
   )
 }
@@ -183,6 +206,12 @@ export interface DockPanelOptions {
    * `onClose`) only once that window has docked it.
    */
   transfer?: DockPanelTravel
+  /**
+   * False: the panel is never offered "Pop out as overlay" (default allowed).
+   * In the overlay a panel's content stays mounted and renders into the overlay
+   * window's document; `useIsInDockOverlay` tells it so it can turn compact.
+   */
+  overlay?: boolean
   content: ReactNode
   onClose?: () => void
   /** Register only while true (default true). Closing unregisters and unmounts the content. */
@@ -218,10 +247,11 @@ export function useDockPanel(id: string, options: DockPanelOptions): DockPanelHa
   const tabs = options.tabs === false ? false : undefined
   const travel = options.transfer
   const travels = travel ? true : undefined
+  const overlay = options.overlay === false ? false : undefined
   const closable = typeof options.onClose === "function"
   const meta = useMemo<DockPanelMeta>(
-    () => ({ title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs, travels }),
-    [title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs, travels],
+    () => ({ title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs, travels, overlay }),
+    [title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs, travels, overlay],
   )
   const metaRef = useRef(meta)
   metaRef.current = meta
@@ -244,11 +274,19 @@ export function useDockPanel(id: string, options: DockPanelOptions): DockPanelHa
     if (active) store!.update(id, token, meta, close, travel)
   }, [active, store, id, token, meta, close, travel])
 
+  // The overlay's roots take the same CSS scope as the content (see DockScope).
+  const scopeElement = isScoped(environment) ? environment.portalContainer : null
+  useLayoutEffect(() => {
+    if (active) store!.setScope(id, token, scopeElement)
+  }, [active, store, id, token, scopeElement])
+
   const panelContext = useMemo(() => (store ? { store, panelId: id } : null), [store, id])
   const element = active && store
     ? createPortal(
         <DockPanelContext.Provider value={panelContext}>
-          <DockScope environment={environment}>{options.content}</DockScope>
+          <DockPanelEnvironment store={store} panelId={id} environment={environment}>
+            <DockScope environment={environment}>{options.content}</DockScope>
+          </DockPanelEnvironment>
         </DockPanelContext.Provider>,
         store.hostElement(id),
         `dock:${id}`,
@@ -306,6 +344,45 @@ export function useIsInDockPanel(): boolean {
   return useContext(DockPanelContext) !== null
 }
 
+/**
+ * True while the panel this content renders in is in the overlay window ("Pop
+ * out as overlay"), for a compact presentation there. False outside dock panels.
+ */
+export function useIsInDockOverlay(): boolean {
+  const panel = useContext(DockPanelContext)
+  return useSyncExternalStore(
+    panel?.store.subscribe ?? noopSubscribe,
+    () => (panel ? panel.store.getSnapshot().overlayPanelId === panel.panelId : false),
+    () => false,
+  )
+}
+
+/**
+ * The document a panel's content lives in: its owner's, or the overlay
+ * window's while it is there, so its menus, dialogs, tooltips and toasts open
+ * in the window the panel is in. Same element either way: nothing remounts.
+ */
+function DockPanelEnvironment({ store, panelId, environment, children }: {
+  store: DockStore
+  panelId: string
+  environment: UiEnvironment
+  children: ReactNode
+}) {
+  const surface = useSyncExternalStore(
+    store.subscribe,
+    () => (store.getSnapshot().overlayPanelId === panelId ? store.overlaySurface() : null),
+    () => null,
+  )
+  return (
+    <UiEnvironmentProvider
+      document={surface?.window.document ?? environment.document}
+      portalContainer={surface?.portal ?? environment.portalContainer}
+    >
+      {children}
+    </UiEnvironmentProvider>
+  )
+}
+
 interface ScopeAttributes {
   pluginCss?: string
   contrast?: string
@@ -328,9 +405,14 @@ function readScope(container: HTMLElement): ScopeAttributes {
  * mirror theme state (mode, contrast, appearance theme) onto their portal container. Docked content leaves the
  * plugin's DOM subtree, so it re-enters the same scope from that container.
  */
+function isScoped(environment: UiEnvironment): boolean {
+  const container = environment.portalContainer
+  return container !== environment.document.body && container.hasAttribute("data-plugin-css")
+}
+
 function DockScope({ environment, children }: { environment: UiEnvironment; children: ReactNode }) {
   const container = environment.portalContainer
-  const scoped = container !== environment.document.body && container.hasAttribute("data-plugin-css")
+  const scoped = isScoped(environment)
   const [scope, setScope] = useState<ScopeAttributes>(() => (scoped ? readScope(container) : {}))
   useLayoutEffect(() => {
     if (!scoped) return
@@ -377,6 +459,10 @@ export interface DockPanelInfo {
   floating?: boolean
   /** Shares its column with another shown panel in a side zone, so it can get its own. */
   canMoveToOwnColumn: boolean
+  /** Shown in the overlay window. */
+  overlay: boolean
+  /** "Pop out as overlay" is available for it (the lock still refuses it). */
+  canPopOut: boolean
 }
 
 export interface DockController {
@@ -393,6 +479,18 @@ export interface DockController {
   moveToOwnColumn(panelId: string): void
   setCollapsed(panelId: string, collapsed: boolean): void
   resetLayout(): void
+  /** The panel in the overlay window, if one of this dock's is. */
+  overlayPanelId: string | null
+  /** Another window of the app holds the overlay; popping out here hands its panel back. */
+  overlayElsewhere: boolean
+  /**
+   * Moves the panel into the overlay window. Call it from the user's click or
+   * key press, with nothing awaited first: the browser opens the window only
+   * inside the user's activation. False when nothing was requested.
+   */
+  popOutToOverlay(panelId: string): boolean
+  /** Returns the overlay's panel to its place and closes the overlay window. */
+  dockBackFromOverlay(): void
 }
 
 export function useDockController(): DockController | null {
@@ -415,6 +513,8 @@ export function useDockController(): DockController | null {
         collapsed: snapshot.layout.collapsed.includes(id),
         floating: snapshot.floating.includes(id),
         canMoveToOwnColumn: store.canMoveToOwnLane(id),
+        overlay: snapshot.overlayPanelId === id,
+        canPopOut: store.overlayAvailable(id),
       })
     }
     return {
@@ -429,6 +529,10 @@ export function useDockController(): DockController | null {
       moveToOwnColumn: (panelId) => store.moveToOwnLane(panelId),
       setCollapsed: (panelId, collapsed) => store.setCollapsed(panelId, collapsed),
       resetLayout: () => store.reset(),
+      overlayPanelId: snapshot.overlayPanelId,
+      overlayElsewhere: snapshot.overlayElsewhere,
+      popOutToOverlay: (panelId) => store.popOut(panelId),
+      dockBackFromOverlay: () => store.dockBack(),
     }
   }, [store, snapshot])
 }
@@ -1513,7 +1617,7 @@ function DockGroupHeader({ store, group, snapshot, floatHeader }: DockGroupProps
   const rowClass = (hasHeader ? snapshot.headerClasses.get(active) : undefined) ?? DEFAULT_HEADER_ROW
   const { t } = useUiText()
   // A right-click on the header row (outside a tab) is the active panel's menu.
-  useContextTarget(rowRef, () => dockPanelMenuEntries(store, store.getSnapshot(), active, t("openPanelInNewWindow")))
+  useContextTarget(rowRef, () => dockPanelMenuEntries(store, store.getSnapshot(), active, menuLabels(t)))
   return (
     <div
       data-slot="dock-group-header"
@@ -1581,7 +1685,7 @@ function DockTab({ store, panelId, meta, active }: { store: DockStore; panelId: 
   const title = meta?.title ?? panelId
   const tabRef = useRef<HTMLDivElement>(null)
   const { t } = useUiText()
-  useContextTarget(tabRef, () => dockPanelMenuEntries(store, store.getSnapshot(), panelId, t("openPanelInNewWindow")))
+  useContextTarget(tabRef, () => dockPanelMenuEntries(store, store.getSnapshot(), panelId, menuLabels(t)))
   return (
     <div
       ref={tabRef}
@@ -1671,11 +1775,117 @@ function ExpandButton({ store, panelId, meta }: { store: DockStore; panelId: str
 }
 
 // ---------------------------------------------------------------------------
+// Overlay
+// ---------------------------------------------------------------------------
+
+/** Renders the overlay window's content while one of this dock's panels is there. */
+function DockOverlayLayer({ store }: { store: DockStore }) {
+  const snapshot = useDockSnapshot(store)
+  const panelId = snapshot.overlayPanelId
+  const surface = panelId ? store.overlaySurface() : null
+  if (!panelId || !surface) return null
+  return createPortal(<DockOverlayView store={store} panelId={panelId} surface={surface} snapshot={snapshot} />, surface.root)
+}
+
+/**
+ * The overlay window: one header row (the panel's own header taken over, as a
+ * docked group's row does, or its title) with Dock back, and the panel's host
+ * below it. The window has its own context menu and toasts, like any document.
+ */
+function DockOverlayView({ store, panelId, surface, snapshot }: {
+  store: DockStore
+  panelId: string
+  surface: DockOverlaySurface
+  snapshot: DockSnapshot
+}) {
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const slotRef = useRef<HTMLDivElement>(null)
+  const { t } = useUiText()
+  const meta = snapshot.panels.get(panelId)
+  const hasHeader = snapshot.headers.has(panelId)
+
+  useLayoutEffect(() => {
+    if (bodyRef.current) store.attachOverlay(panelId, bodyRef.current)
+  })
+
+  useLayoutEffect(() => {
+    const slot = slotRef.current
+    if (!slot) return
+    const host = hasHeader ? store.headerHost(panelId) : null
+    for (const child of [...slot.children]) if (child !== host) slot.removeChild(child)
+    if (host && host.parentElement !== slot) slot.appendChild(host)
+  })
+
+  const surfaceKind = meta?.surface ?? "elevated"
+  const rowClass = (hasHeader ? snapshot.headerClasses.get(panelId) : undefined) ?? DEFAULT_HEADER_ROW
+  const dockBack = t("dockBackFromOverlay")
+  return (
+    <UiEnvironmentProvider document={surface.window.document} portalContainer={surface.portal}>
+      <ContextMenuHost pageActions={false} />
+      <Toaster />
+      <div
+        data-slot="dock-overlay"
+        data-dock-overlay={panelId}
+        data-dock-surface={surfaceKind}
+        className={cn("flex h-full w-full min-h-0 min-w-0 flex-col", surfaceKind === "elevated" && "bg-surface-elevated")}
+      >
+        {/* The same slot as a docked group's row, so themes style both alike. */}
+        <div data-slot="dock-group-header" data-dock-overlay-header="" className={cn(rowClass, "select-none")}>
+          {!hasHeader && meta && (
+            <>
+              {meta.icon && <i className={cn(meta.icon, "text-sm text-text-muted")} aria-hidden="true" />}
+              <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-contrast">{meta.title}</span>
+            </>
+          )}
+          <div
+            ref={slotRef}
+            data-dock-header-slot=""
+            className={cn("@container/dock-header flex min-w-0 items-center", hasHeader && "flex-1")}
+            style={{ gap: "inherit" }}
+          />
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            data-dock-action="dock-back"
+            aria-label={dockBack}
+            title={dockBack}
+            onClick={() => store.dockBack()}
+          >
+            <i className="ph-bold ph-arrow-square-in" aria-hidden="true" />
+          </Button>
+          {!hasHeader && meta?.closable && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Close ${meta.title}`}
+              title={`Close ${meta.title}`}
+              onClick={() => store.close(panelId)}
+            >
+              <i className="ph-bold ph-x" aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+        <div ref={bodyRef} data-dock-overlay-body="" className="relative min-h-0 min-w-0 flex-1" />
+      </div>
+    </UiEnvironmentProvider>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Panel menu
 // ---------------------------------------------------------------------------
 
+interface DockMenuLabels {
+  openInNewWindow: string
+  popOut: string
+}
+
+function menuLabels(t: ReturnType<typeof useUiText>["t"]): DockMenuLabels {
+  return { openInNewWindow: t("openPanelInNewWindow"), popOut: t("popOutAsOverlay") }
+}
+
 /** The panel menu's items (grip menu and right-click), or null for an unknown panel. */
-function dockPanelMenuEntries(store: DockStore, snapshot: DockSnapshot, panelId: string, openInNewWindow: string): DockPanelEntry[] | null {
+function dockPanelMenuEntries(store: DockStore, snapshot: DockSnapshot, panelId: string, labels: DockMenuLabels): DockPanelEntry[] | null {
   const meta = snapshot.panels.get(panelId)
   if (!meta) return null
   return dockPanelEntries({
@@ -1686,7 +1896,8 @@ function dockPanelMenuEntries(store: DockStore, snapshot: DockSnapshot, panelId:
     closable: !!meta.closable,
     floating: meta.floating ? store.isFloating(panelId) : undefined,
     locked: store.isLocked(),
-    openInNewWindow: store.canOpenInNewWindow(panelId) ? openInNewWindow : undefined,
+    openInNewWindow: store.canOpenInNewWindow(panelId) ? labels.openInNewWindow : undefined,
+    overlay: store.overlayAvailable(panelId) ? labels.popOut : undefined,
   }, {
     moveToZone: (zone) => store.moveToZone(panelId, zone),
     moveToOwnLane: () => store.moveToOwnLane(panelId),
@@ -1694,6 +1905,8 @@ function dockPanelMenuEntries(store: DockStore, snapshot: DockSnapshot, panelId:
     close: () => store.close(panelId),
     toggleFloating: () => store.setFloating(panelId, !store.isFloating(panelId)),
     openInNewWindow: () => { store.openInNewWindow(panelId) },
+    // Straight from the menu's click: the overlay window needs the user's activation.
+    popOut: () => { store.popOut(panelId) },
   })
 }
 
@@ -1714,7 +1927,7 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
   }, [dragging])
   const meta = snapshot.panels.get(panelId)
   if (!meta) return null
-  const openLabel = t("openPanelInNewWindow")
+  const labels = menuLabels(t)
   const zone = findPanel(snapshot.layout, panelId)?.zone ?? null
   const ownColumn = store.canMoveToOwnLane(panelId)
   const floating = store.isFloating(panelId)
@@ -1744,7 +1957,7 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
         <i className={GRIP_ICON} aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
-        {leafMenu || meta.floating || snapshot.layout.locked ? <ActionMenuItems entries={dockPanelMenuEntries(store, snapshot, panelId, openLabel) ?? []} /> : <>
+        {leafMenu || meta.floating || snapshot.layout.locked ? <ActionMenuItems entries={dockPanelMenuEntries(store, snapshot, panelId, labels) ?? []} /> : <>
         {DOCK_ZONES.map((target) => (
           <DropdownMenuItem
             key={target}
@@ -1764,7 +1977,14 @@ function DockPanelMenu({ store, panelId, label }: { store: DockStore; panelId: s
         {store.canOpenInNewWindow(panelId) && (
           <DropdownMenuItem data-dock-action="new-window" onClick={() => store.openInNewWindow(panelId)}>
             <i className="ph-bold ph-arrow-square-out size-4 text-center" aria-hidden="true" />
-            {openLabel}
+            {labels.openInNewWindow}
+          </DropdownMenuItem>
+        )}
+        {store.overlayAvailable(panelId) && (
+          // The click itself requests the overlay window: nothing may be awaited before it.
+          <DropdownMenuItem data-dock-action="overlay" onClick={() => store.popOut(panelId)}>
+            <i className="ph-bold ph-picture-in-picture size-4 text-center" aria-hidden="true" />
+            {labels.popOut}
           </DropdownMenuItem>
         )}
         {meta.collapsible && (

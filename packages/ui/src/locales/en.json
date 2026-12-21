@@ -7,5 +7,7 @@
   "propertyUnsaved": "Unsaved change",
   "propertyReadOnly": "Read only",
   "propertyEditColour": "Edit {label}",
-  "openPanelInNewWindow": "Open in new window"
+  "openPanelInNewWindow": "Open in new window",
+  "popOutAsOverlay": "Pop out as overlay",
+  "dockBackFromOverlay": "Dock back"
 }

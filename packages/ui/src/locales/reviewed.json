@@ -4,12 +4,20 @@
       "sourceHash": "e7e8d65987f7dcf7d72e0d0baa7413258be8ea59f3afb3c255e51c0cd002a65c",
       "status": "machine-drafted"
     },
+    "dockBackFromOverlay": {
+      "sourceHash": "ae755f51b759ea56a8e5796b466fc7d4e8b0fa4aa41141befd84b0f65c9480ed",
+      "status": "machine-drafted"
+    },
     "notifications": {
       "sourceHash": "953240c80591f196daa8f4b1cbd822415529188a80c8c08b7861074b512f52ca",
       "status": "machine-drafted"
     },
     "openPanelInNewWindow": {
       "sourceHash": "11c24a719aee6fcde641faec9fd3b585a6154cecbedd16e03c23139453e589a2",
+      "status": "machine-drafted"
+    },
+    "popOutAsOverlay": {
+      "sourceHash": "3c7c1324e8c730e01fbd8de0b787ba0cf7430fdfac29d337ebd7a38c092275fd",
       "status": "machine-drafted"
     },
     "propertyEditColour": {
@@ -39,9 +47,17 @@
   },
   "fr": {
     "dismissNotification": "e7e8d65987f7dcf7d72e0d0baa7413258be8ea59f3afb3c255e51c0cd002a65c",
+    "dockBackFromOverlay": {
+      "sourceHash": "ae755f51b759ea56a8e5796b466fc7d4e8b0fa4aa41141befd84b0f65c9480ed",
+      "status": "machine-drafted"
+    },
     "notifications": "953240c80591f196daa8f4b1cbd822415529188a80c8c08b7861074b512f52ca",
     "openPanelInNewWindow": {
       "sourceHash": "11c24a719aee6fcde641faec9fd3b585a6154cecbedd16e03c23139453e589a2",
+      "status": "machine-drafted"
+    },
+    "popOutAsOverlay": {
+      "sourceHash": "3c7c1324e8c730e01fbd8de0b787ba0cf7430fdfac29d337ebd7a38c092275fd",
       "status": "machine-drafted"
     },
     "propertyEditColour": {
@@ -74,12 +90,20 @@
       "sourceHash": "e7e8d65987f7dcf7d72e0d0baa7413258be8ea59f3afb3c255e51c0cd002a65c",
       "status": "machine-drafted"
     },
+    "dockBackFromOverlay": {
+      "sourceHash": "ae755f51b759ea56a8e5796b466fc7d4e8b0fa4aa41141befd84b0f65c9480ed",
+      "status": "machine-drafted"
+    },
     "notifications": {
       "sourceHash": "953240c80591f196daa8f4b1cbd822415529188a80c8c08b7861074b512f52ca",
       "status": "machine-drafted"
     },
     "openPanelInNewWindow": {
       "sourceHash": "11c24a719aee6fcde641faec9fd3b585a6154cecbedd16e03c23139453e589a2",
+      "status": "machine-drafted"
+    },
+    "popOutAsOverlay": {
+      "sourceHash": "3c7c1324e8c730e01fbd8de0b787ba0cf7430fdfac29d337ebd7a38c092275fd",
       "status": "machine-drafted"
     },
     "propertyEditColour": {

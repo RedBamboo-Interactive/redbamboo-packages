@@ -33,6 +33,18 @@ import {
 import { isPanelFloating, type DockFloatOptions, floatingGroupId } from "./float-layout"
 import { captureScroll, resyncScrollListeners, restoreScroll, type ScrollRecord } from "./scroll-memory"
 import { DOCK_ACCEPT_LIMIT, DOCK_DRAG_LIMIT, DOCK_WINDOW_TIMEOUT, backgroundTimer, type DockPanelTransfer, type DockTransferGrant, type DockTransferHooks, type DockTransferPanel } from "./panel-transfer"
+import {
+  dockOverlaySizeKey,
+  fallbackOverlaySize,
+  mirrorOverlayScope,
+  readOverlaySize,
+  writeOverlaySize,
+  type DockOverlayCloseReason,
+  type DockOverlaySize,
+  type DockOverlaySlot,
+  type DockOverlaySurface,
+  type DockOverlayTenant,
+} from "./overlay"
 
 /** A zone thickness: pixels, or a share of the dock frame such as "26.3%". */
 export type DockSize = number | `${number}%`
@@ -57,6 +69,8 @@ export interface DockPanelMeta {
   tabs?: false
   /** The panel can move to another window of the app (its owner gave `transfer`). */
   travels?: true
+  /** False: never "Pop out as overlay" (its owner opted out). */
+  overlay?: false
 }
 
 /** What a panel that can move to another window gives the dock. */
@@ -115,6 +129,25 @@ export interface DockSnapshot {
   headerClasses: ReadonlyMap<string, string>
   /** Bumped when a whole layout is (re)loaded, so zones re-apply stored sizes. */
   generation: number
+  /** The panel shown in the overlay window, out of the layout until it docks back. Never saved. */
+  overlayPanelId: string | null
+  /** Another window of the app holds the overlay: popping a panel out here hands that one back. */
+  overlayElsewhere: boolean
+}
+
+/** What a dock host learns of its overlay window. */
+export interface DockOverlayHooks {
+  /** The overlay window is this dock's now (opened, or handed over from another dock of this window). */
+  opened?: (window: Window, panelId: string) => void
+  /** This dock no longer has the overlay window. */
+  closed?: (reason: DockOverlayCloseReason, panelId: string) => void
+}
+
+interface OverlayState {
+  panelId: string
+  tenant: DockOverlayTenant
+  surface: DockOverlaySurface
+  stop: () => void
 }
 
 type DockDropCandidate = DropCandidate<DockTarget>
@@ -149,6 +182,8 @@ interface Registration {
   meta: DockPanelMeta
   onClose?: () => void
   travel?: DockPanelTravel
+  /** The element carrying the panel's CSS scope (a federated plugin's portal container), if any. */
+  scope?: HTMLElement | null
 }
 
 interface HeaderRegistration {
@@ -210,6 +245,14 @@ export class DockStore {
   private claimSent = false
   private claimPending = false
   private claimTimer: ReturnType<typeof setTimeout> | undefined
+  private overlaySlot: DockOverlaySlot | null = null
+  private stopOverlaySlot: (() => void) | null = null
+  private overlay: OverlayState | null = null
+  /** Scroll offsets inside the panel leaving for the overlay, put back once it is there. */
+  private overlayScroll: ScrollRecord[] | null = null
+  private overlayHooks: DockOverlayHooks = {}
+  /** The overlay window the host was last told about (`opened`), until it is told `closed`. */
+  private hookWindow: Window | null = null
 
   constructor(ownerDocument: Document, config: DockConfig) {
     this.ownerDocument = ownerDocument
@@ -258,18 +301,22 @@ export class DockStore {
       const primary = list.find((entry) => entry.token === token)
       if (primary) headerClasses.set(id, primary.className)
     }
-    const floating = [...panels.keys()].filter((id) => this.isFloating(id) && !this.layout.collapsed.includes(id))
+    const overlayPanelId = this.overlay?.panelId ?? null
+    const floating = [...panels.keys()].filter((id) => this.isFloating(id) && !this.layout.collapsed.includes(id) && id !== overlayPanelId)
     const floated = new Set(floating)
     return {
       enabled: this.config.enabled,
       layoutId: this.config.layoutId,
       layout: this.layout,
-      visible: visibleLayout(this.layout, (id) => this.registrations.has(id) && !floated.has(id)),
+      // The overlay's panel keeps its placement in the layout; only the frame stops showing it.
+      visible: visibleLayout(this.layout, (id) => this.registrations.has(id) && !floated.has(id) && id !== overlayPanelId),
       panels,
       floating,
       headers,
       headerClasses,
       generation: this.generation,
+      overlayPanelId,
+      overlayElsewhere: this.overlaySlot?.elsewhere() ?? false,
     }
   }
 
@@ -280,6 +327,7 @@ export class DockStore {
     if (previous.layoutId === next.layoutId && previous.storagePrefix === next.storagePrefix
       && previous.enabled === next.enabled) return
     this.cancelDrag()
+    if (!next.enabled && this.overlay) this.overlaySlot?.vacate(this.overlay.tenant, "released")
     this.config = next
     if (next.enabled) {
       if (this.loadedKey !== this.layoutKeyId()) {
@@ -409,6 +457,7 @@ export class DockStore {
   release(id: string, token: object) {
     const existing = this.registrations.get(id)
     if (!existing || existing.token !== token) return
+    if (this.overlay?.panelId === id) this.overlaySlot?.vacate(this.overlay.tenant, "released")
     this.registrations.delete(id)
     if (this.drag?.panelId === id) this.cancelDrag()
     if (this.config.enabled) this.captureMoveState()
@@ -445,6 +494,18 @@ export class DockStore {
 
   close(id: string) {
     this.registrations.get(id)?.onClose?.()
+  }
+
+  /** The element whose CSS scope the panel's content carries (`useDockPanel` sets it). */
+  setScope(id: string, token: object, scope: HTMLElement | null) {
+    const existing = this.registrations.get(id)
+    if (!existing || existing.token !== token || existing.scope === scope) return
+    existing.scope = scope
+    const overlay = this.overlay
+    if (overlay?.panelId === id) {
+      overlay.stop()
+      overlay.stop = this.overlayBindings(id, overlay.surface)
+    }
   }
 
   // --- headers ------------------------------------------------------------
@@ -494,7 +555,7 @@ export class DockStore {
 
   /** How the group header row shows this panel: its whole header alone, or only its actions beside tabs. */
   headerMode(panelId: string): "single" | "tab" | null {
-    if (this.snapshot.floating.includes(panelId)) return "single"
+    if (this.snapshot.floating.includes(panelId) || this.snapshot.overlayPanelId === panelId) return "single"
     for (const zone of DOCK_ZONES) {
       for (const lane of this.snapshot.visible.zones[zone]) {
         const group = lane.groups.find((candidate) => candidate.panels.includes(panelId))
@@ -575,7 +636,8 @@ export class DockStore {
   }
 
   /** Shown panels: registered and not collapsed. Closed panels keep a placement but take no room. */
-  private isShown = (panelId: string) => this.registrations.has(panelId) && !this.isFloating(panelId) && !this.layout.collapsed.includes(panelId)
+  private isShown = (panelId: string) => this.registrations.has(panelId) && !this.isFloating(panelId)
+    && !this.layout.collapsed.includes(panelId) && this.overlay?.panelId !== panelId
 
   canMoveToOwnLane(panelId: string): boolean {
     return !this.isLocked() && !this.isFloating(panelId) && canMoveToOwnLane(this.layout, panelId, this.isShown)
@@ -631,7 +693,7 @@ export class DockStore {
    * snapshot older than its release must not pull the emptied host back in.
    */
   attach(panelId: string, container: HTMLElement): boolean {
-    if (!this.registrations.has(panelId)) return false
+    if (!this.registrations.has(panelId) || this.overlay?.panelId === panelId) return false
     const host = this.hostElement(panelId)
     if (host.parentElement !== container) container.appendChild(host)
     return true
@@ -655,6 +717,8 @@ export class DockStore {
     }
     for (const id of this.snapshot.floating) shownIn.set(id, floatingGroupId(id))
     for (const [id, host] of this.hosts) {
+      // The overlay's panel lives in the overlay window until it docks back.
+      if (id === this.overlay?.panelId) continue
       const body = host.parentElement?.hasAttribute("data-dock-group-body") ? host.parentElement : null
       if (body) {
         const groupId = body.closest("[data-dock-group]")?.getAttribute("data-dock-group")
@@ -733,7 +797,7 @@ export class DockStore {
    * so the panel registers into it once its host renders it.
    */
   startDrag(panelId: string, x: number, y: number, source?: DockDragSourceMeta) {
-    if (!this.config.enabled || this.isLocked()) return false
+    if (!this.config.enabled || this.isLocked() || this.overlay?.panelId === panelId) return false
     const meta = this.registrations.get(panelId)?.meta
     if (!meta) {
       if (!source) return false
@@ -1160,6 +1224,150 @@ export class DockStore {
     if (this.drag?.native === "incoming") this.cancelDrag()
   }
 
+  // --- the overlay -----------------------------------------------------------
+
+  /** This window's overlay slot (the dock host sets it); null where there is none. */
+  setOverlaySlot(slot: DockOverlaySlot | null) {
+    if (slot === this.overlaySlot) return
+    if (this.overlay) this.overlaySlot?.vacate(this.overlay.tenant, "released")
+    this.stopOverlaySlot?.()
+    this.overlaySlot = slot
+    // Another window taking or giving up the overlay changes `overlayElsewhere`.
+    this.stopOverlaySlot = slot?.subscribe(() => this.emit()) ?? null
+    this.emit()
+  }
+
+  setOverlayHooks(hooks: DockOverlayHooks) {
+    this.overlayHooks = hooks
+  }
+
+  /**
+   * "Pop out as overlay" is offered for the panel: the browser can open the
+   * overlay here, docking is on, and the panel's owner did not opt out. The
+   * lock disables it without hiding it.
+   */
+  overlayAvailable(panelId: string): boolean {
+    const meta = this.registrations.get(panelId)?.meta
+    return !!meta && meta.overlay !== false && this.config.enabled && this.overlay?.panelId !== panelId
+      && this.overlaySlot !== null && this.overlaySlot.supported()
+  }
+
+  /**
+   * Moves the panel into the overlay window, its content still mounted. Call it
+   * straight from the click or key press that asked: a window that is not open
+   * yet is requested before anything else runs. A panel already there returns
+   * home first; the open window is reused. False when nothing was requested.
+   */
+  popOut(panelId: string): boolean {
+    const slot = this.overlaySlot
+    if (!slot || !this.overlayAvailable(panelId) || this.isLocked()) return false
+    const size = this.overlayRequestSize(panelId)
+    const tenant: DockOverlayTenant = {
+      owner: this,
+      enter: (surface) => this.enterOverlay(panelId, tenant, surface),
+      leave: (reason, next) => this.leaveOverlay(tenant, reason, next),
+    }
+    return slot.take(tenant, size)
+  }
+
+  /** Returns the overlay's panel to its place in the layout and closes the overlay window. */
+  dockBack() {
+    if (this.overlay) this.overlaySlot?.vacate(this.overlay.tenant, "docked")
+  }
+
+  /** The overlay window, while it shows a panel of this dock. */
+  overlaySurface(): DockOverlaySurface | null {
+    return this.overlay?.surface ?? null
+  }
+
+  private overlaySizeKey(): string {
+    return dockOverlaySizeKey(this.config.storagePrefix, this.config.layoutId)
+  }
+
+  /** The size the overlay was last left at for this layout, else the panel's own. */
+  private overlayRequestSize(panelId: string): DockOverlaySize {
+    const saved = readOverlaySize(this.storage(), this.overlaySizeKey())
+    if (saved) return saved
+    const host = this.hosts.get(panelId)
+    const rect = host?.isConnected ? host.getBoundingClientRect() : null
+    return fallbackOverlaySize(rect)
+  }
+
+  private enterOverlay(panelId: string, tenant: DockOverlayTenant, surface: DockOverlaySurface) {
+    if (!this.registrations.has(panelId) || !this.config.enabled) {
+      // Closed while the window opened.
+      this.overlaySlot?.vacate(tenant, "released")
+      return
+    }
+    const host = this.hostElement(panelId)
+    this.captureMoveState()
+    this.overlayScroll = host.isConnected ? captureScroll(host) : null
+    this.overlay = { panelId, tenant, surface, stop: this.overlayBindings(panelId, surface) }
+    try { surface.window.document.title = this.registrations.get(panelId)?.meta.title ?? panelId } catch { /* a closing window */ }
+    this.emit()
+    if (this.hookWindow !== surface.window) {
+      this.hookWindow = surface.window
+      this.overlayHooks.opened?.(surface.window, panelId)
+    }
+  }
+
+  /** The panel's CSS scope on the overlay's roots, and the window's size saved as it changes. */
+  private overlayBindings(panelId: string, surface: DockOverlaySurface): () => void {
+    const stopScope = mirrorOverlayScope(this.registrations.get(panelId)?.scope ?? null, [surface.root, surface.portal])
+    const view = surface.window
+    const key = this.overlaySizeKey()
+    const save = () => writeOverlaySize(this.storage(), key, view)
+    view.addEventListener("resize", save)
+    return () => {
+      stopScope()
+      view.removeEventListener("resize", save)
+      save()
+    }
+  }
+
+  private leaveOverlay(tenant: DockOverlayTenant, reason: DockOverlayCloseReason, next: DockOverlayTenant | null) {
+    const overlay = this.overlay
+    if (!overlay || overlay.tenant !== tenant) return
+    overlay.stop()
+    this.captureMoveState()
+    this.overlay = null
+    this.overlayScroll = null
+    // Out of the overlay document at once, while it still exists; its group re-attaches it on the next commit.
+    const host = this.hosts.get(overlay.panelId)
+    if (host) {
+      hideHost(host)
+      if (this.parking?.isConnected) this.parking.appendChild(host)
+      else host.remove()
+    }
+    this.emit()
+    // Handed to another panel of this dock: the window stays this dock's.
+    if (next?.owner === this) return
+    if (this.hookWindow) {
+      this.hookWindow = null
+      this.overlayHooks.closed?.(reason, overlay.panelId)
+    }
+  }
+
+  /** Moves the overlay's panel host into the overlay body. React content inside is untouched. */
+  attachOverlay(panelId: string, container: HTMLElement): boolean {
+    if (this.overlay?.panelId !== panelId) return false
+    const host = this.hostElement(panelId)
+    if (host.parentElement !== container) container.appendChild(host)
+    host.style.visibility = ""
+    host.inert = false
+    host.removeAttribute("aria-hidden")
+    host.removeAttribute("aria-labelledby")
+    host.setAttribute("role", "region")
+    host.setAttribute("aria-label", this.registrations.get(panelId)?.meta.title ?? panelId)
+    const records = this.overlayScroll
+    this.overlayScroll = null
+    if (records) {
+      restoreScroll(records)
+      resyncScrollListeners(host)
+    }
+    return true
+  }
+
   /** Floating windows dock only when dropped on an explicit target, leaving the rest of the frame free. */
   private floatingDropTargets(defaultSize: DockSize | undefined): DockDropCandidate[] {
     if (!this.frame) return []
@@ -1365,6 +1573,7 @@ function sameMeta(a: DockPanelMeta, b: DockPanelMeta): boolean {
   return a.title === b.title && a.icon === b.icon && a.defaultZone === b.defaultZone && a.order === b.order
     && a.minSize === b.minSize && a.maxSize === b.maxSize && a.defaultSize === b.defaultSize && a.surface === b.surface
     && a.collapsible === b.collapsible && a.closable === b.closable && a.tabs === b.tabs && a.travels === b.travels
+    && a.overlay === b.overlay
     && !!a.floating === !!b.floating
     && a.floating?.defaultPlacement === b.floating?.defaultPlacement
     && a.floating?.anchor === b.floating?.anchor

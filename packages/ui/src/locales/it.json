@@ -7,5 +7,7 @@
   "propertyUnsaved": "Modifica non salvata",
   "propertyReadOnly": "Sola lettura",
   "propertyEditColour": "Modifica {label}",
-  "openPanelInNewWindow": "Apri in una nuova finestra"
+  "openPanelInNewWindow": "Apri in una nuova finestra",
+  "popOutAsOverlay": "Stacca in sovrimpressione",
+  "dockBackFromOverlay": "Riaggancia"
 }

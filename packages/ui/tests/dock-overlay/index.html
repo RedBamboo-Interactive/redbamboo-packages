@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dock overlay story</title>
+    <script>
+      // Live MutationObservers by what they observe, so the test can see the overlay's are disconnected.
+      ;(() => {
+        const Native = window.MutationObserver
+        const live = (window.__observers = new Map())
+        window.MutationObserver = class extends Native {
+          observe(target, options) {
+            live.set(this, [...(live.get(this) ?? []), target])
+            return super.observe(target, options)
+          }
+          disconnect() {
+            live.delete(this)
+            return super.disconnect()
+          }
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/story.tsx"></script>
+  </body>
+</html>

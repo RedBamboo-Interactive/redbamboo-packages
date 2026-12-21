@@ -373,6 +373,7 @@ export {
   useDockPanel,
   useDockPanelReceiver,
   useDockWindowClaimPending,
+  useIsInDockOverlay,
   useIsInDockPanel
 } from "./components/dock/dock"
 export type {
@@ -402,6 +403,8 @@ export type { DockDropCandidate } from "./components/dock/drop-target"
 export type { DockFloatOptions } from "./components/dock/float-layout"
 export type { DockPanelReceiver, DockPanelTravel, DockSize, DockSurface } from "./components/dock/store"
 export { DOCK_TRANSFER_PARAM, takeDockTransferClaim, withDockTransferClaim } from "./components/dock/panel-transfer"
+export { dockOverlaySupport } from "./components/dock/overlay"
+export type { DockOverlayCloseReason, DockOverlaySupport, DockOverlayUnsupportedReason } from "./components/dock/overlay"
 
 export { FilterBar, FilterPillGroup } from "./components/filter-bar"
 export type {
