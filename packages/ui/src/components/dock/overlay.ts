@@ -17,6 +17,18 @@
 
 export const DOCK_OVERLAY_CHANNEL = "redbamboo:dock:overlay:v1"
 export const DOCK_OVERLAY_DEFAULT_SIZE = { width: 420, height: 600 } as const
+/**
+ * How long the overlay waits for a panel that is about to register (`popOut` of an
+ * id its owner is rendering now): a few frames' worth, and a lazily loaded panel.
+ */
+export const DOCK_OVERLAY_ARRIVAL_LIMIT = 1_000
+
+/**
+ * Why a pop-out came to nothing: the browser refused the window ("denied"), the
+ * panel never registered in time ("timeout"), or it registered but cannot go
+ * there (it opted out, docking turned off: "refused").
+ */
+export type DockOverlayFailure = "denied" | "timeout" | "refused"
 
 /** Why a panel left the overlay. */
 export type DockOverlayCloseReason =
@@ -84,6 +96,8 @@ export interface DockOverlayTenant {
   enter(surface: DockOverlaySurface): void
   /** `next`: the tenant the window goes to now, when it stays open. */
   leave(reason: DockOverlayCloseReason, next: DockOverlayTenant | null): void
+  /** The window it waited for never came (the browser refused the request). */
+  failed?(): void
 }
 
 /** Turns a freshly opened overlay window into a surface; `dispose` stops what it keeps in sync. */
@@ -244,7 +258,7 @@ export class DockOverlaySlot {
     if (!tenant) {
       // Nothing wants it any more (the panel closed, another window took the overlay meanwhile).
       try { opened.close() } catch { /* already gone */ }
-      this.emit()
+      this.abandoned()
       return
     }
     let prepared: ReturnType<DockOverlayPrepare>
@@ -252,7 +266,8 @@ export class DockOverlaySlot {
       prepared = this.prepare(this.view, opened)
     } catch {
       try { opened.close() } catch { /* already gone */ }
-      this.emit()
+      this.abandoned()
+      tenant.failed?.()
       return
     }
     const onHide = () => this.end("closed", false)
@@ -272,7 +287,19 @@ export class DockOverlaySlot {
 
   private failed() {
     this.opening = false
+    const tenant = this.pending
     this.pending = null
+    this.abandoned()
+    tenant?.failed?.()
+  }
+
+  /**
+   * A request that ends with no overlay held here. Its claim told the other
+   * windows this one holds the overlay: they hear it does not, unless a later
+   * claim (theirs) already took over.
+   */
+  private abandoned() {
+    if (this.heldBy === null) this.post("released")
     this.emit()
   }
 
@@ -367,13 +394,59 @@ export function windowOverlaySlot(view: SlotWindow | null | undefined): DockOver
 
 // --- size ------------------------------------------------------------------
 
-/** The overlay's size for a layout, kept as the next request's hint. */
-export function dockOverlaySizeKey(prefix: string | null, layoutId: string): string {
-  return `${prefix ?? "redbamboo:dock"}:${layoutId}:overlay-size`
+/**
+ * The size the overlay was last left at for one panel of a layout, kept as that
+ * panel's next request: a tall voice panel and a wide chat keep their own.
+ */
+export function dockOverlaySizeKey(prefix: string | null, layoutId: string, panelId: string): string {
+  return `${prefix ?? "redbamboo:dock"}:${layoutId}:overlay-size:${panelId}`
 }
 
 function dimension(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 120 && value <= 10_000
+}
+
+/** A usable overlay size (each side 120 to 10 000 pixels, rounded), else null. */
+export function overlaySizeHint(size: { width?: unknown; height?: unknown } | null | undefined): DockOverlaySize | null {
+  return size && dimension(size.width) && dimension(size.height)
+    ? { width: Math.round(size.width), height: Math.round(size.height) }
+    : null
+}
+
+/**
+ * The size an overlay window is requested at for a panel: the size it was last
+ * left at, else its owner's `overlaySize`, else its own size on the page, else
+ * the default.
+ */
+export function resolveOverlaySize(
+  saved: DockOverlaySize | null,
+  hint: { width?: unknown; height?: unknown } | null | undefined,
+  rect: { width: number; height: number } | null,
+): DockOverlaySize {
+  return saved ?? overlaySizeHint(hint) ?? fallbackOverlaySize(rect)
+}
+
+/**
+ * Best effort: an open overlay window takes the size its new panel wants. The
+ * browser decides the size of a picture-in-picture window; script can only ask.
+ * Chromium (checked on 148) lets `resizeTo` resize a Document Picture-in-Picture
+ * window only with the user's activation, which the call then consumes, and
+ * throws `NotAllowedError` otherwise; `requestWindow` consumes the activation
+ * too. So this works when an open window changes panel inside a click (no
+ * request made), and usually not right after a new window opened. True when the
+ * window already had the size or the browser took the request.
+ */
+export function resizeOverlayWindow(overlay: Pick<Window, "innerWidth" | "innerHeight" | "outerWidth" | "outerHeight" | "resizeTo">, size: DockOverlaySize): boolean {
+  try {
+    if (overlay.innerWidth === size.width && overlay.innerHeight === size.height) return true
+    // `resizeTo` sizes the outer window; the request and the saved size are its viewport.
+    const frameWidth = Math.max(0, (overlay.outerWidth || 0) - overlay.innerWidth)
+    const frameHeight = Math.max(0, (overlay.outerHeight || 0) - overlay.innerHeight)
+    overlay.resizeTo(size.width + frameWidth, size.height + frameHeight)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function readOverlaySize(storage: Pick<Storage, "getItem"> | null, key: string): DockOverlaySize | null {

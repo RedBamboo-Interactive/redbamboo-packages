@@ -91,7 +91,11 @@ try {
   await server.listen()
   const baseUrl = server.resolvedUrls?.local[0]
   assert.ok(baseUrl, "Vite did not expose a local story URL")
-  browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined })
+  browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
+    args: ["--window-size=1440,900"],
+  })
   const desktop = { viewport: { width: 1440, height: 900 } }
 
   // --- absent where unsupported ------------------------------------------------
@@ -106,6 +110,10 @@ try {
     assert.ok(!items.includes(POP_OUT), "no Document Picture-in-Picture: no item")
     await closeMenu(page)
     assert.equal((await panelState(page, "voice"))[3], false)
+    await page.locator('[data-dock-transfer-grip="centre-chat"]').click()
+    await page.getByRole("menu").waitFor()
+    assert.deepEqual(await menuItems(page), ["Open in new window"], "nor on the centre's transfer grip")
+    await closeMenu(page)
 
     // In a frame: the overlay needs a top-level window, even where the API exists.
     await page.setContent(`<iframe src="${baseUrl}" style="width:1440px;height:880px;border:0"></iframe>`)
@@ -130,7 +138,8 @@ try {
     await mobile.close()
   }
 
-  const context = await browser.newContext(desktop)
+  // No viewport emulation: Playwright would emulate it on the overlay window too, hiding its real size.
+  const context = await browser.newContext({ viewport: null })
   context.on("page", watch)
   const page = await context.newPage()
   await page.goto(baseUrl, { waitUntil: "networkidle" })
@@ -169,7 +178,7 @@ try {
   await page.getByTestId("voice-draft").fill("still typing")
   await page.getByTestId("voice-scroll").evaluate((element) => { element.scrollTop = 600 })
   const baseline = await mounts(page)
-  assert.deepEqual(baseline, { story: 1, voice: 1, console: 1, history: 1, notes: 1 })
+  assert.deepEqual(baseline, { story: 1, voice: 1, console: 1, history: 1, notes: 1, centre: 1 })
   const observersBefore = await documentObservers(page)
   const home = await placement(page, "voice")
   assert.equal(home.zone, "right")
@@ -260,6 +269,7 @@ try {
   // --- a second pop-out replaces the first, in the same window --------------------------
   const countBefore = await requests(page)
   const first = await popOut(page, "voice")
+  const voiceSize = await first.evaluate(() => ({ width: innerWidth, height: innerHeight }))
   let extraWindows = 0
   const countWindows = () => { extraWindows++ }
   context.on("page", countWindows)
@@ -276,6 +286,9 @@ try {
   assert.deepEqual(await mounts(page), baseline)
   assert.deepEqual((await events(page)).slice(2), [["opened", "voice", true]], "one dock: the window stays its own")
   context.off("page", countWindows)
+  // Console asks for 460 x 520 (its `overlaySize`): inside the menu item's click the browser takes a resize.
+  assert.deepEqual((await page.evaluate(() => window.__pipResizes.at(-1)))?.result, "ok", "resizeTo allowed inside the click")
+  await until(() => first.evaluate(() => innerWidth === 460 && innerHeight === 520), "the open window took Console's size")
 
   // --- closing the overlay window is Dock back; its pagehide cleans up -----------------------
   const layoutKey = "story:overlay:overlay:v2"
@@ -288,8 +301,11 @@ try {
   assert.equal(await documentObservers(page), observersBefore, "observers disconnected")
   assert.deepEqual((await events(page)).at(-1), ["closed", "closed", "console"])
   assert.deepEqual(await mounts(page), baseline)
-  const size = await page.evaluate(() => JSON.parse(localStorage.getItem("story:overlay:overlay:overlay-size") ?? "null"))
-  assert.ok(size && size.width > 0 && size.height > 0, "the window's size is kept for the next request")
+  const savedSize = (id) => page.evaluate((id) => JSON.parse(localStorage.getItem(`story:overlay:overlay:overlay-size:${id}`) ?? "null"), id)
+  const size = await savedSize("voice")
+  assert.deepEqual(size, voiceSize, "Voice kept the size it was left at")
+  assert.deepEqual(await savedSize("console"), { width: 460, height: 520 }, "Console keeps its own")
+  assert.equal(await page.evaluate(() => localStorage.getItem("story:overlay:overlay:overlay-size")), null, "no layout-wide size any more")
 
   // --- an overlay never survives a reload ---------------------------------------------------
   const kept = await popOut(page, "voice")
@@ -299,8 +315,12 @@ try {
   assert.equal(await page.evaluate(() => window.__pipRequests.length), 0)
   const sized = await popOut(page, "voice")
   const hint = await page.evaluate(() => window.__pipRequests.at(-1))
-  assert.deepEqual({ width: hint.width, height: hint.height }, size, "the saved size is the next request's hint")
+  assert.deepEqual({ width: hint.width, height: hint.height }, size, "the panel's saved size is its next request's hint")
   await Promise.all([sized.waitForEvent("close"), sized.locator('[data-dock-action="dock-back"]').click()])
+  const consoleWindow = await popOut(page, "console")
+  const consoleHint = await page.evaluate(() => window.__pipRequests.at(-1))
+  assert.deepEqual({ width: consoleHint.width, height: consoleHint.height }, { width: 460, height: 520 }, "and Console's its own")
+  await Promise.all([consoleWindow.waitForEvent("close"), consoleWindow.locator('[data-dock-action="dock-back"]').click()])
 
   // --- the Leaf context menu: right-click on the header and the tab ---------------------------
   {
@@ -371,6 +391,85 @@ try {
     await until(async () => (await state(holder)).elsewhere === false, `${mode}: released everywhere`)
     await holder.close()
     await other.close()
+  }
+
+  // --- a transfer grip: the centre becomes a pane and lands in the overlay, one click ----------
+  {
+    const grip = await context.newPage()
+    await grip.goto(baseUrl, { waitUntil: "networkidle" })
+    assert.equal(await grip.getByTestId("chat-centre-id").textContent(), "d1")
+    await grip.locator('[data-dock-transfer-grip="centre-chat"]').click()
+    await grip.getByRole("menu").waitFor()
+    assert.deepEqual(await menuItems(grip), ["Open in new window", POP_OUT], "offered beside Open in new window")
+    const before = await requests(grip)
+    const [popup] = await Promise.all([
+      context.waitForEvent("page"),
+      grip.getByRole("menuitem", { name: POP_OUT }).click(),
+    ])
+    await popup.getByTestId("chat-pane").waitFor()
+    const request = await grip.evaluate(() => window.__pipRequests.at(-1))
+    assert.equal(request.event, "click", "requested inside the item's click")
+    assert.equal(request.activation, true)
+    assert.equal(await requests(grip), before + 1, "one window for one click")
+    assert.deepEqual({ width: request.width, height: request.height }, { width: 420, height: 600 },
+      "the pane did not exist at the request: the default size (its hint is asked for once it registers)")
+    assert.equal(await popup.getByTestId("chat-pane-id").textContent(), "d1", "the receiver's pane holds the discussion")
+    assert.equal(await popup.getByTestId("chat-pane").getAttribute("data-in-overlay"), "true")
+    assert.match(await popup.locator("[data-dock-overlay-header]").textContent(), /Chat d1/)
+    await grip.getByTestId("centre-empty").waitFor()
+    assert.equal(await grip.getByTestId("chat-centre").count(), 0, "onMoved emptied the centre")
+    assert.equal((await state(grip)).overlay, "pane:chat")
+    assert.equal(await placement(grip, "pane:chat"), null, "not in the frame while it is out")
+    assert.deepEqual(await events(grip), [["opened", "pane:chat", true]])
+    const paneSize = await popup.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+    const paneResize = await grip.evaluate(() => window.__pipResizes.at(-1) ?? null)
+    console.log(`transfer grip overlay: requested 420x600, pane hint 380x520, resize ${JSON.stringify(paneResize)}, window ${paneSize.width}x${paneSize.height}`)
+    await popup.getByTestId("chat-pane-send").click()
+    await popup.screenshot({ path: path.join(outputDir, "04-transfer-grip-overlay.png") })
+    await Promise.all([popup.waitForEvent("close"), popup.locator('[data-dock-action="dock-back"]').click()])
+    await grip.getByTestId("chat-pane").waitFor()
+    assert.ok((await placement(grip, "pane:chat"))?.visible, "Dock back leaves it a pane in the frame")
+    assert.equal(await grip.getByTestId("chat-pane-send").textContent(), "1", "its state came back with it")
+    assert.equal((await mounts(grip)).pane, 1, "mounted once: the overlay never remounted it")
+    assert.deepEqual((await events(grip)).at(-1), ["closed", "docked", "pane:chat"])
+    await grip.screenshot({ path: path.join(outputDir, "05-transfer-grip-docked.png") })
+    await grip.close()
+  }
+
+  // --- a locked layout pops out and docks back, its layout untouched -----------------------
+  {
+    const locked = await context.newPage()
+    await locked.goto(baseUrl, { waitUntil: "networkidle" })
+    await locked.getByTestId("lock").click()
+    await until(async () => (await state(locked)).locked === true, "locked")
+    const layoutKey = "story:overlay:overlay:v2"
+    const lockedLayout = await locked.evaluate((key) => localStorage.getItem(key), layoutKey)
+    const lockedHome = await placement(locked, "voice")
+    await openGripMenu(locked, "voice")
+    assert.ok((await menuItems(locked)).includes(POP_OUT), "the locked grip menu has the item")
+    assert.notEqual(await locked.getByRole("menuitem", { name: POP_OUT }).getAttribute("aria-disabled"), "true", "enabled")
+    assert.equal(await locked.getByRole("menuitem", { name: "Move to left" }).getAttribute("aria-disabled"), "true", "the moves stay locked")
+    const [popup] = await Promise.all([
+      context.waitForEvent("page"),
+      locked.getByRole("menuitem", { name: POP_OUT }).click(),
+    ])
+    await popup.getByTestId("voice-panel").waitFor()
+    assert.equal((await state(locked)).overlay, "voice")
+    assert.equal((await state(locked)).locked, true)
+    // The centre grip adds a pane, which the lock is there to prevent: shown, disabled.
+    await locked.locator('[data-dock-transfer-grip="centre-chat"]').click()
+    await locked.getByRole("menu").waitFor()
+    assert.equal(await locked.getByRole("menuitem", { name: POP_OUT }).getAttribute("aria-disabled"), "true")
+    await closeMenu(locked)
+    await Promise.all([popup.waitForEvent("close"), popup.locator('[data-dock-action="dock-back"]').click()])
+    await locked.getByTestId("voice-panel").waitFor()
+    assert.deepEqual(await placement(locked, "voice"), lockedHome, "home, at its place")
+    assert.equal(await locked.evaluate((key) => localStorage.getItem(key), layoutKey), lockedLayout, "the saved layout never changed")
+    assert.equal((await state(locked)).locked, true)
+    assert.deepEqual((await events(locked)).at(-1), ["closed", "docked", "voice"])
+    await locked.getByTestId("lock").click()
+    await until(async () => (await state(locked)).locked === false, "unlocked again")
+    await locked.close()
   }
 
   assert.deepEqual(errors, [], "no page errors")

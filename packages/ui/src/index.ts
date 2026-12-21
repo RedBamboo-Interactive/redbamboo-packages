@@ -404,7 +404,7 @@ export type { DockFloatOptions } from "./components/dock/float-layout"
 export type { DockPanelReceiver, DockPanelTravel, DockSize, DockSurface } from "./components/dock/store"
 export { DOCK_TRANSFER_PARAM, takeDockTransferClaim, withDockTransferClaim } from "./components/dock/panel-transfer"
 export { dockOverlaySupport } from "./components/dock/overlay"
-export type { DockOverlayCloseReason, DockOverlaySupport, DockOverlayUnsupportedReason } from "./components/dock/overlay"
+export type { DockOverlayCloseReason, DockOverlayFailure, DockOverlaySize, DockOverlaySupport, DockOverlayUnsupportedReason } from "./components/dock/overlay"
 
 export { FilterBar, FilterPillGroup } from "./components/filter-bar"
 export type {

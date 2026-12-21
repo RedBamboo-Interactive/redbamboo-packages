@@ -48,8 +48,8 @@ import { DockDropIndicator } from "./drop-indicator"
 import { HostSlot, useStableHost } from "./host-slot"
 import { ResizablePanel, ResizablePanelGroup } from "../resizable"
 import { ActionMenuItems, useContextMenuEnabled, useContextTarget } from "../action-menu"
-import { dockPanelEntries, openInNewWindowEntry, type DockPanelEntry } from "./panel-actions"
-import { windowOverlaySlot, type DockOverlayCloseReason, type DockOverlaySurface } from "./overlay"
+import { dockPanelEntries, openInNewWindowEntry, overlayEntry, type DockPanelEntry } from "./panel-actions"
+import { windowOverlaySlot, type DockOverlayCloseReason, type DockOverlayFailure, type DockOverlaySize, type DockOverlaySurface } from "./overlay"
 import { clampFloatRect, floatingGroupId, initialFloatRect, type DockFloatOptions } from "./float-layout"
 
 const DockStoreContext = createContext<DockStore | null>(null)
@@ -95,10 +95,16 @@ export interface DockHostProps {
   onOverlayOpened?: (window: Window, panelId: string) => void
   /** This dock's panel left the overlay and the window is no longer this dock's (usually closed). */
   onOverlayClosed?: (reason: DockOverlayCloseReason, panelId: string) => void
+  /**
+   * A requested pop-out came to nothing: the browser refused the window
+   * ("denied"), a panel popped out before it registered never did ("timeout"),
+   * or it cannot go there ("refused"). Any window opened for it is closed.
+   */
+  onOverlayFailed?: (reason: DockOverlayFailure, panelId: string) => void
   children: ReactNode
 }
 
-export function DockHost({ layoutId, storagePrefix = null, enabled = true, openPanelWindow, onOverlayOpened, onOverlayClosed, children }: DockHostProps) {
+export function DockHost({ layoutId, storagePrefix = null, enabled = true, openPanelWindow, onOverlayOpened, onOverlayClosed, onOverlayFailed, children }: DockHostProps) {
   const environment = useUiEnvironment()
   const [store] = useState(() => {
     const created = new DockStore(environment.document, { layoutId, storagePrefix, enabled })
@@ -111,13 +117,14 @@ export function DockHost({ layoutId, storagePrefix = null, enabled = true, openP
   useLayoutEffect(() => {
     store.setWindowOpener(openPanelWindow ?? null)
   }, [store, openPanelWindow])
-  const overlayHooks = useRef({ onOverlayOpened, onOverlayClosed })
-  overlayHooks.current = { onOverlayOpened, onOverlayClosed }
+  const overlayHooks = useRef({ onOverlayOpened, onOverlayClosed, onOverlayFailed })
+  overlayHooks.current = { onOverlayOpened, onOverlayClosed, onOverlayFailed }
   // The overlay slot is the window's, shared by its docks; leaving it hands this dock's panel back.
   useLayoutEffect(() => {
     store.setOverlayHooks({
       opened: (view, panelId) => overlayHooks.current.onOverlayOpened?.(view, panelId),
       closed: (reason, panelId) => overlayHooks.current.onOverlayClosed?.(reason, panelId),
+      failed: (reason, panelId) => overlayHooks.current.onOverlayFailed?.(reason, panelId),
     })
     store.setOverlaySlot(windowOverlaySlot(environment.window))
     return () => store.setOverlaySlot(null)
@@ -212,6 +219,12 @@ export interface DockPanelOptions {
    * window's document; `useIsInDockOverlay` tells it so it can turn compact.
    */
   overlay?: boolean
+  /**
+   * The overlay window's size (its viewport, in CSS pixels) the first time
+   * this panel pops out. Each panel then keeps the size it was last left at,
+   * which wins. Without either, the panel's own size on the page.
+   */
+  overlaySize?: { width: number; height: number }
   content: ReactNode
   onClose?: () => void
   /** Register only while true (default true). Closing unregisters and unmounts the content. */
@@ -248,10 +261,17 @@ export function useDockPanel(id: string, options: DockPanelOptions): DockPanelHa
   const travel = options.transfer
   const travels = travel ? true : undefined
   const overlay = options.overlay === false ? false : undefined
+  const overlayWidth = options.overlaySize?.width
+  const overlayHeight = options.overlaySize?.height
   const closable = typeof options.onClose === "function"
   const meta = useMemo<DockPanelMeta>(
-    () => ({ title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs, travels, overlay }),
-    [title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs, travels, overlay],
+    () => {
+      const overlaySize: DockOverlaySize | undefined = overlayWidth !== undefined && overlayHeight !== undefined
+        ? { width: overlayWidth, height: overlayHeight }
+        : undefined
+      return { title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs, travels, overlay, overlaySize }
+    },
+    [title, icon, defaultZone, order, minSize, maxSize, defaultSize, surface, affinity, collapsible, closable, floating, tabs, travels, overlay, overlayWidth, overlayHeight],
   )
   const metaRef = useRef(meta)
   metaRef.current = meta
@@ -461,7 +481,7 @@ export interface DockPanelInfo {
   canMoveToOwnColumn: boolean
   /** Shown in the overlay window. */
   overlay: boolean
-  /** "Pop out as overlay" is available for it (the lock still refuses it). */
+  /** "Pop out as overlay" is available for it (a locked layout allows it too). */
   canPopOut: boolean
 }
 
@@ -486,7 +506,12 @@ export interface DockController {
   /**
    * Moves the panel into the overlay window. Call it from the user's click or
    * key press, with nothing awaited first: the browser opens the window only
-   * inside the user's activation. False when nothing was requested.
+   * inside the user's activation. A locked layout allows it (the panel keeps
+   * its place for the way back). The panel may be one its owner starts
+   * rendering in the same click: the window is requested now and the panel
+   * goes there as it registers; if it has not within about a second, the
+   * window closes and `onOverlayFailed("timeout")` runs. False when nothing
+   * was requested.
    */
   popOutToOverlay(panelId: string): boolean
   /** Returns the overlay's panel to its place and closes the overlay window. */
@@ -2024,8 +2049,21 @@ export interface DockTransferGripProps {
   tabs?: false
   /** Small JSON the receiver gets (a record id, never content). */
   payload?: unknown
-  /** Another window docked it: remove it here. */
+  /**
+   * It moved: another window docked it, or ("Pop out as overlay") the panel
+   * this window's receiver made of it registered. Remove it here.
+   */
   onMoved: () => void
+  /**
+   * True: the menu also offers "Pop out as overlay". One click, and this
+   * window's receiver makes it a dock panel (the panel id its `match` gives,
+   * in that panel's default place, as an "Open in new window" claim docks it)
+   * and that panel goes straight into the always-on-top overlay window; Dock
+   * back leaves it there as a pane. Offered only where the overlay can open
+   * and a receiver here would make a new panel of it; disabled while the
+   * layout is locked, since it adds a panel to it.
+   */
+  overlay?: boolean
   /** Accessible name; defaults to "<title> options". */
   label?: string
   className?: string
@@ -2038,10 +2076,11 @@ export interface DockTransferGripProps {
  * receiver would make of it, and docks it there through that receiver (nothing
  * is removed: the owner sees its receiver take it); in another window of the
  * app, that window's dock does the same, and `onMoved` runs once it has. A click
- * opens a menu with "Open in new window", which also ends in `onMoved`. Renders
- * nothing where nothing can move (no dock, docking off, no channel).
+ * opens a menu with "Open in new window", which also ends in `onMoved`, and,
+ * with `overlay`, "Pop out as overlay". Renders nothing where nothing can move
+ * (no dock, docking off, no channel and no overlay).
  */
-export function DockTransferGrip({ panelId, title, icon, tabs, payload, onMoved, label, className }: DockTransferGripProps) {
+export function DockTransferGrip({ panelId, title, icon, tabs, payload, onMoved, overlay = false, label, className }: DockTransferGripProps) {
   const store = useContext(DockStoreContext)
   const { t } = useUiText()
   const [open, setOpen] = useState(false)
@@ -2049,7 +2088,8 @@ export function DockTransferGrip({ panelId, title, icon, tabs, payload, onMoved,
   useSyncExternalStore(store?.subscribe ?? noopSubscribe, () => store?.getSnapshot() ?? null, () => null)
   const latest = useRef({ payload, onMoved })
   latest.current = { payload, onMoved }
-  if (!store || !store.canTransfer()) return null
+  const overlayOffered = !!store && overlay && store.sourceOverlayAvailable(panelId)
+  if (!store || (!store.canTransfer() && !overlayOffered)) return null
   const locked = store.isLocked()
   const panel = { id: panelId, title, icon, ...(tabs === false ? { tabs: false as const } : {}) }
   // Read when an offer is made (drag start, Open in new window): the item offered then is the one the other
@@ -2058,9 +2098,11 @@ export function DockTransferGrip({ panelId, title, icon, tabs, payload, onMoved,
     const { payload: snapshot, onMoved: moved } = latest.current
     return { payload: () => snapshot, onMoved: () => moved() }
   }
-  const entries = store.canOpenWindows()
+  const entries: DockPanelEntry[] = store.canOpenWindows()
     ? [openInNewWindowEntry(t("openPanelInNewWindow"), locked, () => { store.openSourceInNewWindow(panel, offered()) })]
     : []
+  // Straight from the item's click: the overlay window is requested before the receiver makes the panel.
+  if (overlayOffered) entries.push(overlayEntry(t("popOutAsOverlay"), () => { store.popOutSource(panel, offered()) }, locked))
   return (
     <DropdownMenu open={open && entries.length > 0} onOpenChange={setOpen}>
       <DropdownMenuTrigger
@@ -2077,7 +2119,7 @@ export function DockTransferGrip({ panelId, title, icon, tabs, payload, onMoved,
             size="icon-xs"
             data-dock-grip=""
             data-dock-transfer-grip={panelId}
-            draggable={!locked}
+            draggable={!locked && store.canTransfer()}
             aria-label={label ?? `${title} options`}
             title="Drag to move, click for options"
             className={cn(GRIP_CLASS, className)}

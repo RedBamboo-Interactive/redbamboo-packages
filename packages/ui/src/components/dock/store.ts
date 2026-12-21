@@ -34,12 +34,15 @@ import { isPanelFloating, type DockFloatOptions, floatingGroupId } from "./float
 import { captureScroll, resyncScrollListeners, restoreScroll, type ScrollRecord } from "./scroll-memory"
 import { DOCK_ACCEPT_LIMIT, DOCK_DRAG_LIMIT, DOCK_WINDOW_TIMEOUT, backgroundTimer, type DockPanelTransfer, type DockTransferGrant, type DockTransferHooks, type DockTransferPanel } from "./panel-transfer"
 import {
+  DOCK_OVERLAY_ARRIVAL_LIMIT,
   dockOverlaySizeKey,
-  fallbackOverlaySize,
   mirrorOverlayScope,
   readOverlaySize,
+  resizeOverlayWindow,
+  resolveOverlaySize,
   writeOverlaySize,
   type DockOverlayCloseReason,
+  type DockOverlayFailure,
   type DockOverlaySize,
   type DockOverlaySlot,
   type DockOverlaySurface,
@@ -71,6 +74,8 @@ export interface DockPanelMeta {
   travels?: true
   /** False: never "Pop out as overlay" (its owner opted out). */
   overlay?: false
+  /** The overlay window's size the first time this panel pops out (a saved size wins). */
+  overlaySize?: DockOverlaySize
 }
 
 /** What a panel that can move to another window gives the dock. */
@@ -141,6 +146,8 @@ export interface DockOverlayHooks {
   opened?: (window: Window, panelId: string) => void
   /** This dock no longer has the overlay window. */
   closed?: (reason: DockOverlayCloseReason, panelId: string) => void
+  /** A pop-out came to nothing after it was requested (see `DockOverlayFailure`). */
+  failed?: (reason: DockOverlayFailure, panelId: string) => void
 }
 
 interface OverlayState {
@@ -148,6 +155,17 @@ interface OverlayState {
   tenant: DockOverlayTenant
   surface: DockOverlaySurface
   stop: () => void
+}
+
+/** A pop-out of a panel that is not registered yet: the overlay holds its window for it until it is. */
+interface OverlayArrival {
+  panelId: string
+  tenant: DockOverlayTenant
+  /** The window, once it is open; empty until the panel registers. */
+  surface: DockOverlaySurface | null
+  /** The size the window was requested at for this pop-out; null when an open window was reused. */
+  sized: DockOverlaySize | null
+  timer: ReturnType<typeof setTimeout>
 }
 
 type DockDropCandidate = DropCandidate<DockTarget>
@@ -253,6 +271,11 @@ export class DockStore {
   private overlayHooks: DockOverlayHooks = {}
   /** The overlay window the host was last told about (`opened`), until it is told `closed`. */
   private hookWindow: Window | null = null
+  private arrival: OverlayArrival | null = null
+  /** Something moved into a panel that is about to register here: its source learns once it has. */
+  private arrivals = new Map<string, { moved: () => void; timer: ReturnType<typeof setTimeout> }>()
+  /** How long a pop-out waits for its panel to register (`DOCK_OVERLAY_ARRIVAL_LIMIT`; tests shorten it). */
+  arrivalLimit = DOCK_OVERLAY_ARRIVAL_LIMIT
 
   constructor(ownerDocument: Document, config: DockConfig) {
     this.ownerDocument = ownerDocument
@@ -328,6 +351,7 @@ export class DockStore {
       && previous.enabled === next.enabled) return
     this.cancelDrag()
     if (!next.enabled && this.overlay) this.overlaySlot?.vacate(this.overlay.tenant, "released")
+    if (!next.enabled && this.arrival) this.failArrival(this.arrival.tenant, "refused")
     this.config = next
     if (next.enabled) {
       if (this.loadedKey !== this.layoutKeyId()) {
@@ -451,6 +475,7 @@ export class DockStore {
       }
     }
     this.emit()
+    this.arrived(id)
     return true
   }
 
@@ -1230,6 +1255,7 @@ export class DockStore {
   setOverlaySlot(slot: DockOverlaySlot | null) {
     if (slot === this.overlaySlot) return
     if (this.overlay) this.overlaySlot?.vacate(this.overlay.tenant, "released")
+    if (this.arrival) this.failArrival(this.arrival.tenant, "refused")
     this.stopOverlaySlot?.()
     this.overlaySlot = slot
     // Another window taking or giving up the overlay changes `overlayElsewhere`.
@@ -1244,7 +1270,7 @@ export class DockStore {
   /**
    * "Pop out as overlay" is offered for the panel: the browser can open the
    * overlay here, docking is on, and the panel's owner did not opt out. The
-   * lock disables it without hiding it.
+   * lock leaves it on: the overlay never changes the layout.
    */
   overlayAvailable(panelId: string): boolean {
     const meta = this.registrations.get(panelId)?.meta
@@ -1256,23 +1282,136 @@ export class DockStore {
    * Moves the panel into the overlay window, its content still mounted. Call it
    * straight from the click or key press that asked: a window that is not open
    * yet is requested before anything else runs. A panel already there returns
-   * home first; the open window is reused. False when nothing was requested.
+   * home first; the open window is reused. The lock does not stop it: the panel
+   * keeps its place in the layout for the way back.
+   *
+   * A panel that is not registered yet (its owner renders it in this same
+   * click) gets the window as soon as it registers. If it has not within
+   * `arrivalLimit`, the window closes and the host hears `failed("timeout")`.
+   * False when nothing was requested.
    */
   popOut(panelId: string): boolean {
     const slot = this.overlaySlot
-    if (!slot || !this.overlayAvailable(panelId) || this.isLocked()) return false
+    if (!slot || !panelId || !this.config.enabled || !slot.supported()) return false
+    const registered = this.registrations.has(panelId)
+    if (registered && !this.overlayAvailable(panelId)) return false
     const size = this.overlayRequestSize(panelId)
+    // A window already open (or opening) keeps the size it was requested at.
+    const sized = slot.isOpen() ? null : size
     const tenant: DockOverlayTenant = {
       owner: this,
-      enter: (surface) => this.enterOverlay(panelId, tenant, surface),
+      enter: (surface) => this.enterOverlay(panelId, tenant, surface, sized),
       leave: (reason, next) => this.leaveOverlay(tenant, reason, next),
+      failed: () => this.overlayDenied(panelId, tenant),
     }
-    return slot.take(tenant, size)
+    const previous = this.arrival
+    if (!registered) {
+      this.arrival = { panelId, tenant, surface: null, sized, timer: setTimeout(() => this.failArrival(tenant, "timeout"), this.arrivalLimit) }
+    }
+    if (!slot.take(tenant, size)) {
+      if (this.arrival?.tenant === tenant) {
+        clearTimeout(this.arrival.timer)
+        this.arrival = previous
+      }
+      return false
+    }
+    // A newer pop-out supersedes one still waiting for its panel: the slot gave the window to this one.
+    if (previous) {
+      clearTimeout(previous.timer)
+      if (this.arrival === previous) this.arrival = null
+    }
+    return true
+  }
+
+  /**
+   * "Pop out as overlay" for something that is not a dock panel here (a page's
+   * centre content, `DockTransferGrip`). This window's receiver makes it a
+   * panel as a drop here would, in the panel's default place, and that panel
+   * goes straight into the overlay window. In order: the receiver's `match`
+   * names the panel (no side effect), the window is requested (still inside the
+   * click), then `accept` renders it; the overlay takes it as it registers, and
+   * `onMoved` runs then. False, with nothing made, when no receiver here takes
+   * it, the lock is on, or no window could be requested; a refusing `accept`
+   * gives the window up.
+   */
+  popOutSource(panel: DockTransferPanel, hooks: DockTransferHooks): boolean {
+    if (this.isLocked()) return false
+    const match = this.sourceOverlayMatch(panel.id)
+    if (!match) return false
+    let payload: unknown
+    try { payload = hooks.payload?.() } catch { return false }
+    if (!this.popOut(match.localId)) return false
+    const { localId } = match
+    const timer = setTimeout(() => this.arrivals.delete(localId), this.arrivalLimit)
+    const earlier = this.arrivals.get(localId)
+    if (earlier) clearTimeout(earlier.timer)
+    this.arrivals.set(localId, { moved: hooks.onMoved, timer })
+    let accepted = false
+    try { accepted = match.receiver.accept(panel.id, payload, localId) === true } catch { accepted = false }
+    if (accepted) return true
+    clearTimeout(timer)
+    this.arrivals.delete(localId)
+    const arrival = this.arrival
+    if (arrival?.panelId === localId) this.dropArrival(arrival)
+    return false
+  }
+
+  /**
+   * `popOutSource` is offered for the id (the lock disables it without hiding
+   * it): the overlay can open here and a receiver here would make it a new panel.
+   */
+  sourceOverlayAvailable(panelId: string): boolean {
+    return this.sourceOverlayMatch(panelId) !== null
+  }
+
+  private sourceOverlayMatch(panelId: string) {
+    if (!this.config.enabled || !this.overlaySlot?.supported()) return null
+    const match = this.matchReceiver(panelId)
+    return match && !this.registrations.has(match.localId) ? match : null
+  }
+
+  /** A panel registered: the overlay waiting for it takes it, and what moved into it is done at its source. */
+  private arrived(panelId: string) {
+    const moved = this.arrivals.get(panelId)
+    if (moved) {
+      clearTimeout(moved.timer)
+      this.arrivals.delete(panelId)
+    }
+    const arrival = this.arrival
+    if (arrival?.panelId === panelId && arrival.surface) this.enterOverlay(panelId, arrival.tenant, arrival.surface, arrival.sized)
+    try { moved?.moved() } catch { /* the source's own failure */ }
+  }
+
+  /** The panel a pop-out waited for never came, or cannot go: its window closes and the host hears why. */
+  private failArrival(tenant: DockOverlayTenant, reason: DockOverlayFailure) {
+    const arrival = this.arrival
+    if (!arrival || arrival.tenant !== tenant) return
+    this.dropArrival(arrival)
+    this.overlayHooks.failed?.(reason, arrival.panelId)
+  }
+
+  /** Gives up the window held or requested for a panel that has not come. */
+  private dropArrival(arrival: OverlayArrival) {
+    clearTimeout(arrival.timer)
+    // An open window ends through `leaveOverlay`, which clears the arrival and tells the host it closed.
+    this.overlaySlot?.vacate(arrival.tenant, "released")
+    if (this.arrival === arrival) this.arrival = null
+  }
+
+  /** The browser refused the window. */
+  private overlayDenied(panelId: string, tenant: DockOverlayTenant) {
+    if (this.arrival?.tenant === tenant) {
+      clearTimeout(this.arrival.timer)
+      this.arrival = null
+    }
+    this.overlayHooks.failed?.("denied", panelId)
   }
 
   /** Returns the overlay's panel to its place in the layout and closes the overlay window. */
   dockBack() {
     if (this.overlay) this.overlaySlot?.vacate(this.overlay.tenant, "docked")
+    // A window still empty for a panel about to register: given up, as the host asked.
+    else if (this.arrival) this.dropArrival(this.arrival)
   }
 
   /** The overlay window, while it shows a panel of this dock. */
@@ -1280,30 +1419,49 @@ export class DockStore {
     return this.overlay?.surface ?? null
   }
 
-  private overlaySizeKey(): string {
-    return dockOverlaySizeKey(this.config.storagePrefix, this.config.layoutId)
+  private overlaySizeKey(panelId: string): string {
+    return dockOverlaySizeKey(this.config.storagePrefix, this.config.layoutId, panelId)
   }
 
-  /** The size the overlay was last left at for this layout, else the panel's own. */
+  /** The size this panel's overlay was last left at, else its owner's hint, else its own size, else the default. */
   private overlayRequestSize(panelId: string): DockOverlaySize {
-    const saved = readOverlaySize(this.storage(), this.overlaySizeKey())
+    const saved = readOverlaySize(this.storage(), this.overlaySizeKey(panelId))
     if (saved) return saved
     const host = this.hosts.get(panelId)
     const rect = host?.isConnected ? host.getBoundingClientRect() : null
-    return fallbackOverlaySize(rect)
+    return resolveOverlaySize(null, this.registrations.get(panelId)?.meta.overlaySize, rect)
   }
 
-  private enterOverlay(panelId: string, tenant: DockOverlayTenant, surface: DockOverlaySurface) {
-    if (!this.registrations.has(panelId) || !this.config.enabled) {
+  private enterOverlay(panelId: string, tenant: DockOverlayTenant, surface: DockOverlaySurface, sized: DockOverlaySize | null) {
+    const registration = this.registrations.get(panelId)
+    if (!registration) {
+      // Its owner is rendering it: the window waits, empty, until it registers.
+      if (this.arrival?.tenant === tenant) {
+        this.arrival.surface = surface
+        return
+      }
       // Closed while the window opened.
       this.overlaySlot?.vacate(tenant, "released")
       return
     }
+    if (!this.config.enabled || registration.meta.overlay === false) {
+      if (this.arrival?.tenant === tenant) this.failArrival(tenant, "refused")
+      else this.overlaySlot?.vacate(tenant, "released")
+      return
+    }
+    if (this.arrival?.tenant === tenant) {
+      clearTimeout(this.arrival.timer)
+      this.arrival = null
+    }
+    // Read before the panel leaves the page: its own size there is a fallback.
+    const wanted = this.overlayRequestSize(panelId)
     const host = this.hostElement(panelId)
     this.captureMoveState()
     this.overlayScroll = host.isConnected ? captureScroll(host) : null
     this.overlay = { panelId, tenant, surface, stop: this.overlayBindings(panelId, surface) }
-    try { surface.window.document.title = this.registrations.get(panelId)?.meta.title ?? panelId } catch { /* a closing window */ }
+    try { surface.window.document.title = registration.meta.title } catch { /* a closing window */ }
+    // A window requested for another panel, or before this one's size was known.
+    if (!sized || sized.width !== wanted.width || sized.height !== wanted.height) resizeOverlayWindow(surface.window, wanted)
     this.emit()
     if (this.hookWindow !== surface.window) {
       this.hookWindow = surface.window
@@ -1311,11 +1469,11 @@ export class DockStore {
     }
   }
 
-  /** The panel's CSS scope on the overlay's roots, and the window's size saved as it changes. */
+  /** The panel's CSS scope on the overlay's roots, and the window's size saved for the panel as it changes. */
   private overlayBindings(panelId: string, surface: DockOverlaySurface): () => void {
     const stopScope = mirrorOverlayScope(this.registrations.get(panelId)?.scope ?? null, [surface.root, surface.portal])
     const view = surface.window
-    const key = this.overlaySizeKey()
+    const key = this.overlaySizeKey(panelId)
     const save = () => writeOverlaySize(this.storage(), key, view)
     view.addEventListener("resize", save)
     return () => {
@@ -1326,6 +1484,17 @@ export class DockStore {
   }
 
   private leaveOverlay(tenant: DockOverlayTenant, reason: DockOverlayCloseReason, next: DockOverlayTenant | null) {
+    const arrival = this.arrival
+    if (arrival?.tenant === tenant) {
+      // Still waiting for its panel: the panel, once it registers, docks in its place as usual.
+      clearTimeout(arrival.timer)
+      this.arrival = null
+      if (next?.owner !== this && this.hookWindow) {
+        this.hookWindow = null
+        this.overlayHooks.closed?.(reason, arrival.panelId)
+      }
+      return
+    }
     const overlay = this.overlay
     if (!overlay || overlay.tenant !== tenant) return
     overlay.stop()
@@ -1574,6 +1743,7 @@ function sameMeta(a: DockPanelMeta, b: DockPanelMeta): boolean {
     && a.minSize === b.minSize && a.maxSize === b.maxSize && a.defaultSize === b.defaultSize && a.surface === b.surface
     && a.collapsible === b.collapsible && a.closable === b.closable && a.tabs === b.tabs && a.travels === b.travels
     && a.overlay === b.overlay
+    && a.overlaySize?.width === b.overlaySize?.width && a.overlaySize?.height === b.overlaySize?.height
     && !!a.floating === !!b.floating
     && a.floating?.defaultPlacement === b.floating?.defaultPlacement
     && a.floating?.anchor === b.floating?.anchor

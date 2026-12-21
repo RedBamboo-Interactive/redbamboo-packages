@@ -16,7 +16,7 @@ export interface DockPanelActionState {
   locked?: boolean
   /** "Open in new window", localized; present only while the panel can move to a new window of its app. */
   openInNewWindow?: string
-  /** "Pop out as overlay", localized; present only where the browser can open the overlay and the panel allows it. */
+  /** "Pop out as overlay", localized; present only where the browser can open the overlay and the panel allows it. Never disabled by the lock. */
   overlay?: string
 }
 
@@ -49,9 +49,12 @@ export function openInNewWindowEntry(label: string, locked: boolean, run: () => 
   return { id: "dock-new-window", label, icon: "ph-bold ph-arrow-square-out", disabled: locked, run }
 }
 
-/** "Pop out as overlay": the panel moves into the always-on-top overlay window, live. */
-export function overlayEntry(label: string, locked: boolean, run: () => void): DockPanelEntry {
-  return { id: "dock-overlay", label, icon: "ph-bold ph-picture-in-picture", disabled: locked, run }
+/**
+ * "Pop out as overlay": the panel moves into the always-on-top overlay window,
+ * live. A locked layout still offers it: the overlay never changes the layout.
+ */
+export function overlayEntry(label: string, run: () => void, disabled = false): DockPanelEntry {
+  return { id: "dock-overlay", label, icon: "ph-bold ph-picture-in-picture", disabled, run }
 }
 
 /** Move to each zone (the current one disabled), own column, Open in new window, Pop out as overlay, Collapse, Close. */
@@ -79,7 +82,7 @@ export function dockPanelEntries(state: DockPanelActionState, handlers: DockPane
     entries.push(openInNewWindowEntry(state.openInNewWindow, !!state.locked, handlers.openInNewWindow))
   }
   if (state.overlay && handlers.popOut) {
-    entries.push(overlayEntry(state.overlay, !!state.locked, handlers.popOut))
+    entries.push(overlayEntry(state.overlay, handlers.popOut))
   }
   if (state.collapsible && !state.floating) {
     entries.push(

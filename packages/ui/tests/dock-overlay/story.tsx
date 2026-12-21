@@ -6,6 +6,7 @@ import {
   DockFrame,
   DockHost,
   DockPanel,
+  DockTransferGrip,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -16,6 +17,7 @@ import {
   configureContextMenu,
   useContextTarget,
   useDockController,
+  useDockPanelReceiver,
   useIsInDockOverlay,
   useToast,
 } from "../../src/index"
@@ -27,6 +29,7 @@ declare global {
     __overlayEvents: unknown[][]
     __pipRequests: { event: string | null; activation: boolean | null; width?: number; height?: number }[]
     __pip: Window | null
+    __pipResizes: { width: number; height: number; result: string }[]
     __observers: Map<MutationObserver, Node[]>
   }
 }
@@ -36,6 +39,21 @@ window.__mounts = {}
 window.__overlayEvents = []
 window.__pipRequests = []
 window.__pip = null
+window.__pipResizes = []
+
+/** Records each `resizeTo` the dock asks of the overlay window, and the browser's answer. */
+function watchResizes(opened: Window) {
+  const resize = opened.resizeTo.bind(opened)
+  opened.resizeTo = (width: number, height: number) => {
+    try {
+      resize(width, height)
+      window.__pipResizes.push({ width, height, result: "ok" })
+    } catch (error) {
+      window.__pipResizes.push({ width, height, result: (error as Error).name })
+      throw error
+    }
+  }
+}
 
 type Requested = { width?: number; height?: number }
 const record = (options: Requested) => {
@@ -85,6 +103,7 @@ if (pip === "none") {
       record(options)
       return request(options).then((opened) => {
         window.__pip = opened
+        watchResizes(opened)
         return opened
       })
     },
@@ -155,9 +174,71 @@ function DockState() {
   const state = {
     overlay: dock?.overlayPanelId ?? null,
     elsewhere: dock?.overlayElsewhere ?? false,
+    locked: dock?.locked ?? false,
     panels: dock?.panels.map((panel) => [panel.id, panel.zone, panel.overlay, panel.canPopOut]) ?? [],
   }
   return <span data-testid="dock-state" className="text-[10px]">{JSON.stringify(state)}</span>
+}
+
+function LockToggle() {
+  const dock = useDockController()
+  return (
+    <button type="button" data-testid="lock" className="rounded border px-1 text-[10px]" onClick={() => dock?.setLocked(!dock.locked)}>
+      {dock?.locked ? "Unlock" : "Lock"}
+    </button>
+  )
+}
+
+/** A discussion's live chat (state, a draft) in the page's centre or in the pane its receiver made. */
+function ChatStandIn({ id, where }: { id: string; where: "centre" | "pane" }) {
+  useMountCount(where)
+  const inOverlay = useIsInDockOverlay()
+  const [sent, setSent] = React.useState(0)
+  return (
+    <div className="flex h-full flex-col gap-2 p-3 text-xs" data-testid={`chat-${where}`} data-in-overlay={String(inOverlay)}>
+      {where === "pane" && <PanelHeader title={`Chat ${id}`} />}
+      <span data-testid={`chat-${where}-id`}>{id}</span>
+      <button type="button" data-testid={`chat-${where}-send`} className="rounded border px-2" onClick={() => setSent((value) => value + 1)}>{sent}</button>
+    </div>
+  )
+}
+
+/**
+ * Nova's centre chat in small: the centre is not a dock panel. Its grip moves it, and its receiver
+ * turns it into a pane (`pane:chat`) here; "Pop out as overlay" sends that pane straight to the overlay.
+ */
+function Centre() {
+  const [centre, setCentre] = React.useState<string | null>("d1")
+  const [pane, setPane] = React.useState<string | null>(null)
+  useDockPanelReceiver({
+    match: (panelId) => (panelId === "centre-chat" && pane === null ? "pane:chat" : null),
+    accept: (_panelId, payload, localId) => {
+      const id = (payload as { discussionId?: string } | null)?.discussionId
+      if (localId !== "pane:chat" || !id) return false
+      setPane(id)
+      return true
+    },
+  })
+  return (
+    <main data-testid="main" className="flex h-full flex-col text-sm">
+      {centre ? (
+        <>
+          <div data-testid="centre-header" className="flex h-10 items-center gap-2 border-b border-overlay-6 px-3">
+            <DockTransferGrip panelId="centre-chat" title="Centre chat" icon="ph-bold ph-chat" tabs={false} overlay
+              payload={{ discussionId: centre }} onMoved={() => setCentre(null)} />
+            <span>Centre chat</span>
+          </div>
+          <ChatStandIn id={centre} where="centre" />
+        </>
+      ) : <p data-testid="centre-empty" className="p-4">Centre</p>}
+      {pane && (
+        <DockPanel id="pane:chat" title="Chat pane" icon="ph-bold ph-chat" order={5} overlaySize={{ width: 380, height: 520 }}
+          onClose={() => setPane(null)}>
+          <ChatStandIn id={pane} where="pane" />
+        </DockPanel>
+      )}
+    </main>
+  )
 }
 
 function Story() {
@@ -182,18 +263,22 @@ function Story() {
   const closed = React.useCallback((reason: string, panelId: string) => {
     window.__overlayEvents.push(["closed", reason, panelId])
   }, [])
+  const failed = React.useCallback((reason: string, panelId: string) => {
+    window.__overlayEvents.push(["failed", reason, panelId])
+  }, [])
   if (!portal) return null
   return (
     <DockHost layoutId="overlay" storagePrefix="story:overlay" openPanelWindow={() => false}
-      onOverlayOpened={opened} onOverlayClosed={closed}>
+      onOverlayOpened={opened} onOverlayClosed={closed} onOverlayFailed={failed}>
       {params.has("leafmenu") && <ContextMenuHost />}
       <Toaster />
       <div className="flex h-full flex-col">
         <div className="flex h-8 shrink-0 items-center gap-2 border-b border-overlay-6 px-3 text-xs">
           <DockState />
+          <LockToggle />
         </div>
         <DockFrame>
-          <main data-testid="main" className="h-full p-4 text-sm">Centre</main>
+          <Centre />
         </DockFrame>
         <div data-plugin-css="story-plugin" style={{ display: "contents" }}>
           <UiEnvironmentProvider document={document} portalContainer={portal}>
@@ -203,7 +288,7 @@ function Story() {
             </DockPanel>
           </UiEnvironmentProvider>
         </div>
-        <DockPanel id="console" title="Console" icon="ph-bold ph-terminal" order={30} defaultSize={360}>
+        <DockPanel id="console" title="Console" icon="ph-bold ph-terminal" order={30} defaultSize={360} overlaySize={{ width: 460, height: 520 }}>
           <ToolPanel name="console" title="Console" />
         </DockPanel>
         <DockPanel id="history" title="History" icon="ph-bold ph-clock" order={20}>
