@@ -6,6 +6,7 @@ import {
   isGroupOpen,
   matchText,
   movePinned,
+  planPinDrag,
   reorderWithinGroup,
   resolvePinnedApps,
   pinTitle,
@@ -175,4 +176,50 @@ test("pinTitle adds the live status after the app name", () => {
   assert.equal(pinTitle({ name: "Code", liveStatus: { text: "2 running" } }), "Code · 2 running")
   assert.equal(pinTitle({ name: "Code", liveStatus: { text: "  " } }), "Code")
   assert.equal(pinTitle({ name: "Gallery" }), "Gallery")
+})
+
+// Four 24-wide pins with 6 of gap: a=0, b=30, c=60, d=90.
+const slots = ["a", "b", "c", "d"].map((id, index) => ({ id, left: index * 30, width: 24 }))
+
+test("a pin dragged less than half way past its neighbour stays put", () => {
+  const plan = planPinDrag(slots, "a", 10)!
+  assert.equal(plan.target, null)
+  assert.deepEqual(plan.shifts, {})
+  assert.equal(plan.offset, 10)
+  assert.equal(plan.settleOffset, 0)
+})
+
+test("dragging a pin right opens the gap by sliding the pins it passes left", () => {
+  const plan = planPinDrag(slots, "a", 66)!
+  assert.deepEqual(plan.target, { id: "d", position: "before" })
+  assert.deepEqual(plan.shifts, { b: -30, c: -30 })
+  assert.equal(plan.settleOffset, 60)
+})
+
+test("dragging a pin left slides the pins it passes right", () => {
+  const plan = planPinDrag(slots, "d", -90)!
+  assert.deepEqual(plan.target, { id: "a", position: "before" })
+  assert.deepEqual(plan.shifts, { a: 30, b: 30, c: 30 })
+  assert.equal(plan.settleOffset, -90)
+})
+
+test("a pin dragged past the last one lands after it, and never leaves the bar", () => {
+  const plan = planPinDrag(slots, "b", 500)!
+  assert.deepEqual(plan.target, { id: "d", position: "after" })
+  assert.equal(plan.offset, 90 + 24 - (30 + 24))
+  assert.deepEqual(plan.shifts, { c: -30, d: -30 })
+  assert.equal(planPinDrag(slots, "b", -500)!.offset, -30)
+})
+
+test("unequal widths settle each pin at the start of its new slot", () => {
+  const uneven = [{ id: "a", left: 0, width: 40 }, { id: "b", left: 46, width: 20 }]
+  const plan = planPinDrag(uneven, "a", 40)!
+  assert.deepEqual(plan.target, { id: "b", position: "after" })
+  assert.deepEqual(plan.shifts, { b: -46 })
+  assert.equal(plan.settleOffset, 26)
+})
+
+test("planning needs the dragged pin to be on the bar", () => {
+  assert.equal(planPinDrag(slots, "x", 10), null)
+  assert.equal(planPinDrag([slots[0]], "a", 10)!.target, null)
 })

@@ -251,6 +251,64 @@ export function stepPinned(
   return movePinned(pinnedIds, id, neighbour, direction === -1 ? "before" : "after")
 }
 
+/** A pin's resting box on the bar, measured before a drag moves anything. */
+export interface PinSlot {
+  id: string
+  left: number
+  width: number
+}
+
+export interface PinDragPlan {
+  /** Where the dragged pin would land, as `movePinned` takes it. Null when it would stay put. */
+  target: { id: string; position: "before" | "after" } | null
+  /** The dragged pin's horizontal offset, kept inside the bar. */
+  offset: number
+  /** How far each other pin slides to open the gap, by id. Pins that stay put are absent. */
+  shifts: Record<string, number>
+  /** The offset that puts the dragged pin exactly in the gap it is heading for. */
+  settleOffset: number
+}
+
+/**
+ * Plans a horizontal drag along a single row of pins: `dx` is how far the pointer has moved
+ * since the press. The dragged pin follows it (kept inside the bar), lands before the pins whose
+ * centres are right of its own, and the pins it passes slide by the width it vacates and fills.
+ * Spacing between pins is taken from the first two, so rows with a uniform gap lay out exactly.
+ */
+export function planPinDrag(slots: readonly PinSlot[], sourceId: string, dx: number): PinDragPlan | null {
+  const from = slots.findIndex((slot) => slot.id === sourceId)
+  if (from === -1) return null
+  const source = slots[from]
+  const first = slots[0]
+  const last = slots[slots.length - 1]
+  const min = first.left - source.left
+  const max = last.left + last.width - (source.left + source.width)
+  const offset = Math.min(Math.max(dx, min), max)
+  const centre = source.left + source.width / 2 + offset
+  const rest = slots.filter((slot) => slot.id !== sourceId)
+  // Against the bar's ends the pin can't get its centre past a wider neighbour's, so an end is an end.
+  const to = dx >= max ? rest.length : dx <= min ? 0 : rest.filter((slot) => slot.left + slot.width / 2 < centre).length
+  const gap = slots.length > 1 ? Math.max(0, slots[1].left - (slots[0].left + slots[0].width)) : 0
+
+  const order = [...rest.slice(0, to), source, ...rest.slice(to)]
+  const shifts: Record<string, number> = {}
+  let cursor = first.left
+  let settleOffset = 0
+  for (const slot of order) {
+    const shift = cursor - slot.left
+    if (slot.id === sourceId) settleOffset = shift
+    else if (Math.abs(shift) > 0.01) shifts[slot.id] = shift
+    cursor += slot.width + gap
+  }
+
+  const target = to === from
+    ? null
+    : to >= rest.length
+      ? { id: rest[rest.length - 1].id, position: "after" as const }
+      : { id: rest[to].id, position: "before" as const }
+  return { target, offset, shifts, settleOffset }
+}
+
 /** Folds or unfolds a group. */
 export function toggleCollapsedGroup(collapsedIds: readonly string[], groupId: string): string[] {
   return collapsedIds.includes(groupId)

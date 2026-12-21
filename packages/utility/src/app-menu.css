@@ -29,23 +29,50 @@
   opacity: 0.3;
 }
 
-/* Touch reorder of the dropdown's pin row: a held pin lifts, a dragged one
-   follows the finger above its neighbours. No callout or selection on hold. */
-.app-menu-pins .app-pin {
+/* Reordering pinned apps (header bar and dropdown row). A held pin lifts, a dragged one follows
+   the pointer above its neighbours, and the others slide aside to open its gap. Transitions only
+   run while a gesture is on (the container's data-reordering, or a lifted pin): the frame that
+   commits a new order clears them, so nothing glides back from where it was. No callout,
+   selection or native drag ghost; and the pins are never an OS window-drag handle, so a press on
+   one reaches the page in a titlebar or window-controls-overlay app. */
+.app-pin {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
-  transition: transform 120ms ease-out;
+  -webkit-user-drag: none;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
-.app-menu-pins .app-pin[data-drag="armed"] {
+.app-pin[data-drag="armed"],
+[data-reordering] .app-pin {
+  transition: transform 150ms ease-out;
+}
+
+.app-pin[data-drag="armed"] {
   transform: scale(1.12);
 }
 
-.app-menu-pins .app-pin[data-drag="dragging"] {
+.app-pin[data-drag="dragging"] {
+  position: relative;
   z-index: 20;
-  transition: none;
+  cursor: grabbing;
   /* The tile's tint is translucent; back it so the pin it passes over doesn't show through. */
   background-color: var(--color-popover);
   filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.35));
+}
+
+[data-reordering] .app-pin[data-drag="dragging"] {
+  transition: none;
+}
+
+[data-reordering] .app-pin[data-drag="settling"] {
+  z-index: 20;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-pin[data-drag="armed"],
+  [data-reordering] .app-pin {
+    transition: none;
+  }
 }

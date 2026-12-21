@@ -3,6 +3,5 @@
   "openAppInNewWindow": "Command palette action and row action that open the named app in a separate window.",
   "switchApp": "Accessible name for the app switcher.",
   "switchApp2": "Command palette action that opens the app switcher.",
-  "moveLeft": "Context-menu action on a pinned app icon: moves it one place earlier in the row of pinned apps.",
-  "moveRight": "Context-menu action on a pinned app icon: moves it one place later in the row of pinned apps."
+  "pinMovedTo": "Screen-reader announcement after a pinned app icon is moved with the keyboard. {v0} is the app's name, {v1} its new 1-based position and {v2} the number of pinned apps."
 }
