@@ -101,6 +101,39 @@ public class WebSocketSessionTests
     }
 
     [Fact]
+    public async Task Filtered_events_use_the_verified_upgrade_claims()
+    {
+        var (app, broadcaster, uri) = await StartAsync();
+        try
+        {
+            using var browser = await Connect(uri, "person", "user-1", "dev_A");
+            using var execution = await Connect(uri, "execution", "user-1");
+            await WaitForClients(broadcaster, 2);
+
+            broadcaster.BroadcastTo("fixture.filtered", new { }, user =>
+                user.FindFirst(SessionClaims.SessionId)?.Value == "dev_A");
+            broadcaster.Broadcast("fixture.all", new { });
+
+            Assert.Contains("fixture.filtered", await ReadAsync(browser));
+            Assert.Contains("fixture.all", await ReadAsync(browser));
+            Assert.Contains("fixture.all", await ReadAsync(execution));
+        }
+        finally
+        {
+            await app.StopAsync();
+            await app.DisposeAsync();
+        }
+
+        static async Task<string> ReadAsync(ClientWebSocket client)
+        {
+            var buffer = new byte[256];
+            var frame = await Next(client, buffer, TimeSpan.FromSeconds(2));
+            Assert.NotNull(frame);
+            return Encoding.UTF8.GetString(buffer, 0, frame.Count);
+        }
+    }
+
+    [Fact]
     public async Task Closing_a_session_closes_only_its_sockets_with_4401_and_quickly()
     {
         var (app, broadcaster, uri) = await StartAsync();

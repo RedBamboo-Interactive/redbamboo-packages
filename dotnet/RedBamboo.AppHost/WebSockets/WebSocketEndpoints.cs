@@ -48,7 +48,8 @@ public static class WebSocketEndpoints
             var id = Guid.NewGuid().ToString();
             // The receive loop ends when the request is aborted, on shutdown, or when the session is revoked.
             using var receiveCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
-            broadcaster.AddClientFor(id, ws, allowsLogEvents, WebSocketPrincipal.From(ctx.User), receiveCts);
+            broadcaster.AddClientFor(id, ws, allowsLogEvents, WebSocketPrincipal.From(ctx.User), receiveCts,
+                ctx.User, jwt);
 
             var relayCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
             var relayTasks = new List<Task>();

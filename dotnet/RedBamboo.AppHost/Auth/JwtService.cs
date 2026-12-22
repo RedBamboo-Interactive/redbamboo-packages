@@ -328,6 +328,12 @@ public sealed class JwtService
         return expires.Value >= now - _options.ClockSkew;
     };
 
+    /// <summary>Checks the lifetime of an already verified identity on a long-lived connection.</summary>
+    internal bool IsExpired(ClaimsPrincipal principal)
+        => principal.FindFirstValue(JwtRegisteredClaimNames.Exp) is { } expiry
+            && (!long.TryParse(expiry, out var seconds)
+                || seconds < (_options.Time.GetUtcNow() - _options.ClockSkew).ToUnixTimeSeconds());
+
     private ClaimsPrincipal? ValidateLegacy(string token)
     {
         var handler = new JwtSecurityTokenHandler();

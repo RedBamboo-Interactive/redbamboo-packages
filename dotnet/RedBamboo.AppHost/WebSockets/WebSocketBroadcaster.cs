@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using RedBamboo.AppHost.Auth;
 
 namespace RedBamboo.AppHost.WebSockets;
 
@@ -23,7 +25,7 @@ public class WebSocketBroadcaster
     public static readonly TimeSpan SessionCloseGrace = TimeSpan.FromSeconds(2);
 
     private sealed record ClientConnection(WebSocket Socket, bool AllowsLogEvents, WebSocketPrincipal Principal,
-        CancellationTokenSource? Lifetime)
+        CancellationTokenSource? Lifetime, ClaimsPrincipal? User, JwtService? Jwt)
     {
         public SemaphoreSlim MessageGate { get; } = new(1, 1);
         public SemaphoreSlim SendGate { get; } = new(1, 1);
@@ -59,13 +61,28 @@ public class WebSocketBroadcaster
 
     public IReadOnlyList<WsEventSchema> GetEventSchemas() => _schemas;
 
-    public void Broadcast<T>(string type, T data)
+    public void Broadcast<T>(string type, T data) => BroadcastCore(type, data, null);
+
+    /// <summary>Sends an event to authenticated connections whose upgrade identity can receive it.</summary>
+    public void BroadcastTo<T>(string type, T data, Func<ClaimsPrincipal, bool> canReceive)
+    {
+        ArgumentNullException.ThrowIfNull(canReceive);
+        BroadcastCore(type, data, canReceive);
+    }
+
+    private void BroadcastCore<T>(string type, T data, Func<ClaimsPrincipal, bool>? canReceive)
     {
         var segment = Serialize(type, data);
 
         foreach (var (id, client) in _clients)
         {
             if (type == LogEntryEventType && !client.AllowsLogEvents) continue;
+            if (canReceive is not null &&
+                (client.User is not { Identity.IsAuthenticated: true } user
+                    || client.Lifetime?.IsCancellationRequested == true
+                    || client.Jwt?.IsExpired(user) == true
+                    || !canReceive(user)))
+                continue;
             _ = SendToClientAsync(id, segment, WebSocketMessageType.Text, true, CancellationToken.None);
         }
     }
@@ -225,8 +242,8 @@ public class WebSocketBroadcaster
     /// </summary>
     /// <param name="lifetime">Cancelled to abandon the connection's receive loop (session revoked).</param>
     internal void AddClientFor(string id, WebSocket ws, bool allowsLogEvents, WebSocketPrincipal principal,
-        CancellationTokenSource? lifetime)
-        => _clients[id] = new ClientConnection(ws, allowsLogEvents, principal, lifetime);
+        CancellationTokenSource? lifetime, ClaimsPrincipal? user = null, JwtService? jwt = null)
+        => _clients[id] = new ClientConnection(ws, allowsLogEvents, principal, lifetime, user, jwt);
 
     /// <summary>Who holds connection <paramref name="id"/> (tests).</summary>
     internal WebSocketPrincipal? PrincipalOf(string id) => _clients.TryGetValue(id, out var c) ? c.Principal : null;
