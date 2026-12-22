@@ -530,6 +530,7 @@ function AppMenu({
   const inputRef = useRef<HTMLInputElement>(null)
   const popupRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const keyboardHighlight = useRef(false)
   const listId = useId()
 
   const hasUnread = apps.some((a) => (a.badge ?? 0) > 0)
@@ -600,12 +601,15 @@ function AppMenu({
 
   // Typing highlights the best result, so Enter opens it.
   useEffect(() => {
+    keyboardHighlight.current = true
     setHighlight(searching ? stepHighlight(-1, 1, navEntries.length, (i) => navEntries[i].disabled) : -1)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the query changes
   }, [query])
 
+  // A row under the pointer is already in view, and scrolling measures the whole page:
+  // that would stall the very click that opens an app.
   useEffect(() => {
-    if (!highlightedKey) return
+    if (!highlightedKey || !keyboardHighlight.current) return
     document.getElementById(optionId(highlightedKey))?.scrollIntoView({ block: "nearest" })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- optionId is derived from listId
   }, [highlightedKey])
@@ -615,7 +619,11 @@ function AppMenu({
     return {
       highlighted: index !== -1 && index === highlight,
       optionId: optionId(key),
-      onHighlight: () => { if (index !== highlight) setHighlight(index) },
+      onHighlight: () => {
+        if (index === highlight) return
+        keyboardHighlight.current = false
+        setHighlight(index)
+      },
       onActivate: activate,
     }
   }
@@ -623,6 +631,7 @@ function AppMenu({
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
+      keyboardHighlight.current = true
       setHighlight((current) =>
         stepHighlight(current, event.key === "ArrowDown" ? 1 : -1, navEntries.length, (i) => navEntries[i].disabled))
     } else if (event.key === "Enter") {
