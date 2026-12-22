@@ -70,7 +70,7 @@ function AppHeaderBrand({ icon, nameParts, accentClass = "text-primary", color, 
 function AppHeader({ brand, brandSlot, navigation, children, breadcrumb, className, onBrandClick }: AppHeaderProps) {
   return (
     <header data-slot="app-header" className={cn(
-      "shrink-0 flex items-center gap-3 px-4 py-2 border-b border-border-a60",
+      "app-header shrink-0 flex items-center gap-3 px-4 py-2 border-b border-border-a60",
       className,
     )}>
       {brandSlot ?? <AppHeaderBrand {...brand} onClick={onBrandClick} />}

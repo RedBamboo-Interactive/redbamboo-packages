@@ -530,6 +530,7 @@ function AppMenu({
   const inputRef = useRef<HTMLInputElement>(null)
   const popupRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const shownList = useRef<React.ReactNode>(null)
   const keyboardHighlight = useRef(false)
   const listId = useId()
 
@@ -712,6 +713,92 @@ function AppMenu({
     />
   )
 
+  // While the menu closes it keeps the list it closed with. Rendering every row
+  // again would delay the app being opened, and a search would flash back to the full list.
+  if (isOpen) shownList.current = (
+    <div
+      ref={listRef}
+      id={listId}
+      data-slot="app-menu-list"
+      className="-mx-1.5 min-h-0 flex-1 overflow-y-auto px-1.5"
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropIndicator(null)
+      }}
+    >
+      {searching ? (
+        <>
+          {results.apps.length > 0 && (
+            <div role="group" aria-label={uiText("apps")} data-slot="app-menu-results-apps">
+              <GroupHeading label={uiText("apps")} />
+              <div className="flex flex-col gap-0.5">
+              {results.apps.map(({ app, match }) => (
+                <AppRow
+                  key={app.id}
+                  app={app}
+                  nameMatch={match}
+                  trailing={GROUP_LABELS.get(appGroupId(app.group))}
+                  pinned={pinnedSet.has(app.id)}
+                  onTogglePin={onPinnedChange ? () => togglePin(app.id) : undefined}
+                  handlers={rowHandlers(`app:${app.id}`, () => openApp(app))}
+                  closeMenu={() => setOpen(false)}
+                />
+              ))}
+              </div>
+            </div>
+          )}
+          {results.sections.length > 0 && (
+            <div role="group" aria-label={uiText("sections")} data-slot="app-menu-results-sections">
+              <GroupHeading label={uiText("sections")} />
+              <div className="flex flex-col gap-0.5">
+              {results.sections.map(({ app, section, appMatch, sectionMatch }) => {
+                const key = `section:${app.id}:${section.id}`
+                return (
+                  <SectionRow
+                    key={key}
+                    app={app}
+                    section={section}
+                    appMatch={appMatch}
+                    sectionMatch={sectionMatch}
+                    handlers={rowHandlers(key, () => openSection(section))}
+                  />
+                )
+              })}
+              </div>
+            </div>
+          )}
+          {navEntries.length === 0 && (
+            <p className="py-6 text-center text-sm text-muted-foreground">{uiText("noAppsOrSectionsMatch")}</p>
+          )}
+        </>
+      ) : (
+        <>
+          {showPinRow && pinnedApps.length > 0 && (
+            <PinTray pinnedApps={pinnedApps} pinnedIds={pinnedIds} onPinnedChange={onPinnedChange} onOpen={openApp} />
+          )}
+          {groups.map((group) => {
+            const groupOpen = isGroupOpen(group.id, collapsedGroups, activeGroupId)
+            return (
+              <div key={group.id} role="group" aria-label={group.label} data-slot="app-menu-group" data-group-id={group.id}>
+                <GroupHeading
+                  label={group.label}
+                  count={group.apps.length}
+                  open={groupOpen}
+                  locked={group.id === activeGroupId}
+                  onToggle={onCollapsedGroupsChange
+                    ? () => onCollapsedGroupsChange(toggleCollapsedGroup(collapsedGroups, group.id))
+                    : undefined}
+                />
+                {groupOpen && (
+                  <div className="flex flex-col gap-0.5">{group.apps.map((app) => renderAppRow(app, group.id))}</div>
+                )}
+              </div>
+            )
+          })}
+        </>
+      )}
+    </div>
+  )
+
   return (
     <Popover open={isOpen} onOpenChange={handleOpenChange}>
       <PopoverTrigger
@@ -719,7 +806,7 @@ function AppMenu({
           <button
             type="button"
             data-slot="app-menu-trigger"
-            className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="app-menu-trigger shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         }
       >
@@ -764,87 +851,7 @@ function AppMenu({
           )}
         </DialogSearchField>
 
-        <div
-          ref={listRef}
-          id={listId}
-          data-slot="app-menu-list"
-          className="-mx-1.5 min-h-0 flex-1 overflow-y-auto px-1.5"
-          onDragLeave={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropIndicator(null)
-          }}
-        >
-          {searching ? (
-            <>
-              {results.apps.length > 0 && (
-                <div role="group" aria-label={uiText("apps")} data-slot="app-menu-results-apps">
-                  <GroupHeading label={uiText("apps")} />
-                  <div className="flex flex-col gap-0.5">
-                  {results.apps.map(({ app, match }) => (
-                    <AppRow
-                      key={app.id}
-                      app={app}
-                      nameMatch={match}
-                      trailing={GROUP_LABELS.get(appGroupId(app.group))}
-                      pinned={pinnedSet.has(app.id)}
-                      onTogglePin={onPinnedChange ? () => togglePin(app.id) : undefined}
-                      handlers={rowHandlers(`app:${app.id}`, () => openApp(app))}
-                      closeMenu={() => setOpen(false)}
-                    />
-                  ))}
-                  </div>
-                </div>
-              )}
-              {results.sections.length > 0 && (
-                <div role="group" aria-label={uiText("sections")} data-slot="app-menu-results-sections">
-                  <GroupHeading label={uiText("sections")} />
-                  <div className="flex flex-col gap-0.5">
-                  {results.sections.map(({ app, section, appMatch, sectionMatch }) => {
-                    const key = `section:${app.id}:${section.id}`
-                    return (
-                      <SectionRow
-                        key={key}
-                        app={app}
-                        section={section}
-                        appMatch={appMatch}
-                        sectionMatch={sectionMatch}
-                        handlers={rowHandlers(key, () => openSection(section))}
-                      />
-                    )
-                  })}
-                  </div>
-                </div>
-              )}
-              {navEntries.length === 0 && (
-                <p className="py-6 text-center text-sm text-muted-foreground">{uiText("noAppsOrSectionsMatch")}</p>
-              )}
-            </>
-          ) : (
-            <>
-              {showPinRow && pinnedApps.length > 0 && (
-                <PinTray pinnedApps={pinnedApps} pinnedIds={pinnedIds} onPinnedChange={onPinnedChange} onOpen={openApp} />
-              )}
-              {groups.map((group) => {
-                const groupOpen = isGroupOpen(group.id, collapsedGroups, activeGroupId)
-                return (
-                  <div key={group.id} role="group" aria-label={group.label} data-slot="app-menu-group" data-group-id={group.id}>
-                    <GroupHeading
-                      label={group.label}
-                      count={group.apps.length}
-                      open={groupOpen}
-                      locked={group.id === activeGroupId}
-                      onToggle={onCollapsedGroupsChange
-                        ? () => onCollapsedGroupsChange(toggleCollapsedGroup(collapsedGroups, group.id))
-                        : undefined}
-                    />
-                    {groupOpen && (
-                      <div className="flex flex-col gap-0.5">{group.apps.map((app) => renderAppRow(app, group.id))}</div>
-                    )}
-                  </div>
-                )
-              })}
-            </>
-          )}
-        </div>
+        {shownList.current}
       </PopoverContent>
     </Popover>
   )
