@@ -373,6 +373,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       for (const attachment of attachments) {
         if (attachment.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(attachment.previewUrl)
       }
+      // Sending can replace this composer before it renders again: the first message of an empty chat moves the
+      // panel to its conversation view. What it saves on the way out must not be what was just sent.
+      valueRef.current = ""
+      imagesRef.current = []
+      attachmentsRef.current = []
       setValue("")
       setImages([])
       setAttachments([])
