@@ -159,5 +159,15 @@
   "usage.overviewCost": "{cost} at API prices",
   "usage.delegations": "{count, plural, one {# delegation} other {# delegations}}",
   "usage.activity": "Activity",
-  "usage.contextPercent": "Context {percent}%"
+  "usage.contextPercent": "Context {percent}%",
+  "usage.keptWarm": "Kept warm",
+  "usage.keepWarmSaved": "Saved about {amount}",
+  "usage.keepWarmSavedTokens": "Saved about {tokens} tokens",
+  "usage.keepWarmRefreshes": "{count, plural, one {# refresh} other {# refreshes}}",
+  "usage.keepWarmRefreshesCost": "{count, plural, one {# refresh} other {# refreshes}}, {cost}",
+  "usage.keepWarmCostSoFar": "{count, plural, one {# refresh} other {# refreshes}}, {cost} so far",
+  "usage.keepWarmEstimate": "Refreshing an idle conversation’s prompt cache so the next message doesn’t rewrite it. Estimated at API prices.",
+  "usage.providerKeepWarmSaved": "Keeping conversations warm saved about {amount} in the last {days, plural, one {# day} other {# days}}",
+  "usage.providerKeepWarmSavedTokens": "Keeping conversations warm saved about {tokens} tokens in the last {days, plural, one {# day} other {# days}}",
+  "usage.providerKeepWarmCost": "Keeping conversations warm cost about {amount} more than it saved in the last {days, plural, one {# day} other {# days}}"
 }

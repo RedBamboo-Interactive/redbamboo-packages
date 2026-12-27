@@ -31,6 +31,7 @@ import { formatProviderUsageWindow, remainingProviderUsage, usageToneColor } fro
 import { formatModelName } from "../lib/model-name"
 import { formatProviderEffort } from "../lib/provider-effort"
 import { deriveOpenedMemory, deriveUsedMcpServers, deriveUsedSkills, formatPromptCacheCounts, withoutPaths } from "../lib/session-info-usage"
+import { describeProviderKeepWarm, describeSessionKeepWarm } from "../lib/keep-warm"
 import { ACCESS_LEVEL_LABELS, accessLevelChoices, isAccessLevel, type AccessLevelChoice } from "../lib/access-level"
 import { digestCoversMenu, findCurrentDigestEntry } from "../lib/model-digest"
 import { DigestRankBadge, ModelDigestDetails, useModelDigest } from "./model-digest-section"
@@ -116,6 +117,8 @@ function formatReset(value?: string | null): string | null {
 function PromptCacheBlock({ usage }: { usage?: PromptCacheUsage | null }) {
   const session = formatPromptCacheCounts(usage?.session)
   const latest = formatPromptCacheCounts(usage?.latestRequest)
+  const { t } = useUiText()
+  const keepWarm = describeSessionKeepWarm(usage?.keepWarm, t)
   return (
     <div data-slot="session-info-prompt-cache">
       <SectionLabel>Prompt cache</SectionLabel>
@@ -128,6 +131,16 @@ function PromptCacheBlock({ usage }: { usage?: PromptCacheUsage | null }) {
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
             <dt className="text-text-muted">Latest provider request</dt>
             <dd className="tabular-nums">{latest}</dd>
+          </div>
+        )}
+        {keepWarm && (
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+            data-slot="session-info-keep-warm" title={t("usage.keepWarmEstimate")}>
+            <dt className="text-text-muted">{t("usage.keptWarm")}</dt>
+            <dd className="tabular-nums">
+              {keepWarm.value}
+              {keepWarm.detail && <span className="text-text-muted"> · {keepWarm.detail}</span>}
+            </dd>
           </div>
         )}
       </dl>
@@ -206,6 +219,7 @@ function ProviderUsageBlock({ usage, loading, onResetUsage, resetting, plan }: P
   if (!usage && !loading) return null
   const hasWindows = !!usage?.buckets.some(bucket => bucket.windows.length > 0)
   const hasResets = usage?.resetCreditsAvailable != null && usage.resetCreditsAvailable > 0
+  const keepWarm = describeProviderKeepWarm(usage?.keepWarm, t)
 
   return (
     <div data-slot="provider-usage">
@@ -258,6 +272,9 @@ function ProviderUsageBlock({ usage, loading, onResetUsage, resetting, plan }: P
         <FullResets key={usage.resetOffer ?? usage.provider} usage={usage} onResetUsage={onResetUsage} resetting={resetting} />
       )}
       </Tile>}
+      {keepWarm && (
+        <p className="mt-1 text-[11px] text-text-muted" data-slot="provider-usage-keep-warm" title={t("usage.keepWarmEstimate")}>{keepWarm}</p>
+      )}
     </div>
   )
 }

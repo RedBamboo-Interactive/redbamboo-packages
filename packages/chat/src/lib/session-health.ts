@@ -26,6 +26,8 @@ export const CACHE_EXPIRING_TTL_FRACTION = 1 / 6
 export function cacheExpiringWindowMs(ttlSeconds: number): number {
   return Math.min(CACHE_EXPIRING_MAX_WINDOW_MS, Math.round(ttlSeconds * 1000 * CACHE_EXPIRING_TTL_FRACTION))
 }
+/** A planned keep-warm refresh this late is no longer expected, so the expiry countdown shows again. */
+export const KEEP_WARM_OVERDUE_MS = 2 * 60_000
 /** One or two compactions are normal; from this many, early detail is mostly lost. */
 export const COMPACTION_WARNING_COUNT = 3
 /** Provider usage, percent of the most used window: muted from here... */
@@ -146,7 +148,7 @@ export function deriveSessionHealth(input: SessionHealthInput | null | undefined
   if (maintenance) signals.push(maintenance)
 
   if (stats) {
-    const cache = cacheSignal(stats, at, changes)
+    const cache = cacheSignal(stats, input?.providerUsage?.displayName, at, changes)
     if (cache) signals.push(cache)
     const compacted = compactionSignal(stats)
     if (compacted) signals.push(compacted)
@@ -213,7 +215,7 @@ function maintenanceSignal(input: SessionHealthMaintenanceInput | null): Session
   }
 }
 
-function cacheSignal(stats: SessionStats, now: number, changes: number[]): SessionHealthSignal | null {
+function cacheSignal(stats: SessionStats, providerName: string | undefined, now: number, changes: number[]): SessionHealthSignal | null {
   const tokens = stats.contextTokens ?? 0
   if (!(tokens >= CACHE_MIN_CONTEXT_TOKENS)) return null
   const cache = stats.promptCache
@@ -230,22 +232,45 @@ function cacheSignal(stats: SessionStats, now: number, changes: number[]): Sessi
   if (cache?.invalidatedBy) return cold(INVALIDATION_REASONS[cache.invalidatedBy] ?? "The cache was discarded.")
 
   const ttlSeconds = cache?.ttlSeconds
+  // Without an exact lifetime, only what the provider guarantees at least.
+  const lifetimeSeconds = ttlSeconds ?? cache?.guaranteedSeconds
   const lastRequestAt = parseTime(cache?.lastRequestAt)
-  if (ttlSeconds == null || !(ttlSeconds > 0) || lastRequestAt == null) return null
+  if (lifetimeSeconds == null || !(lifetimeSeconds > 0) || lastRequestAt == null) return null
 
-  const expiresAt = lastRequestAt + ttlSeconds * 1000
+  // A keep-warm refresh can hold the cache past what the last real request gave it.
+  const expiresAt = Math.max(lastRequestAt + lifetimeSeconds * 1000, parseTime(cache?.keepWarm?.warmUntil) ?? 0)
+  if (ttlSeconds == null) {
+    if (now < expiresAt) {
+      changes.push(expiresAt)
+      return null
+    }
+    // Past the guarantee the cache is often still warm: worth knowing, never a warning.
+    const idle = now - lastRequestAt
+    changes.push(lastRequestAt + nextElapsedTick(idle))
+    return {
+      kind: "cache-cold",
+      tone: "muted",
+      icon: "ph-snowflake",
+      label: `Cache may be cold · ${rewrite} to rewrite`,
+      title: "Prompt cache may be cold",
+      detail: `Idle ${formatElapsed(idle)}. ${providerName || "The provider"} keeps the cache for at least ${formatTtl(lifetimeSeconds)}, so your next message may rewrite about ${rewrite} tokens.`,
+    }
+  }
   if (now >= expiresAt) {
     const idle = now - lastRequestAt
     changes.push(lastRequestAt + nextElapsedTick(idle))
     return cold(`Idle ${formatElapsed(idle)}, past the ${formatTtl(ttlSeconds)} cache.`)
   }
 
-  const remaining = expiresAt - now
-  const expiringWindow = cacheExpiringWindowMs(ttlSeconds)
-  if (remaining > expiringWindow) {
-    changes.push(expiresAt - expiringWindow)
+  // No countdown while a refresh planned before the expiry is still expected to come.
+  const nextRefreshAt = parseTime(cache?.keepWarm?.nextRefreshAt)
+  const expectedUntil = nextRefreshAt != null && nextRefreshAt < expiresAt ? nextRefreshAt + KEEP_WARM_OVERDUE_MS : 0
+  const countdownFrom = Math.min(expiresAt, Math.max(expiresAt - cacheExpiringWindowMs(ttlSeconds), expectedUntil))
+  if (now < countdownFrom) {
+    changes.push(countdownFrom)
     return null
   }
+  const remaining = expiresAt - now
   const minutes = Math.ceil(remaining / MINUTE)
   // The label drops a minute at each whole-minute boundary, and the last one is expiry itself.
   changes.push(expiresAt - (minutes - 1) * MINUTE)

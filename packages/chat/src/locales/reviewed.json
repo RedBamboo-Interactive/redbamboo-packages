@@ -588,6 +588,34 @@
       "sourceHash": "2c1ba82a75bf46778b590e327c22e2a65ddfeee3b5b16cc99ef00b143f6ddfb0",
       "status": "machine-drafted"
     },
+    "usage.keepWarmCostSoFar": {
+      "sourceHash": "5d8cc7df833e632d5af8de9a2e892f3a62b52cecf9eae9d4f88bf775e713ec6e",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmEstimate": {
+      "sourceHash": "5a3ca38c6e08a1b4bdb9c9f132814b798bef3af3d595558416930b520c71f72e",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmRefreshes": {
+      "sourceHash": "327863b8f313af9e0269d5dfd503ae2e543283b48d95edd5f7738a7168312d16",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmRefreshesCost": {
+      "sourceHash": "55aab52cc4e838b9450392ec72604b121cfddfa2941fe7b61ed86dc623e9a84e",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmSaved": {
+      "sourceHash": "266dfd7ce07d31c80286aa91845f8ba6b03116923ff437b5a42e8d52c05faa47",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmSavedTokens": {
+      "sourceHash": "74530223651103ead3320ab5e4c8b9a39cc8ab5b7f6078cfeadc63c614e7d812",
+      "status": "machine-drafted"
+    },
+    "usage.keptWarm": {
+      "sourceHash": "f2551349a12641444e1e6b5c5cbd8604ab6e371305d6f761bcb2d9c188e269b4",
+      "status": "machine-drafted"
+    },
     "usage.loadingDelegations": {
       "sourceHash": "c821fda3af94a06e86f53fc48c02ab5d4d84b7e112186660dbfd2521404f9f68",
       "status": "machine-drafted"
@@ -614,6 +642,18 @@
     },
     "usage.planValue": {
       "sourceHash": "e292fb004c4f8e74465b9d2ce520dc5261f292f41bff9a81d6bd5a379239447d",
+      "status": "machine-drafted"
+    },
+    "usage.providerKeepWarmCost": {
+      "sourceHash": "c3708b0b0ae658b5786bc8963b21d08d7228558f64f1a3d6bba9231d9b01681c",
+      "status": "machine-drafted"
+    },
+    "usage.providerKeepWarmSaved": {
+      "sourceHash": "a6d8730ec1fb9b7000c1473d222bf17c33742c5fe7782ba8a2df3e6eae7f897a",
+      "status": "machine-drafted"
+    },
+    "usage.providerKeepWarmSavedTokens": {
+      "sourceHash": "aff234b4bd009e01ec0d6987e77bc29acf8b9f6873c76947476b67532f382a5b",
       "status": "machine-drafted"
     },
     "usage.sessionTitle": {
@@ -925,6 +965,34 @@
       "sourceHash": "2c1ba82a75bf46778b590e327c22e2a65ddfeee3b5b16cc99ef00b143f6ddfb0",
       "status": "machine-drafted"
     },
+    "usage.keepWarmCostSoFar": {
+      "sourceHash": "5d8cc7df833e632d5af8de9a2e892f3a62b52cecf9eae9d4f88bf775e713ec6e",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmEstimate": {
+      "sourceHash": "5a3ca38c6e08a1b4bdb9c9f132814b798bef3af3d595558416930b520c71f72e",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmRefreshes": {
+      "sourceHash": "327863b8f313af9e0269d5dfd503ae2e543283b48d95edd5f7738a7168312d16",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmRefreshesCost": {
+      "sourceHash": "55aab52cc4e838b9450392ec72604b121cfddfa2941fe7b61ed86dc623e9a84e",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmSaved": {
+      "sourceHash": "266dfd7ce07d31c80286aa91845f8ba6b03116923ff437b5a42e8d52c05faa47",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmSavedTokens": {
+      "sourceHash": "74530223651103ead3320ab5e4c8b9a39cc8ab5b7f6078cfeadc63c614e7d812",
+      "status": "machine-drafted"
+    },
+    "usage.keptWarm": {
+      "sourceHash": "f2551349a12641444e1e6b5c5cbd8604ab6e371305d6f761bcb2d9c188e269b4",
+      "status": "machine-drafted"
+    },
     "usage.loadingDelegations": {
       "sourceHash": "c821fda3af94a06e86f53fc48c02ab5d4d84b7e112186660dbfd2521404f9f68",
       "status": "machine-drafted"
@@ -951,6 +1019,18 @@
     },
     "usage.planValue": {
       "sourceHash": "e292fb004c4f8e74465b9d2ce520dc5261f292f41bff9a81d6bd5a379239447d",
+      "status": "machine-drafted"
+    },
+    "usage.providerKeepWarmCost": {
+      "sourceHash": "c3708b0b0ae658b5786bc8963b21d08d7228558f64f1a3d6bba9231d9b01681c",
+      "status": "machine-drafted"
+    },
+    "usage.providerKeepWarmSaved": {
+      "sourceHash": "a6d8730ec1fb9b7000c1473d222bf17c33742c5fe7782ba8a2df3e6eae7f897a",
+      "status": "machine-drafted"
+    },
+    "usage.providerKeepWarmSavedTokens": {
+      "sourceHash": "aff234b4bd009e01ec0d6987e77bc29acf8b9f6873c76947476b67532f382a5b",
       "status": "machine-drafted"
     },
     "usage.sessionTitle": {
@@ -1565,6 +1645,34 @@
       "sourceHash": "2c1ba82a75bf46778b590e327c22e2a65ddfeee3b5b16cc99ef00b143f6ddfb0",
       "status": "machine-drafted"
     },
+    "usage.keepWarmCostSoFar": {
+      "sourceHash": "5d8cc7df833e632d5af8de9a2e892f3a62b52cecf9eae9d4f88bf775e713ec6e",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmEstimate": {
+      "sourceHash": "5a3ca38c6e08a1b4bdb9c9f132814b798bef3af3d595558416930b520c71f72e",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmRefreshes": {
+      "sourceHash": "327863b8f313af9e0269d5dfd503ae2e543283b48d95edd5f7738a7168312d16",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmRefreshesCost": {
+      "sourceHash": "55aab52cc4e838b9450392ec72604b121cfddfa2941fe7b61ed86dc623e9a84e",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmSaved": {
+      "sourceHash": "266dfd7ce07d31c80286aa91845f8ba6b03116923ff437b5a42e8d52c05faa47",
+      "status": "machine-drafted"
+    },
+    "usage.keepWarmSavedTokens": {
+      "sourceHash": "74530223651103ead3320ab5e4c8b9a39cc8ab5b7f6078cfeadc63c614e7d812",
+      "status": "machine-drafted"
+    },
+    "usage.keptWarm": {
+      "sourceHash": "f2551349a12641444e1e6b5c5cbd8604ab6e371305d6f761bcb2d9c188e269b4",
+      "status": "machine-drafted"
+    },
     "usage.loadingDelegations": {
       "sourceHash": "c821fda3af94a06e86f53fc48c02ab5d4d84b7e112186660dbfd2521404f9f68",
       "status": "machine-drafted"
@@ -1591,6 +1699,18 @@
     },
     "usage.planValue": {
       "sourceHash": "e292fb004c4f8e74465b9d2ce520dc5261f292f41bff9a81d6bd5a379239447d",
+      "status": "machine-drafted"
+    },
+    "usage.providerKeepWarmCost": {
+      "sourceHash": "c3708b0b0ae658b5786bc8963b21d08d7228558f64f1a3d6bba9231d9b01681c",
+      "status": "machine-drafted"
+    },
+    "usage.providerKeepWarmSaved": {
+      "sourceHash": "a6d8730ec1fb9b7000c1473d222bf17c33742c5fe7782ba8a2df3e6eae7f897a",
+      "status": "machine-drafted"
+    },
+    "usage.providerKeepWarmSavedTokens": {
+      "sourceHash": "aff234b4bd009e01ec0d6987e77bc29acf8b9f6873c76947476b67532f382a5b",
       "status": "machine-drafted"
     },
     "usage.sessionTitle": {

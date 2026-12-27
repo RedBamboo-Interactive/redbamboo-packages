@@ -56,5 +56,15 @@
   "usage.overviewCost": "Line under the Usage tile's headline: the dollar total at API list prices, e.g. “$45.95 at API prices”.",
   "usage.delegations": "How many sessions the discussion delegated work to, e.g. “4 delegations”.",
   "usage.activity": "Section heading on the Usage tab over the session's token, message and tool call counts.",
-  "usage.contextPercent": "Beside a section heading: how full the model's context window is, e.g. “Context 18%”."
+  "usage.contextPercent": "Beside a section heading: how full the model's context window is, e.g. “Context 18%”.",
+  "usage.keptWarm": "Row label under “Prompt cache” on the session info Usage tab: this conversation's prompt cache was kept warm (refreshed while idle so it did not expire).",
+  "usage.keepWarmSaved": "Value of the “Kept warm” row: the estimated net saving. {amount} is a formatted dollar amount, e.g. $4.20.",
+  "usage.keepWarmSavedTokens": "Value of the “Kept warm” row when no price is known: tokens that did not have to be written to the cache again. {tokens} is already shortened, e.g. 640K.",
+  "usage.keepWarmRefreshes": "Quiet detail in the “Kept warm” row: how many times the cache was refreshed.",
+  "usage.keepWarmRefreshesCost": "Quiet detail in the “Kept warm” row: how many times the cache was refreshed and what that cost, e.g. “3 refreshes, $0.15”.",
+  "usage.keepWarmCostSoFar": "Value of the “Kept warm” row while nothing has been saved yet: a neutral statement of the refreshes and their cost, e.g. “2 refreshes, $0.10 so far”.",
+  "usage.keepWarmEstimate": "Tooltip on the keep-warm figures: what the feature does, and that the amounts are estimates at API list prices.",
+  "usage.providerKeepWarmSaved": "Quiet line under the subscription usage windows: the net saving across all conversations. {amount} is a formatted dollar amount, e.g. $31.",
+  "usage.providerKeepWarmSavedTokens": "The same line when no price is known. {tokens} is already shortened, e.g. 640K.",
+  "usage.providerKeepWarmCost": "The same line when the refreshes cost more than they saved; {amount} is the difference. Neutral, not a warning."
 }

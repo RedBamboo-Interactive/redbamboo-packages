@@ -159,5 +159,15 @@
   "usage.overviewCost": "{cost} zu API-Preisen",
   "usage.delegations": "{count, plural, one {# Delegation} other {# Delegationen}}",
   "usage.activity": "Aktivität",
-  "usage.contextPercent": "Kontext {percent} %"
+  "usage.contextPercent": "Kontext {percent} %",
+  "usage.keptWarm": "Warm gehalten",
+  "usage.keepWarmSaved": "Etwa {amount} gespart",
+  "usage.keepWarmSavedTokens": "Etwa {tokens} Tokens gespart",
+  "usage.keepWarmRefreshes": "{count, plural, one {# Auffrischung} other {# Auffrischungen}}",
+  "usage.keepWarmRefreshesCost": "{count, plural, one {# Auffrischung} other {# Auffrischungen}}, {cost}",
+  "usage.keepWarmCostSoFar": "{count, plural, one {# Auffrischung} other {# Auffrischungen}}, bisher {cost}",
+  "usage.keepWarmEstimate": "Der Prompt-Cache einer inaktiven Unterhaltung wird aufgefrischt, damit die nächste Nachricht ihn nicht neu schreiben muss. Geschätzt zu API-Preisen.",
+  "usage.providerKeepWarmSaved": "Warm gehaltene Unterhaltungen haben {days, plural, one {am letzten Tag} other {in den letzten # Tagen}} etwa {amount} gespart",
+  "usage.providerKeepWarmSavedTokens": "Warm gehaltene Unterhaltungen haben {days, plural, one {am letzten Tag} other {in den letzten # Tagen}} etwa {tokens} Tokens gespart",
+  "usage.providerKeepWarmCost": "Warm gehaltene Unterhaltungen haben {days, plural, one {am letzten Tag} other {in den letzten # Tagen}} etwa {amount} mehr gekostet als gespart"
 }

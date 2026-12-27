@@ -159,5 +159,15 @@
   "usage.overviewCost": "{cost} aux prix de l’API",
   "usage.delegations": "{count, plural, one {# délégation} other {# délégations}}",
   "usage.activity": "Activité",
-  "usage.contextPercent": "Contexte {percent} %"
+  "usage.contextPercent": "Contexte {percent} %",
+  "usage.keptWarm": "Gardé au chaud",
+  "usage.keepWarmSaved": "Environ {amount} économisés",
+  "usage.keepWarmSavedTokens": "Environ {tokens} tokens économisés",
+  "usage.keepWarmRefreshes": "{count, plural, one {# rafraîchissement} other {# rafraîchissements}}",
+  "usage.keepWarmRefreshesCost": "{count, plural, one {# rafraîchissement} other {# rafraîchissements}}, {cost}",
+  "usage.keepWarmCostSoFar": "{count, plural, one {# rafraîchissement} other {# rafraîchissements}}, {cost} jusqu’ici",
+  "usage.keepWarmEstimate": "Le cache de prompt d’une conversation inactive est rafraîchi pour que le prochain message n’ait pas à le réécrire. Estimation aux prix de l’API.",
+  "usage.providerKeepWarmSaved": "Garder les conversations au chaud a économisé environ {amount} sur {days, plural, one {le dernier jour} other {les # derniers jours}}",
+  "usage.providerKeepWarmSavedTokens": "Garder les conversations au chaud a économisé environ {tokens} tokens sur {days, plural, one {le dernier jour} other {les # derniers jours}}",
+  "usage.providerKeepWarmCost": "Garder les conversations au chaud a coûté environ {amount} de plus que l’économie réalisée sur {days, plural, one {le dernier jour} other {les # derniers jours}}"
 }

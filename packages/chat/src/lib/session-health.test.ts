@@ -7,6 +7,7 @@ import {
   CACHE_MIN_CONTEXT_TOKENS,
   COMPACTION_WARNING_COUNT,
   CONTEXT_NOTICE_RATIO,
+  KEEP_WARM_OVERDUE_MS,
   SESSION_HEALTH_PRIORITY,
   USAGE_BLOCKED_PERCENT,
   USAGE_NOTICE_PERCENT,
@@ -255,6 +256,135 @@ test("no last request time means no time-based cache signal", () => {
   assert.deepEqual(kinds({ stats: stats({ promptCache: { ttlSeconds: 3600 } }) }), [])
   assert.deepEqual(kinds({ stats: stats({ promptCache: { ttlSeconds: 3600, lastRequestAt: "not a date" } }) }), [])
   assert.deepEqual(kinds({ stats: stats({ promptCache: null }) }), [])
+})
+
+// --- keep warm ------------------------------------------------------------
+
+/** A one-hour cache last used `idleMs` before NOW and kept warm until `warmUntil`. */
+function keptWarm(idleMs: number, warmUntil: string | null, extra: Partial<NonNullable<SessionStats["promptCache"]>> = {}): SessionHealthInput {
+  return { stats: stats({ promptCache: {
+    lastRequestAt: iso(NOW - idleMs), ttlSeconds: 3600,
+    keepWarm: { lastRefreshedAt: iso(NOW - 10 * MIN), warmUntil, refreshes: 2, refreshCostUsd: 0.1, rewritesAvoided: 0, tokensSaved: 0, grossSavedUsd: 0, netSavedUsd: -0.1 },
+    ...extra,
+  } }) }
+}
+
+test("a refresh that holds the cache past the last request delays expiring and cold", () => {
+  // Idle for two hours, but warm for another 50 minutes: quiet until the last ten of them.
+  const warm = deriveSessionHealth(keptWarm(2 * HOUR, iso(NOW + 50 * MIN)), NOW)
+  assert.deepEqual(warm, { signals: [], nextChangeAt: NOW + 40 * MIN })
+
+  const expiring = deriveSessionHealth(keptWarm(2 * HOUR, iso(NOW + 8 * MIN)), NOW)
+  assert.deepEqual(expiring.signals.map(signal => signal.label), ["Cache 8m"])
+  assert.equal(expiring.nextChangeAt, NOW + MIN)
+
+  // Past warmUntil too: cold, and the idle time still counts from the last message.
+  const cold = deriveSessionHealth(keptWarm(3 * HOUR, iso(NOW)), NOW)
+  assert.equal(cold.signals[0].kind, "cache-cold")
+  assert.match(cold.signals[0].detail, /^Idle 3h, past the 1 h cache\./)
+})
+
+test("an earlier, unknown or invalid warmUntil changes nothing", () => {
+  for (const idle of [5 * MIN, 55 * MIN, 2 * HOUR]) {
+    const plain = deriveSessionHealth({ stats: stats({}, idle) }, NOW)
+    for (const warmUntil of [iso(NOW - idle + 30 * MIN), null, "not a date"])
+      assert.deepEqual(deriveSessionHealth(keptWarm(idle, warmUntil), NOW), plain)
+    assert.deepEqual(deriveSessionHealth(keptWarm(idle, null, { keepWarm: null }), NOW), plain)
+  }
+})
+
+test("invalidation wins over a warm cache, and an unknown TTL stays quiet", () => {
+  const later = iso(NOW + 50 * MIN)
+  assert.deepEqual(kinds(keptWarm(2 * HOUR, later, { invalidatedBy: "tools-changed" })), ["cache-cold:amber"])
+  for (const until of [later, iso(NOW + 5 * MIN), iso(NOW - MIN)])
+    assert.deepEqual(deriveSessionHealth(keptWarm(2 * HOUR, until, { ttlSeconds: null }), NOW), { signals: [], nextChangeAt: null })
+})
+
+/** 55 minutes into a one-hour cache, so inside the expiring window, with no refresh done yet. */
+function planned(nextRefreshAt: string | null | undefined, idleMs = 55 * MIN) {
+  return deriveSessionHealth(keptWarm(idleMs, null, { keepWarm: {
+    lastRefreshedAt: null, warmUntil: null, refreshes: 0, refreshCostUsd: null, rewritesAvoided: 0, tokensSaved: 0, grossSavedUsd: null, netSavedUsd: null,
+    ...(nextRefreshAt === undefined ? {} : { nextRefreshAt }),
+  } }), NOW)
+}
+
+test("a refresh planned before the expiry replaces the countdown", () => {
+  assert.equal(KEEP_WARM_OVERDUE_MS, 2 * MIN)
+  assert.deepEqual(planned(iso(NOW + MIN)), { signals: [], nextChangeAt: NOW + 3 * MIN })
+  // Due now or just late: still expected.
+  assert.deepEqual(planned(iso(NOW - MIN)), { signals: [], nextChangeAt: NOW + MIN })
+  // Before the expiring window, the next change skips the window's start.
+  assert.deepEqual(planned(iso(NOW + 5 * MIN), 50 * MIN), { signals: [], nextChangeAt: NOW + 7 * MIN })
+  // Planned for the last minute: the expiry itself is the next change, and past it the cache is cold.
+  assert.deepEqual(planned(iso(NOW + 4 * MIN + 30_000)), { signals: [], nextChangeAt: NOW + 5 * MIN })
+  assert.equal(planned(iso(NOW - MIN), HOUR).signals[0].kind, "cache-cold")
+})
+
+test("an overdue refresh, or one not planned before the expiry, leaves the countdown as it was", () => {
+  const countdown = deriveSessionHealth({ stats: stats({}, 55 * MIN) }, NOW)
+  assert.deepEqual(countdown.signals.map(signal => signal.label), ["Cache 5m"])
+  for (const nextRefreshAt of [iso(NOW - 2 * MIN), iso(NOW - 10 * MIN), iso(NOW + 5 * MIN), iso(NOW + HOUR), "not a date", null, undefined])
+    assert.deepEqual(planned(nextRefreshAt), countdown, String(nextRefreshAt))
+})
+
+test("a planned refresh does not hide a discarded cache", () => {
+  const input = keptWarm(55 * MIN, null, { invalidatedBy: "model-changed" })
+  input.stats!.promptCache!.keepWarm!.nextRefreshAt = iso(NOW + MIN)
+  assert.deepEqual(kinds(input), ["cache-cold:amber"])
+})
+
+// --- guaranteed minimum lifetime --------------------------------------------
+
+/** A Codex session: no exact lifetime, at least 30 minutes, 380k tokens of context. */
+function guaranteed(idleMs: number, cache: Partial<NonNullable<SessionStats["promptCache"]>> = {}, extra: Partial<SessionStats> = {}): SessionHealthInput {
+  return {
+    stats: stats({ contextTokens: 380_000, promptCache: { lastRequestAt: iso(NOW - idleMs), ttlSeconds: null, guaranteedSeconds: 1800, ...cache }, ...extra }),
+    providerUsage: usage(5, null, { provider: "codex", displayName: "Codex" }),
+  }
+}
+
+test("a guaranteed minimum shows nothing before it ends, with no countdown", () => {
+  for (const idle of [0, 25 * MIN, 30 * MIN - 1])
+    assert.deepEqual(deriveSessionHealth(guaranteed(idle), NOW), { signals: [], nextChangeAt: NOW - idle + 30 * MIN })
+})
+
+test("past the guaranteed minimum the cache may be cold, muted whatever the size", () => {
+  assert.equal(kinds(guaranteed(30 * MIN))[0], "cache-cold:muted")
+  const health = deriveSessionHealth(guaranteed(42 * MIN), NOW)
+  assert.deepEqual(health.signals, [{
+    kind: "cache-cold",
+    tone: "muted",
+    icon: "ph-snowflake",
+    label: "Cache may be cold · 380k to rewrite",
+    title: "Prompt cache may be cold",
+    detail: "Idle 42m. Codex keeps the cache for at least 30 min, so your next message may rewrite about 380k tokens.",
+  }])
+  assert.equal(health.nextChangeAt, NOW + MIN)
+  assert.deepEqual(kinds(guaranteed(5 * HOUR, {}, { contextTokens: 700_000 })), ["cache-cold:muted"])
+  assert.deepEqual(kinds(guaranteed(5 * HOUR, {}, { contextTokens: CACHE_MIN_CONTEXT_TOKENS - 1 })), [])
+  // No provider usage to take the name from.
+  const unnamed = deriveSessionHealth({ stats: guaranteed(42 * MIN).stats }, NOW)
+  assert.match(unnamed.signals[0].detail, /^Idle 42m\. The provider keeps the cache for at least 30 min,/)
+})
+
+test("a refresh extends the guaranteed minimum; an earlier one does not shorten it", () => {
+  const refreshed = (idle: number, warmUntil: number) => guaranteed(idle, { keepWarm: {
+    lastRefreshedAt: iso(warmUntil - 30 * MIN), warmUntil: iso(warmUntil), refreshes: 2, refreshCostUsd: 0.1, rewritesAvoided: 0, tokensSaved: 0, grossSavedUsd: 0, netSavedUsd: -0.1,
+  } })
+  assert.deepEqual(deriveSessionHealth(refreshed(2 * HOUR, NOW + 5 * MIN), NOW), { signals: [], nextChangeAt: NOW + 5 * MIN })
+  assert.match(deriveSessionHealth(refreshed(2 * HOUR, NOW), NOW).signals[0].detail, /^Idle 2h\. Codex keeps/)
+  assert.deepEqual(kinds(refreshed(10 * MIN, NOW - MIN)), [])
+})
+
+test("a known discard is still certain, and an exact lifetime outranks the guarantee", () => {
+  const changed = deriveSessionHealth(guaranteed(5 * MIN, { invalidatedBy: "model-changed" }), NOW).signals[0]
+  assert.deepEqual([changed.title, changed.tone], ["Prompt cache is cold", "amber"])
+  assert.deepEqual(kinds(guaranteed(55 * MIN, { ttlSeconds: 3600 })), ["cache-expiring:muted"])
+})
+
+test("with neither an exact lifetime nor a guarantee nothing shows", () => {
+  for (const guaranteedSeconds of [null, undefined])
+    assert.deepEqual(deriveSessionHealth(guaranteed(5 * HOUR, { guaranteedSeconds }), NOW), { signals: [], nextChangeAt: null })
 })
 
 // --- compaction -----------------------------------------------------------

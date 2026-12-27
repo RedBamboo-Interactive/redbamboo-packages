@@ -406,8 +406,48 @@ export interface PromptCacheUsage {
   lastRequestAt?: string | null
   /** How long the provider keeps an idle cache. Null when the provider does not say. */
   ttlSeconds?: number | null
+  /**
+   * The least time the provider documents an idle cache survives, when it reports no exact lifetime
+   * (`ttlSeconds` is null then). Past it the cache may be cold, or may not.
+   */
+  guaranteedSeconds?: number | null
   /** Set when something has already discarded the cache, whatever the time. */
   invalidatedBy?: PromptCacheInvalidation | null
+  /** Refreshes sent to keep an idle cache alive. Null when none was recorded or is planned; absent from an older RedCompute. */
+  keepWarm?: PromptCacheKeepWarm | null
+}
+
+/**
+ * What refreshing idle prompt caches cost and saved. Amounts are US dollars at API list prices, an
+ * estimate; null when unknown, never 0.
+ */
+export interface KeepWarmTotals {
+  /** Successful refreshes. */
+  refreshes: number
+  refreshCostUsd: number | null
+  /** Real requests that found a cache only a refresh had kept alive. */
+  rewritesAvoided: number
+  /** Tokens read from the cache that would have been written again. */
+  tokensSaved: number
+  grossSavedUsd: number | null
+  /** `grossSavedUsd` minus `refreshCostUsd`; negative while the refreshes cost more than they saved. */
+  netSavedUsd: number | null
+}
+
+/** One session's totals since it started, and how long its last refresh keeps the cache. */
+export interface PromptCacheKeepWarm extends KeepWarmTotals {
+  /** ISO time of the last successful refresh. */
+  lastRefreshedAt: string | null
+  /** ISO time the last refresh keeps the cache until; null when unknown. */
+  warmUntil: string | null
+  /** ISO time the next automatic refresh is planned; null when none will happen. */
+  nextRefreshAt?: string | null
+}
+
+/** One provider's totals on this installation over the last `days` days. */
+export interface ProviderKeepWarmUsage extends KeepWarmTotals {
+  enabled: boolean
+  days: number
 }
 
 export type PromptCacheInvalidation = "model-changed" | "tools-changed" | "system-prompt-changed" | "compacted"
@@ -495,6 +535,8 @@ export interface ProviderUsageSnapshot {
   resetCreditExpirations?: (string | null)[] | null
   /** Confirms only the first listed credit, available to interactive administrators. */
   resetOffer?: string | null
+  /** What keeping idle conversations warm saved. Null when the provider has no keep-warm; absent from an older RedCompute. */
+  keepWarm?: ProviderKeepWarmUsage | null
 }
 
 export type ProviderResetOutcome = "reset" | "nothingToReset" | "noCredit" | "alreadyRedeemed" | "offerChanged"
