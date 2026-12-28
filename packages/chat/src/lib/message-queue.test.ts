@@ -82,6 +82,12 @@ test("outbox recovery resubmits the original canonical identity", () => {
   })
 })
 
+test("a message sent again keeps the time it was first sent", () => {
+  const entry: QueuedMessage = { id: "q-old", text: "yesterday", messageUid: "old", createdAt: "2026-12-27T21:17:18.000Z" }
+  assert.equal(remoteSubmissionOptions(entry).createdAt, entry.createdAt)
+  assert.equal(remoteSubmissionOptions(entry, { delivery: "after-current" }).createdAt, entry.createdAt)
+})
+
 test("canonical history suppresses the optimistic bridge before acknowledgement", () => {
   const optimistic: QueuedMessage = {
     id: "q-625ae27acaf24d6bab4c89c97838a077",

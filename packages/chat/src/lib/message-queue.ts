@@ -65,6 +65,7 @@ export function remoteSubmissionOptions(
     idempotencyKey: entry.id,
     messageUid: entry.messageUid,
     displayContent: entry.text,
+    ...(entry.createdAt ? { createdAt: entry.createdAt } : {}),
   }
 }
 

@@ -223,6 +223,8 @@ export interface SendOptions {
    * send just now. The host must not do for it what only a person's send may do, such as resume a stopped session.
    */
   recovered?: boolean
+  /** When the person sent this message, by this browser's clock; the same on every later send of it. */
+  createdAt?: string
 }
 
 export interface ChatQueueError {
