@@ -218,6 +218,11 @@ export interface SendOptions {
   messageUid?: string
   /** Human draft shown by queue UIs when content contains an enriched model envelope. */
   displayContent?: string
+  /**
+   * The page found this message in its own store and sends it again under the same key; nobody pressed
+   * send just now. The host must not do for it what only a person's send may do, such as resume a stopped session.
+   */
+  recovered?: boolean
 }
 
 export interface ChatQueueError {

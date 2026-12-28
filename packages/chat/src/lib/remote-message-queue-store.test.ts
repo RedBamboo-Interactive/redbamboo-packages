@@ -1,8 +1,11 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { ChatQueueSnapshot, ChatQueueTransport } from "../types.ts"
+import type { QueuedMessage } from "./message-queue.ts"
+import { loadQueue, saveQueue } from "./message-queue-storage.ts"
 import {
   connectRemoteMessageQueue,
+  forgetAdmittedMessages,
   getRemoteMessageQueueStore,
   refreshRemoteMessageQueue,
   resetRemoteMessageQueueStores,
@@ -307,4 +310,24 @@ test("an applied settings receipt leaves no outgoing message bridge", async () =
   snapshot = { ...empty, items: [{ ...item, state: "delivered" }] }
   await refreshRemoteMessageQueue(sessionId)
   assert.deepEqual(store.getSnapshot().queue, [])
+})
+
+// 582f3a8e: the answer to a delivered message was lost and its copy stayed on the phone for a day.
+test("a message the server lists in any state leaves the outbox, and one it does not list stays", () => {
+  const values = new Map<string, string>()
+  const storage = {
+    get length() { return values.size }, key: (index: number) => [...values.keys()][index] ?? null,
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value) }, removeItem: (key: string) => { values.delete(key) },
+  }
+  const states = ["pending", "delivering", "failed", "delivered", "cancelled"] as const
+  const stored: QueuedMessage[] = [...states, "unknown"].map(id => ({ id: `q-${id}`, messageUid: id, text: id }))
+  saveQueue(storage, "discussion", stored, 1)
+
+  forgetAdmittedMessages(storage, "discussion", states.map((state, sequence) => ({
+    id: `server-${state}`, clientId: `q-${state}`, sessionId: "session", sequence, state, delivery: "after-current" as const,
+    displayContent: state, messageUid: state, createdAt: "2026-12-27T21:17:18Z", updatedAt: "2026-12-27T21:17:18Z", attemptCount: 1,
+  })))
+
+  assert.deepEqual(loadQueue(storage, "discussion").map(message => message.id), ["q-unknown"])
 })

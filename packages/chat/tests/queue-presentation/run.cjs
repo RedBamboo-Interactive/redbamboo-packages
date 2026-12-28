@@ -197,6 +197,41 @@ async function main() {
         results.push({ scenario: `refused-outbox-${action}`, width, passed: true })
         await outbox.close()
       }
+      // 582f3a8e: the server took the message, the answer was lost, and the page sent it again a day later.
+      for (const offline of [false, true]) {
+        const lost = await browser.newPage({ viewport: { width, height: 850 } })
+        await lost.goto(origin + "?outbox")
+        const box = lost.locator("textarea").first()
+        await box.waitFor()
+        await lost.evaluate(value => { outboxTest.loseAnswer = true; outboxTest.offline = value }, offline)
+        await box.fill("Please take the time to properly audit")
+        await box.press("Enter")
+        await lost.waitForFunction(() => outboxTest.submissions.length === 1)
+        if (offline) {
+          // Nothing proves the delivery yet, so the text stays recoverable.
+          await lost.locator('[data-slot="queued-message"][data-queue-state="failed"]').waitFor()
+          assert.ok(await lost.evaluate(() => localStorage.getItem("rb-chat-queue:outbox-test")))
+          await lost.evaluate(() => { outboxTest.offline = false; outboxTest.changed() })
+        }
+        await lost.waitForFunction(() => !localStorage.getItem("rb-chat-queue:outbox-test"), undefined, { timeout: 5000 })
+          .catch(() => { throw new Error(`a delivered message is still in the page's store (offline: ${offline})`) })
+        await lost.evaluate(() => { outboxTest.loseAnswer = false; outboxTest.remount() })
+        await lost.evaluate(() => new Promise(resolve => setTimeout(resolve, 300)))
+        assert.equal(await lost.evaluate(() => outboxTest.submissions.length), 1, "a delivered message is not sent again on mount")
+        results.push({ scenario: `lost-answer-${offline ? "offline" : "online"}`, width, passed: true })
+        await lost.close()
+      }
+      // The page was closed before any answer: the store cannot know, so it asks, and says that it is a re-send.
+      const killed = await browser.newPage({ viewport: { width, height: 850 } })
+      await killed.addInitScript(() => localStorage.setItem("rb-chat-queue:outbox-test", JSON.stringify({ savedAt: Date.now(),
+        items: [{ id: "q-288e", messageUid: "288e", sessionId: "outbox-test", text: "audit", delivery: "after-current" }] })))
+      await killed.goto(origin + "?outbox")
+      await killed.waitForFunction(() => outboxTest.submissions.length === 1 && !localStorage.getItem("rb-chat-queue:outbox-test"))
+      const again = await killed.evaluate(() => outboxTest.submissions[0].options)
+      assert.equal(again.idempotencyKey, "q-288e")
+      assert.equal(again.recovered, true, "a re-send nobody asked for is marked")
+      results.push({ scenario: "page-closed-before-answer", width, passed: true })
+      await killed.close()
       const events = await browser.newPage({ viewport: { width, height: 850 } })
       const eventErrors = []
       events.on("pageerror", error => eventErrors.push(error.message))

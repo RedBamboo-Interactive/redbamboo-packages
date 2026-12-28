@@ -1,7 +1,7 @@
 import { useRef, useEffect, useCallback, useSyncExternalStore } from "react"
 import type { ChatQueueTransport, ImageAttachment, SendOptions, UploadedAttachment } from "../types"
 import { acknowledgeRemoteMessage, type RemoteMessageAdmission, createRemoteMessageIdentity, enqueue, cancel as cancelEntry, remoteSubmissionOptions, shouldDrain, type QueuedMessage } from "../lib/message-queue"
-import { loadQueue, saveQueue, pruneStaleQueues } from "../lib/message-queue-storage"
+import { browserQueueStorage as getStorage, loadQueue, saveQueue, pruneStaleQueues } from "../lib/message-queue-storage"
 import { createMessageQueueStore, type MessageQueueStore } from "../lib/message-queue-store"
 import {
   connectRemoteMessageQueue,
@@ -16,10 +16,6 @@ import { admitWithOutbox, migrateLegacyOutbox } from "../lib/remote-message-outb
 // ending. Only paid when a turn actually ran — see the idle fast path below,
 // which is the common case of just sending a message to a quiet session.
 const DRAIN_SETTLE_MS = 200
-
-function getStorage(): Storage | null {
-  try { return typeof localStorage !== "undefined" ? localStorage : null } catch { return null }
-}
 
 const sessionStores = new Map<string, MessageQueueStore>()
 function getSessionStore(sessionId: string): MessageQueueStore {
@@ -127,7 +123,7 @@ export function useMessageQueue({ sessionId, persistQueue = true, isStreaming, d
     const storage = getStorage()
     if (!storage) return
     void migrateLegacyOutbox(storage, sessionId, item =>
-      onDrainRef.current(item.text, item.images, item.attachments, remoteSubmissionOptions(item)),
+      onDrainRef.current(item.text, item.images, item.attachments, { ...remoteSubmissionOptions(item), recovered: true }),
       () => refreshRemoteMessageQueue(sessionId),
       // A record the server refused, or could not confirm, is shown as failed with its text,
       // never kept only in storage where a reload would hide it. A view that already holds

@@ -9,6 +9,10 @@ export interface StorageLike {
   readonly length: number
 }
 
+export function browserQueueStorage(): Storage | null {
+  try { return typeof localStorage !== "undefined" ? localStorage : null } catch { return null }
+}
+
 const KEY_PREFIX = "rb-chat-queue:"
 export const MAX_QUEUE_AGE_MS = 1000 * 60 * 60 * 24 * 14 // 14 days
 export const MAX_STORED_SESSIONS = 50

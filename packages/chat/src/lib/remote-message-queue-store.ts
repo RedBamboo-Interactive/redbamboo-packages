@@ -1,5 +1,6 @@
 import type { ChatQueueTransport, ChatQueuedItem, ChatQueueSummary } from "../types.ts"
 import { remoteMessageAppearance, type QueuedMessage } from "./message-queue.ts"
+import { browserQueueStorage, loadQueue, saveQueue, type StorageLike } from "./message-queue-storage.ts"
 import { createMessageQueueStore, type MessageQueueStore } from "./message-queue-store.ts"
 
 interface RemoteQueueEntry {
@@ -51,6 +52,16 @@ function matches(item: ChatQueuedItem, message: QueuedMessage): boolean {
     || (!!item.clientId && (item.clientId === message.id || item.clientId === message.clientId))
 }
 
+/**
+ * A message the server lists needs no local copy, whatever became of the answer to its send. Without this a
+ * lost answer leaves a delivered message in the outbox, and the next mount sends it again.
+ */
+export function forgetAdmittedMessages(storage: StorageLike, sessionId: string, items: readonly ChatQueuedItem[]): void {
+  const stored = loadQueue(storage, sessionId)
+  const kept = stored.filter(message => !items.some(item => matches(item, message)))
+  if (kept.length !== stored.length) saveQueue(storage, sessionId, kept, Date.now())
+}
+
 export function getRemoteMessageQueueStore(sessionId: string): MessageQueueStore {
   let entry = remoteQueues.get(sessionId)
   if (!entry) {
@@ -90,6 +101,8 @@ export async function refreshRemoteMessageQueue(sessionId: string): Promise<void
       // its older state (or resurrect a settled bridge) while the next read runs.
       if (entry.invalidated) continue
       const authoritative = snapshot.items
+      const storage = browserQueueStorage()
+      if (storage) forgetAdmittedMessages(storage, sessionId, authoritative)
       const previousCancelled = entry.store.getSnapshot().cancelledInputUids
       const cancelled = new Set(authoritative.filter(item => item.state === "cancelled").map(item => item.messageUid))
       const cancelledInputUids = cancelled.size === (previousCancelled?.size ?? 0)

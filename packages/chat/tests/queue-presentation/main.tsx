@@ -207,6 +207,12 @@ function WaitApp() {
 const outboxTest = {
   submissions: [] as { text: string; options: SendOptions }[],
   remount: () => {},
+  /** 582f3a8e: the server took the message and the answer never reached the page. */
+  loseAnswer: false,
+  /** The queue read fails too: the phone is still offline. */
+  offline: false,
+  taken: [] as ChatQueuedItem[],
+  changed: () => {},
 }
 ;(window as unknown as { outboxTest: typeof outboxTest }).outboxTest = outboxTest
 
@@ -215,13 +221,23 @@ function OutboxApp() {
   const [mount, setMount] = useState(0)
   outboxTest.remount = () => setMount(value => value + 1)
   const transport = useMemo<ChatQueueTransport>(() => ({
-    list: async () => ({ items: [], queue: { depth: 0, state: "empty" } }),
+    list: async () => {
+      if (outboxTest.offline) throw new TypeError("Failed to fetch")
+      return { items: outboxTest.taken, queue: { depth: 0, state: "empty" } }
+    },
     cancel: async () => { throw new Error("unused") },
     retry: async () => { throw new Error("unused") }, sendNow: async () => {},
-    subscribe: () => () => {},
+    subscribe: listener => { outboxTest.changed = listener; return () => {} },
   }), [])
   const send = async (text: string, options?: SendOptions) => {
     outboxTest.submissions.push({ text, options: options! })
+    if (outboxTest.loseAnswer) {
+      const now = new Date().toISOString()
+      outboxTest.taken = [{ id: "q_server", clientId: options!.idempotencyKey, sessionId: "outbox-test", sequence: 1,
+        state: "delivered", delivery: "after-current", displayContent: text, messageUid: options!.messageUid!,
+        deliveredMessageUid: options!.messageUid, createdAt: now, updatedAt: now, completedAt: now } as ChatQueuedItem]
+      throw new TypeError("Failed to fetch")
+    }
     return { disposition: "delivered", messageUid: options?.messageUid }
   }
   return <div style={{ width: "100%", height: 700 }}><ChatPanel key={mount} messages={[]} isStreaming={false}
