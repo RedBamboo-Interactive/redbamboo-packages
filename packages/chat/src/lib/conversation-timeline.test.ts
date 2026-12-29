@@ -79,6 +79,10 @@ test("up goes to the start of what is being read, then further back; down to the
   assert.equal(previousTimelineIndex([null, 16, 700]), 0)
   assert.equal(previousTimelineIndex([16, 700]), -1)
   assert.equal(previousTimelineIndex([null, null]), 1)
+  // Loaded only up to the third of five: past it comes the fourth, not the end.
+  assert.equal(nextTimelineIndex([null, -900, 16, null, null], true), 3)
+  assert.equal(nextTimelineIndex([null, -900, 16, null, null]), -1)
+  assert.equal(nextTimelineIndex([-900, 16], true), -1)
   assert.equal(nextTimelineIndex([null, 16, 700]), 2)
   assert.equal(nextTimelineIndex([null, -900, 16]), -1)
 })

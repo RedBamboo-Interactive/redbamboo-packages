@@ -1229,6 +1229,25 @@ export interface ConversationTimelineOptions {
   onGoToMessage: (uid: string) => void
 }
 
+/**
+ * A stretch of the conversation opened at a message, apart from the live tail: messages between the two aren't
+ * loaded. `ChatPanelProps.messages` stays the live tail and keeps feeding everything that follows the
+ * conversation (the queue, voice, the outline's newest items). The host drops the window once it reaches the
+ * tail and the two are one list, and the reader's place holds.
+ */
+export interface ReadingWindow {
+  /** One per opening, so the panel knows another stretch from a grown one. */
+  key: string
+  messages: MessageBlock[]
+  hasEarlier: boolean
+  isLoadingEarlier: boolean
+  onLoadEarlier: () => void | Promise<void>
+  isLoadingLater: boolean
+  onLoadLater: () => void | Promise<void>
+  /** Back to the live tail: the arrow, the end key, and sending a message. */
+  onReturnToLatest: () => void
+}
+
 export interface ChatPanelProps extends ToolDetailProps {
   /** The active execution node, only while Compute reports it offline. */
   offlineSessionNode?: import("./hooks/use-offline-session-nodes").OfflineSessionNode | null
@@ -1346,6 +1365,8 @@ export interface ChatPanelProps extends ToolDetailProps {
   onLoadEarlier?: () => void | Promise<void>
   /** True while an older history page is being fetched. */
   isLoadingEarlier?: boolean
+  /** Shown instead of `messages` while the reader is somewhere the loaded tail doesn't reach. */
+  readingWindow?: ReadingWindow | null
   /**
    * Controlled "go to message" request. Each distinct `nonce` is handled once:
    * the block whose `id` (or one of whose `inputMessageUids`) equals `uid` is

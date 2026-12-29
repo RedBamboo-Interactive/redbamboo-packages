@@ -43,7 +43,7 @@ async function main() {
     const landed = async (page, uid) => {
       await page.waitForFunction(uid => {
         const row = document.querySelector(`[data-message-uid="${uid}"]`)
-        return row && Math.abs(row.getBoundingClientRect().top - row.closest(".overflow-y-auto").getBoundingClientRect().top - 16) <= 2
+        return row && Math.abs(row.getBoundingClientRect().top - row.closest(".overflow-y-auto").getBoundingClientRect().top - 16) <= 4 // rows still sliding in are measured on the way
       }, uid, { timeout: 5000 }).catch(async () => assert.fail(`${uid} is at ${await top(page, uid)}, not at the top`))
     }
     // Wheel scrolling and the messages' entrance both animate.
@@ -144,6 +144,73 @@ async function main() {
     await list.getByRole("button", { name: /Question 12/ }).click()
     await landed(page, "q12")
     await list.waitFor({ state: "detached" })
+    assert.equal(await page.evaluate(() => window.__missing), undefined)
+    await page.context().close()
+
+    // A host that opens the conversation at the message: one read, and the messages between stay unread.
+    page = await open("?reading")
+    const reading = page => page.evaluate(() => window.__reading)
+    const later = page => page.locator('[data-slot="later-messages"]')
+    await page.evaluate(() => { window.__ask(); window.__stream(40) })
+    await page.mouse.click(...await pointAt(page, 5))
+    await landed(page, "q5")
+    assert.ok(await reading(page))
+    assert.equal(await page.locator('[data-message-uid="a31"]').count(), 0, "the live end is not drawn under old messages")
+    assert.equal(await page.locator('[data-slot="activity-status-row"]').count(), 0, "nor is the live status line")
+    assert.equal(await marks(page).count(), 31, "the marks still know the newest message")
+    assert.deepEqual(await lit(page), [5])
+    // The pages above and below arrive without moving the reader, and an answer streaming at the end doesn't either.
+    await page.waitForFunction(() => document.querySelector('[data-message-uid="q3"]') && document.querySelector('[data-message-uid="q7"]'))
+    await page.evaluate(() => window.__stream(400))
+    await still(page)
+    await landed(page, "q5")
+    assert.equal(await arrow(page).locator(".text-status-live").count(), 1)
+    await page.screenshot({ path: path.join(shots, "reading.png") })
+
+    // Down past what is loaded goes to the next message, not to the end; up works the same way.
+    await page.mouse.click(...await pointAt(page, 12))
+    await landed(page, "q12")
+    for (let n = 13; n <= 16; n++) { await page.keyboard.press("Alt+Shift+ArrowDown"); await landed(page, `q${n}`) }
+    for (let n = 15; n >= 13; n--) { await page.keyboard.press("Alt+Shift+ArrowUp"); await landed(page, `q${n}`) }
+    assert.ok(await reading(page))
+
+    // Reading on downwards meets the live messages: one list, no jump, everything there once.
+    await page.mouse.move(600, 400)
+    let place
+    while (await reading(page)) {
+      await page.mouse.wheel(0, 500)
+      await page.waitForTimeout(40)
+      place = await page.evaluate(() => [...document.querySelectorAll("[data-message-uid]")].map(row => [row.dataset.messageUid, Math.round(row.getBoundingClientRect().top)])
+        .find(([, top]) => top > 0))
+    }
+    await still(page)
+    const uids = await page.evaluate(() => [...document.querySelectorAll('[data-message-uid^="q"]')].map(row => Number(row.dataset.messageUid.slice(1))))
+    assert.deepEqual(uids, Array.from({ length: 31 - uids[0] + 1 }, (_, i) => uids[0] + i), "no gap and no repeat where the two met")
+    assert.equal(await later(page).count(), 0)
+    assert.ok(place && await page.locator(`[data-message-uid="${place[0]}"]`).count(), "what was in view is still there")
+    assert.equal(await arrow(page).count(), 1, "meeting the live messages doesn't pull the reader to the end")
+
+    // The arrow leaves for the live end, and so does sending.
+    await page.evaluate(() => window.__settle())
+    await page.mouse.click(...await pointAt(page, 2))
+    await landed(page, "q2")
+    await arrow(page).click()
+    await arrow(page).waitFor({ state: "detached" })
+    assert.deepEqual(await lit(page), [31])
+    await page.context().close()
+
+    page = await open("?reading")
+    await page.mouse.click(...await pointAt(page, 4))
+    await landed(page, "q4")
+    assert.ok(await reading(page))
+    await page.locator('[data-slot="composer"] textarea').fill("And the gate?")
+    await page.keyboard.press("Enter")
+    await page.waitForFunction(() => !window.__reading)
+    await arrow(page).waitFor({ state: "detached" })
+    // A message already in the live tail is shown there, without a second stretch.
+    await page.mouse.click(...await pointAt(page, 24))
+    await landed(page, "q24")
+    assert.equal(await reading(page), null)
     assert.equal(await page.evaluate(() => window.__missing), undefined)
     await page.context().close()
 

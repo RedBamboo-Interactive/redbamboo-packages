@@ -33,6 +33,7 @@
   "contextWasntRecordedForThisMessage": "Context wasn't recorded for this message.",
   "conversationActions": "Conversation actions",
   "earlierMessages": "Earlier messages",
+  "laterMessages": "Later messages",
   "executePlan": "Execute Plan",
   "executeThePlanOrSendAMessage": "Execute the plan, or send a message to revise while staying in plan mode.",
   "failed": "failed",

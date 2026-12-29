@@ -134,3 +134,54 @@ test("a request keeps its alignment while it pages, and may read further back th
   h.controller.go("uid-2")
   assert.equal("align" in h.state.focused.at(-1)!, false)
 })
+
+/** A host that opens the transcript at a message; `answers` is what the chat says each time it is asked. */
+function opening(opens: boolean, answers: boolean[]) {
+  const log: string[] = []
+  const timers: Array<() => void> = []
+  let nonce = 0
+  const controller: GoToMessageController = new GoToMessageController({
+    hasEarlier: () => true,
+    isLoadingEarlier: () => false,
+    loadEarlier: async () => { log.push("earlier") },
+    openAt: async uid => { log.push(`open ${uid}`); return opens },
+    focus: request => { log.push("ask"); nonce = request.nonce },
+    missing: () => { log.push("missing") },
+    seeking: active => { log.push(active ? "seeking" : "done") },
+  }, 2, callback => { timers.push(callback); return timers.length as unknown as ReturnType<typeof setTimeout> }, () => {})
+  const run = async () => {
+    for (const found of answers) {
+      controller.result({ uid: "far", nonce, found })
+      for (let tick = 0; tick < 5; tick++) await Promise.resolve()
+      for (const callback of timers.splice(0)) callback()
+    }
+    return log
+  }
+  return { controller, run }
+}
+
+test("a message that isn't loaded is opened directly, without reading the pages between", async () => {
+  const h = opening(true, [false, true])
+  h.controller.go("far")
+  assert.deepEqual(await h.run(), ["ask", "seeking", "open far", "ask", "done"])
+})
+
+test("when it can't be opened, the search reads earlier pages as before", async () => {
+  const h = opening(false, [false, false, true])
+  h.controller.go("far")
+  assert.deepEqual(await h.run(), ["ask", "seeking", "open far", "ask", "seeking", "earlier", "ask", "done"])
+})
+
+test("an opened page the chat can't show the message in ends the search instead of paging away from it", async () => {
+  const h = opening(true, [false, false, false, false])
+  h.controller.go("far")
+  assert.deepEqual(await h.run(), ["ask", "seeking", "open far", "ask", "ask", "ask", "done", "missing"])
+})
+
+test("a page that opens after the reader went elsewhere is ignored", async () => {
+  const h = opening(true, [false])
+  h.controller.go("far")
+  const running = h.run()
+  h.controller.cancel()
+  assert.deepEqual(await running, ["ask", "seeking", "open far", "done"])
+})

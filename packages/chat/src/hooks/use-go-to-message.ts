@@ -11,6 +11,8 @@ export interface UseGoToMessageOptions {
   isLoadingEarlier: boolean
   /** Reads one earlier page through the same pager that scrolling up uses. */
   loadEarlier: () => Promise<void> | void
+  /** Opens the transcript at a message that isn't loaded; false when it can't. See {@link GoToMessageView.openAt}. */
+  openAt?: (uid: string) => Promise<boolean>
   /** The message could not be reached after the bounded search. */
   onMissing: () => void
 }
@@ -39,6 +41,7 @@ export function useGoToMessage(options: UseGoToMessageOptions): GoToMessage {
     hasEarlier: () => optionsRef.current.hasEarlier,
     isLoadingEarlier: () => optionsRef.current.isLoadingEarlier,
     loadEarlier: () => optionsRef.current.loadEarlier(),
+    openAt: uid => optionsRef.current.openAt?.(uid) ?? Promise.resolve(false),
     focus: (request) => setFocusRequest(request),
     missing: () => optionsRef.current.onMissing(),
     seeking: (active) => setSeeking(active),

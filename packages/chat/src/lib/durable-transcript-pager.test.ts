@@ -536,3 +536,42 @@ test("reset clears records, cursors, page facts, and pending request generations
   )
   assert.equal(stale.rejection, "stale-request")
 })
+
+test("joins a window opened further back only once it reaches this one's oldest record", () => {
+  const live = new DurableTranscriptPager()
+  live.startNewestPage("newest")
+  live.commitNewestPage("newest", page([8, 9, 10].map(id => record(id)), { hasEarlier: true }))
+  const reading = new DurableTranscriptPager()
+  reading.startNewestPage("around")
+  reading.commitNewestPage("around", page([3, 4, 5].map(id => record(id)), { hasEarlier: true, hasLater: true }))
+
+  assert.equal(live.joinOlderWindow(reading.current()), false)
+  assert.deepEqual(live.current().records.map(item => item.sequence), [8, 9, 10])
+
+  // Up to the record before: adjacent, but only the overlap proves nothing is missing between.
+  const anchor = reading.startNewerPage("more")
+  reading.appendNewerPage("more", anchor, page([6, 7].map(id => record(id)), { hasEarlier: true, hasLater: true }))
+  assert.equal(live.joinOlderWindow(reading.current()), false)
+
+  const next = reading.startNewerPage("last")
+  reading.appendNewerPage("last", next, page([8, 9].map(id => record(id)), { hasEarlier: true, hasLater: true }))
+  const pending = live.startOlderPage("in flight")
+  assert.equal(live.joinOlderWindow(reading.current()), true)
+  const joined = live.current()
+  assert.deepEqual(joined.records.map(item => item.sequence), [3, 4, 5, 6, 7, 8, 9, 10])
+  assert.deepEqual([joined.oldestCursor, joined.newestCursor, joined.hasEarlier, joined.hasLater], ["cursor-3", "cursor-10", true, false])
+  assert.deepEqual([joined.fromSequence, joined.throughSequence], [3, 10])
+  // A page asked for from the old edge no longer belongs.
+  assert.equal(live.prependOlderPage("in flight", pending, page([7].map(id => record(id)))).accepted, false)
+})
+
+test("never joins a window of another epoch, nor before a first page", () => {
+  const reading = new DurableTranscriptPager()
+  reading.startNewestPage("around")
+  reading.commitNewestPage("around", page([1, 2].map(id => record(id))))
+  const live = new DurableTranscriptPager()
+  assert.equal(live.joinOlderWindow(reading.current()), false)
+  live.startNewestPage("newest")
+  live.commitNewestPage("newest", page([record(2, "epoch-2")], { epoch: "epoch-2" }))
+  assert.equal(live.joinOlderWindow(reading.current()), false)
+})

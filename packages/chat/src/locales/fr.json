@@ -33,6 +33,7 @@
   "contextWasntRecordedForThisMessage": "Le contexte de ce message n’a pas été enregistré.",
   "conversationActions": "Actions de la discussion",
   "earlierMessages": "Messages précédents",
+  "laterMessages": "Messages suivants",
   "executePlan": "Exécuter le plan",
   "executeThePlanOrSendAMessage": "Exécutez le plan ou envoyez vos modifications sans quitter le mode plan.",
   "failed": "en échec",

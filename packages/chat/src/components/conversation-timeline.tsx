@@ -55,6 +55,8 @@ export interface ConversationTimelineProps {
   contentRef: RefObject<HTMLDivElement | null>
   onGoTo: (uid: string) => void
   resolveImageSrc?: (src: string) => string | undefined
+  /** What is loaded stops before the conversation's end, so its lower edge isn't the end. */
+  detached?: boolean
 }
 
 /**
@@ -63,7 +65,7 @@ export interface ConversationTimelineProps {
  *
  * It lives inside the scroller, stuck to its top, so the wheel and a finger on it still scroll the conversation.
  */
-export function ConversationTimeline({ items, scrollerRef, contentRef, onGoTo, resolveImageSrc }: ConversationTimelineProps) {
+export function ConversationTimeline({ items, scrollerRef, contentRef, onGoTo, resolveImageSrc, detached = false }: ConversationTimelineProps) {
   const { t: uiText, locale } = useUiText()
   const environment = useUiEnvironment()
   const [viewHeight, setViewHeight] = useState(0)
@@ -80,8 +82,8 @@ export function ConversationTimeline({ items, scrollerRef, contentRef, onGoTo, r
     const scroller = scrollerRef.current
     if (!scroller) return
     setViewHeight(scroller.clientHeight)
-    setPosition(timelinePosition(readTops(scroller, itemsRef.current), isAtEnd(scroller)))
-  }, [scrollerRef])
+    setPosition(timelinePosition(readTops(scroller, itemsRef.current), !detached && isAtEnd(scroller)))
+  }, [detached, scrollerRef])
   useLayoutEffect(update, [items, update])
   useEffect(() => {
     const scroller = scrollerRef.current
@@ -243,12 +245,13 @@ function subscribeToFocus(changed: () => void) {
 }
 
 /** Alt+Shift+Up and Down step through the person's messages. Renders nothing; needs the shell's CommandProvider. */
-export function ConversationTimelineShortcuts({ group, items, scrollerRef, onGoTo, onEnd }: {
+export function ConversationTimelineShortcuts({ group, items, scrollerRef, onGoTo, onEnd, detached = false }: {
   group: string
   items: readonly TimelineItem[]
   scrollerRef: RefObject<HTMLDivElement | null>
   onGoTo: (uid: string) => void
   onEnd: () => void
+  detached?: boolean
 }) {
   const { t: uiText } = useUiText()
   const free = useSyncExternalStore(subscribeToFocus, keysAreFree, () => true)
@@ -272,7 +275,7 @@ export function ConversationTimelineShortcuts({ group, items, scrollerRef, onGoT
     action: () => {
       const scroller = scrollerRef.current
       if (!scroller) return
-      const item = isAtEnd(scroller) ? undefined : items[nextTimelineIndex(readTops(scroller, items))]
+      const item = !detached && isAtEnd(scroller) ? undefined : items[nextTimelineIndex(readTops(scroller, items), detached)]
       if (item) onGoTo(item.uid)
       else onEnd()
     },

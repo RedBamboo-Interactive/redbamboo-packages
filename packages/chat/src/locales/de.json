@@ -33,6 +33,7 @@
   "contextWasntRecordedForThisMessage": "Für diese Nachricht wurde kein Kontext aufgezeichnet.",
   "conversationActions": "Unterhaltungsaktionen",
   "earlierMessages": "Frühere Nachrichten",
+  "laterMessages": "Spätere Nachrichten",
   "executePlan": "Plan ausführen",
   "executeThePlanOrSendAMessage": "Plan ausführen oder eine Nachricht mit Änderungswünschen senden, um im Planmodus zu bleiben.",
   "failed": "fehlgeschlagen",

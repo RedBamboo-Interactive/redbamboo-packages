@@ -3,7 +3,7 @@
 import type { PersistedTranscriptPage } from "./durable-transcript-pager.ts"
 import type { PersistedMessage } from "./rebuild-blocks.ts"
 
-export type TranscriptPageDirection = "newest" | "before" | "after"
+export type TranscriptPageDirection = "newest" | "before" | "after" | "around"
 
 export interface TranscriptPageMetadata {
   epoch: string | null
@@ -27,7 +27,7 @@ export interface TranscriptPageResponse<TSession = unknown> {
 export function isTranscriptPageMetadata(value: unknown): value is TranscriptPageMetadata {
   if (!value || typeof value !== "object") return false
   const page = value as Partial<TranscriptPageMetadata>
-  return (page.direction === "newest" || page.direction === "before" || page.direction === "after")
+  return (page.direction === "newest" || page.direction === "before" || page.direction === "after" || page.direction === "around")
     && (page.epoch === null || typeof page.epoch === "string")
     && (page.oldestCursor === null || typeof page.oldestCursor === "string")
     && (page.newestCursor === null || typeof page.newestCursor === "string")

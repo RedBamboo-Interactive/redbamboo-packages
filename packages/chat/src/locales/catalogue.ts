@@ -8,4 +8,4 @@ export const translations = {
   "fr": { coverage: 100, load: () => import("./fr.json", { with: { type: "json" } }) },
   "it": { coverage: 100, load: () => import("./it.json", { with: { type: "json" } }) },
 }
-export const revision = "ec80e186fe6fcd5c19339aa1da41923b77c836f81c47f8b0096b23925e5a0e0b"
+export const revision = "49a635ce67829e4cb6314f89b4239003fbffe7d0bac2d3015db62f1bce537d05"

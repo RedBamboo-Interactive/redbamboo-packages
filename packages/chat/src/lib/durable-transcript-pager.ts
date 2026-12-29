@@ -135,6 +135,22 @@ export class DurableTranscriptPager {
     return this.commitAnchoredPage("newer", requestId, expectedNewestCursor, page)
   }
 
+  /**
+   * Takes over a second window that was opened further back and read forward until it reached this one.
+   * Joined only when it holds this window's oldest record: anything less could hide a gap.
+   */
+  joinOlderWindow(older: DurableTranscriptPagerState): boolean {
+    const oldest = this.records[0] && persistedRecordIdentity(this.records[0], this.epoch)
+    if (!this.initialized || !oldest || older.epoch !== this.epoch
+      || !older.records.some(record => persistedRecordIdentity(record, older.epoch) === oldest)) return false
+    this.records = mergeRecords(older.records, this.records, this.epoch)
+    this.oldestCursor = older.oldestCursor
+    this.hasEarlier = older.hasEarlier
+    this.latestOlderRequestId = null
+    this.updateSequenceRange()
+    return true
+  }
+
   reset(epoch: string | null = null): DurableTranscriptPagerState {
     this.records = []
     this.epoch = epoch

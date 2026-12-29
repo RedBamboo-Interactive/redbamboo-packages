@@ -163,7 +163,13 @@ export function previousTimelineIndex(tops: readonly (number | null)[]): number 
   return -1
 }
 
-/** The message the "down" key goes to, or -1 for the end of the conversation. */
-export function nextTimelineIndex(tops: readonly (number | null)[]): number {
-  return tops.findIndex(top => top !== null && top > RESTS_TO)
+/**
+ * The message the "down" key goes to, or -1 for the end of the conversation. `detached`: what is loaded stops
+ * before the end, so past its last message comes one that isn't loaded.
+ */
+export function nextTimelineIndex(tops: readonly (number | null)[], detached = false): number {
+  const next = tops.findIndex(top => top !== null && top > RESTS_TO)
+  if (next >= 0 || !detached) return next
+  for (let index = tops.length - 1; index >= 0; index--) if (tops[index] !== null) return index + 1 < tops.length ? index + 1 : -1
+  return -1
 }

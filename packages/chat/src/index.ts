@@ -5,6 +5,7 @@ export type {
   ConversationRollback,
   FocusMessageRequest,
   FocusMessageResult,
+  ReadingWindow,
   MessageBlock,
   MessagePart,
   MessagePhase,
@@ -399,6 +400,7 @@ export { isTranscriptPageMetadata, isTranscriptPageResponse, toPersistedTranscri
 export type { TranscriptPageDirection, TranscriptPageMetadata, TranscriptPageResponse } from "./lib/transcript-page"
 export { SessionTranscriptPaging, TranscriptPagingError, isTranscriptCursorRejected } from "./lib/session-transcript-paging"
 export type { SessionTranscriptPagingOptions, TranscriptPageRequest, TranscriptPagingResult, TranscriptWindow } from "./lib/session-transcript-paging"
+export { findFocusBlockIndex } from "./lib/focus-message"
 export { GoToMessageController, GO_TO_MESSAGE_MAX_PAGES } from "./lib/go-to-message"
 export type { GoToMessageOptions, GoToMessageView } from "./lib/go-to-message"
 export { useGoToMessage } from "./hooks/use-go-to-message"

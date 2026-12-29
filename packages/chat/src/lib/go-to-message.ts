@@ -13,6 +13,11 @@ export interface GoToMessageView {
   isLoadingEarlier(): boolean
   /** Reads one earlier page through the same pager that scrolling up uses. */
   loadEarlier(): Promise<void> | void
+  /**
+   * Opens the transcript at the message itself, however far back; false when it can't, and the search reads
+   * earlier pages instead.
+   */
+  openAt?(uid: string): Promise<boolean>
   /** Asks the chat to show the message; its answer arrives through `result`. */
   focus(request: FocusMessageRequest): void
   /** Called once when the message could not be reached, after the bounded search. */
@@ -32,12 +37,15 @@ interface Search {
   align: FocusMessageRequest["align"]
   maxPages: number
   pages: number
+  /** Whether the transcript was opened at the message, and how often the chat was asked since. */
+  opened?: boolean
+  asked?: number
 }
 
 /**
  * Go to a message that may be outside the rendered window or the loaded pages: ask the chat to
- * centre it, and while the chat answers "not loaded" read one earlier page and ask again, at most
- * `maxPages` times. Framework-free so the loop can be exercised deterministically.
+ * centre it, and when the chat answers "not loaded" open the transcript there. A host that can't do that
+ * reads one earlier page and asks again, at most `maxPages` times. Framework-free so the loop can be exercised deterministically.
  */
 export class GoToMessageController {
   private nonce = 0
@@ -84,6 +92,20 @@ export class GoToMessageController {
       this.finish()
       return
     }
+    if (search.opened === undefined && this.view.openAt) {
+      this.open(search)
+      return
+    }
+    if (search.opened) {
+      // The page holds it and the chat may be one render behind; past that, nothing shows this message.
+      search.asked = (search.asked ?? 0) + 1
+      if (search.asked < 3) this.resumeSoon(search)
+      else {
+        this.finish()
+        this.view.missing()
+      }
+      return
+    }
     this.readEarlier(search)
   }
 
@@ -98,6 +120,17 @@ export class GoToMessageController {
     if (!search) return
     this.nonce += 1
     this.view.focus({ uid: search.uid, nonce: this.nonce, ...(search.align ? { align: search.align } : {}) })
+  }
+
+  private open(search: Search): void {
+    search.opened = false
+    this.view.seeking(true)
+    this.view.openAt!(search.uid).catch(() => false).then(opened => {
+      if (this.search !== search) return
+      search.opened = opened
+      // At once: the chat then places the message in the very render that shows its page.
+      this.ask()
+    })
   }
 
   private readEarlier(search: Search): void {

@@ -44,6 +44,8 @@ import { ChatJobsContext, createChatJobsStore } from "./job-twin"
 // pill) reveals CHUNK more; re-pinning to the bottom releases them again.
 const WINDOW = 40
 const CHUNK = 80
+// How far from the lower edge of a reading window its next page is asked for.
+const LATER_MARGIN = 800
 const CONVERSATION_ENTRANCE_STAGGER_MS = 180
 const NO_APPROVALS: readonly import("../types").PermissionApproval[] = []
 const NO_JOBS: readonly ChatJob[] = []
@@ -83,7 +85,7 @@ export function ChatPanel(props: ChatPanelProps) {
     sessionId, autoFocusMode, queueTransport, persistQueue = true, disabled = false, hideComposer = false, onResume,
     isReconnecting = false, providerRetry = null,
     maintenanceStatus, maintenanceStatusUnavailable = false, hasServerSession = Boolean(sessionId),
-    hasEarlierMessages = false, onLoadEarlier, isLoadingEarlier = false,
+    readingWindow: reading = null,
     focusMessageRequest, onFocusMessageResult, timeline,
     placeholder, className, header, footer,
     resolveImageSrc, resolveFileLink, resolveEventLink, resolveAgentNote, renderEventDetails, loadTranscriptPayload, getTranscriptPayloadMediaUrl, getTranscriptPayloadDownloadUrl,
@@ -101,6 +103,9 @@ export function ChatPanel(props: ChatPanelProps) {
     toolDetailScopeKey: props.toolDetailScopeKey !== undefined || props.loadToolField || props.getToolFieldDownloadUrl || props.downloadToolField
       ? JSON.stringify([sessionId, props.toolDetailScopeKey]) : undefined,
   }
+  const hasEarlierMessages = reading ? reading.hasEarlier : props.hasEarlierMessages ?? false
+  const onLoadEarlier = reading ? reading.onLoadEarlier : props.onLoadEarlier
+  const isLoadingEarlier = reading ? reading.isLoadingEarlier : props.isLoadingEarlier ?? false
   const runningBackgroundTasks = useMemo(() => filterRunningTasks(backgroundTasks), [backgroundTasks])
 
   const prepareMessage = useCallback((message: OutgoingMessageDraft): OutgoingMessageDraft => (
@@ -174,7 +179,9 @@ export function ChatPanel(props: ChatPanelProps) {
     [queuedEventsWait, sourceMessages, messageQueue.queue, isStreaming, messageQueue.cancelledInputUids],
   )
   // Everything below reads the conversation without the events that aren't in it yet.
-  const messages = eventPlacement?.messages ?? sourceMessages
+  const liveMessages = eventPlacement?.messages ?? sourceMessages
+  // What is drawn. Everything that follows the conversation itself reads the live messages.
+  const messages = reading?.messages ?? liveMessages
   // A delivered event's receipt holds its place until its canonical record has placed it.
   const settledAgainst = eventPlacement?.placedUids ?? canonicalUserUids
   const settledUids = useMemo(() => messageQueue.queue.flatMap(item => {
@@ -203,13 +210,17 @@ export function ChatPanel(props: ChatPanelProps) {
     item => !eventPlacement?.waitingMarkers.has(item.id) && isVisibleOutgoingMessage(item, canonicalUserUids),
   ), [canonicalUserUids, eventPlacement, messageQueue.queue])
 
+  // What he sends appears at the live end, so sending goes there.
+  const leaveReadingRef = useRef<(() => void) | null>(null)
   const enqueueMessage = useCallback((content: string, images?: ImageAttachment[], options?: SendOptions) => {
+    leaveReadingRef.current?.()
     const prepared = prepareMessage({ content, images })
     if (prepared.attachments?.length) messageQueue.addInput(prepared.content, prepared.attachments, prepared.images, options)
     else messageQueue.add(prepared.content, prepared.images, options)
   }, [messageQueue, prepareMessage])
 
   const enqueueInput = useCallback((content: string, attachments: UploadedAttachment[], options?: SendOptions) => {
+    leaveReadingRef.current?.()
     const prepared = prepareMessage({ content, attachments })
     if (prepared.attachments?.length) messageQueue.addInput(prepared.content, prepared.attachments, prepared.images, options)
     else messageQueue.add(prepared.content, prepared.images, options)
@@ -327,27 +338,52 @@ export function ChatPanel(props: ChatPanelProps) {
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
-  const shouldAutoScroll = useRef(true)
+  const shouldAutoScroll = useRef(!reading)
   const [showScrollBtn, setShowScrollBtn] = useState(false)
   const planFileContent = useMemo(() => extractPlanFileContent(messages), [messages])
 
   // --- Render window over the message list ---
-  const [startIndex, setStartIndex] = useState(() => Math.max(0, messages.length - WINDOW))
+  const [startIndex, setStartIndex] = useState(() => reading ? 0 : Math.max(0, messages.length - WINDOW))
   const sessionKey = sessionId ?? null
   const [prevSessionKey, setPrevSessionKey] = useState(sessionKey)
+  const windowKey = reading?.key ?? null
+  const [prevWindowKey, setPrevWindowKey] = useState(windowKey)
   const [prevLen, setPrevLen] = useState(messages.length)
+  const shownRef = useRef<{ messages: MessageBlockType[]; startIndex: number }>({ messages, startIndex })
   const snapToBottomRef = useRef(false)
 
   // Render-time adjustments (never paint a stale window):
   // - conversation switch → jump to the tail, pinned to the bottom
+  // - a reading window opens → show it from its start; the focus request places its message
+  // - it is dropped → same place when it met the live messages, else the tail
   // - list grows while pinned → slide the window, releasing old blocks
   // - list shrinks below the window start (clear/reload) → clamp
   if (sessionKey !== prevSessionKey) {
     setPrevSessionKey(sessionKey)
+    setPrevWindowKey(windowKey)
     setPrevLen(messages.length)
-    setStartIndex(Math.max(0, messages.length - WINDOW))
-    shouldAutoScroll.current = true
-    snapToBottomRef.current = true
+    setStartIndex(reading ? 0 : Math.max(0, messages.length - WINDOW))
+    shouldAutoScroll.current = !reading
+    snapToBottomRef.current = !reading
+  } else if (windowKey !== prevWindowKey) {
+    setPrevWindowKey(windowKey)
+    setPrevLen(messages.length)
+    const tail = Math.max(0, messages.length - WINDOW)
+    if (reading) {
+      shouldAutoScroll.current = false
+      snapToBottomRef.current = false
+      setStartIndex(0)
+    } else {
+      const now = new Map(messages.map((block, index) => [block.id, index]))
+      const kept = shouldAutoScroll.current ? undefined
+        : shownRef.current.messages.slice(shownRef.current.startIndex).find(block => now.has(block.id))
+      if (!kept) {
+        shouldAutoScroll.current = true
+        snapToBottomRef.current = true
+        setShowScrollBtn(false)
+      }
+      setStartIndex(kept ? now.get(kept.id)! : tail)
+    }
   } else if (messages.length !== prevLen) {
     setPrevLen(messages.length)
     const tail = Math.max(0, messages.length - WINDOW)
@@ -361,6 +397,7 @@ export function ChatPanel(props: ChatPanelProps) {
 
   const startIndexRef = useRef(startIndex)
   startIndexRef.current = startIndex
+  useLayoutEffect(() => { shownRef.current = { messages, startIndex } }, [messages, startIndex])
   const expandAnchorRef = useRef<{ height: number; top: number; messageCount: number; startIndex: number } | null>(null)
 
   const revealEarlier = useCallback(() => {
@@ -376,7 +413,8 @@ export function ChatPanel(props: ChatPanelProps) {
       setStartIndex(i => Math.max(0, i - CHUNK))
       return
     }
-    if (!hasEarlierMessages || !onLoadEarlier || isLoadingEarlier) return
+    // One page at a time: a page that lands below would be taken for the one asked for above.
+    if (!hasEarlierMessages || !onLoadEarlier || isLoadingEarlier || reading?.isLoadingLater) return
     expandAnchorRef.current = {
       height: el.scrollHeight,
       top: el.scrollTop,
@@ -386,7 +424,25 @@ export function ChatPanel(props: ChatPanelProps) {
     void Promise.resolve(onLoadEarlier()).catch(() => {
       expandAnchorRef.current = null
     })
-  }, [hasEarlierMessages, isLoadingEarlier, messages.length, onLoadEarlier])
+  }, [hasEarlierMessages, isLoadingEarlier, messages.length, onLoadEarlier, reading?.isLoadingLater])
+
+  const revealLater = useCallback(() => {
+    if (!reading || reading.isLoadingLater || reading.isLoadingEarlier) return
+    void Promise.resolve(reading.onLoadLater()).catch(() => {})
+  }, [reading])
+  // A page can be shorter than the view, and only a scroll asks for more: read on until it isn't.
+  const fillReadingRef = useRef<() => void>(() => {})
+  fillReadingRef.current = () => {
+    const el = scrollRef.current
+    if (!reading || !el) return
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < LATER_MARGIN) {
+      // Until what follows is there, a message near the end of its page can't reach its place.
+      if (focusSettleRef.current) focusSettleRef.current.until = Date.now() + 5000
+      revealLater()
+    }
+    else if (el.scrollTop < 300) revealEarlier()
+  }
+  useEffect(() => fillReadingRef.current(), [windowKey, messages])
 
   // After a window change: keep the viewport anchored on the previously-visible
   // message when older ones are prepended above it, or jump to the bottom when
@@ -419,10 +475,14 @@ export function ChatPanel(props: ChatPanelProps) {
   focusResultRef.current = onFocusMessageResult
   const handledFocusRef = useRef<{ uid: string; nonce: number } | null>(null)
   const pendingFocusRef = useRef<{ uid: string; nonce: number; index: number } | null>(null)
-  const focusSettleRef = useRef<{ index: number; until: number } | null>(null)
+  const focusSettleRef = useRef<{ uid: string; until: number } | null>(null)
   const focusUidRef = useRef<string | null>(null)
   const focusAlignRef = useRef<FocusMessageRequest["align"]>("center")
 
+  // The reader moves on: late layout no longer brings the message back to its place.
+  const releaseFocus = useCallback(() => { focusSettleRef.current = null }, [])
+
+  const placeBlockRef = useRef<(index: number, highlight: boolean) => boolean>(() => false)
   const placeBlock = useCallback((index: number, highlight: boolean): boolean => {
     const scroller = scrollRef.current
     if (!scroller) return false
@@ -438,9 +498,20 @@ export function ChatPanel(props: ChatPanelProps) {
       ? rect.top - bounds.top - 16
       : rect.top + rect.height / 2 - (bounds.top + bounds.height / 2)
     scroller.scrollTop += delta
-    if (highlight) pulseMessageHighlight(element)
+    if (highlight) {
+      // A row still sliding in was measured on the way: place it again once it rests.
+      const uid = focusUidRef.current
+      const entrance = element.getAnimations()
+      if (entrance.length) void Promise.allSettled(entrance.map(animation => animation.finished)).then(() => {
+        const at = focusSettleRef.current?.uid === uid && uid ? findFocusBlockIndex(messagesRef.current, uid) : -1
+        if (at >= 0) placeBlockRef.current(at, false)
+      })
+      pulseMessageHighlight(element)
+    }
     return true
   }, [])
+
+  placeBlockRef.current = placeBlock
 
   useLayoutEffect(() => {
     if (!focusMessageRequest) return
@@ -468,7 +539,7 @@ export function ChatPanel(props: ChatPanelProps) {
       return
     }
     placeBlock(index, true)
-    focusSettleRef.current = { index, until: Date.now() + 600 }
+    focusSettleRef.current = { uid, until: Date.now() + 600 }
     focusResultRef.current?.({ uid, nonce, found: true })
   }, [focusMessageRequest, placeBlock])
 
@@ -479,18 +550,20 @@ export function ChatPanel(props: ChatPanelProps) {
     pendingFocusRef.current = null
     shouldAutoScroll.current = false
     placeBlock(pending.index, true)
-    focusSettleRef.current = { index: pending.index, until: Date.now() + 600 }
+    focusSettleRef.current = { uid: pending.uid, until: Date.now() + 600 }
     focusResultRef.current?.({ uid: pending.uid, nonce: pending.nonce, found: true })
   }, [startIndex, placeBlock])
 
   const lastAssistantIndex = useMemo(() => {
+    // The live treatment belongs to the live end, which a reading window doesn't reach.
+    if (reading) return -1
     for (let i = messages.length - 1; i >= 0; i--) {
       // Skip ambient event groups: a host can append one while a response is
       // still streaming, and the live treatment belongs to the response.
       if (messages[i].role === "assistant" && !isEventBlock(messages[i])) return i
     }
     return -1
-  }, [messages])
+  }, [messages, reading])
 
   // Jobs: a display-only overlay, each a twin in its launching message's frieze
   // row. Absent `jobs`, everything below is null or the host's own value, so
@@ -557,7 +630,11 @@ export function ChatPanel(props: ChatPanelProps) {
       const settle = focusSettleRef.current
       if (settle && !shouldAutoScroll.current) {
         if (Date.now() > settle.until) focusSettleRef.current = null
-        else placeBlock(settle.index, false)
+        else {
+          // By uid: an earlier page may have landed above it meanwhile.
+          const index = findFocusBlockIndex(messagesRef.current, settle.uid)
+          if (index >= 0) placeBlock(index, false)
+        }
       }
     })
     observer.observe(content)
@@ -596,18 +673,26 @@ export function ChatPanel(props: ChatPanelProps) {
   const handleScroll = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+    const below = el.scrollHeight - el.scrollTop - el.clientHeight
+    const atBottom = !reading && below < 60
     shouldAutoScroll.current = atBottom
     setShowScrollBtn(!atBottom)
     if (jobsRef.current) recordReaderAnchor()
+    if (reading && below < LATER_MARGIN) revealLater()
     if (!atBottom && el.scrollTop < 300) revealEarlier()
-  }, [revealEarlier, recordReaderAnchor])
+  }, [reading, revealEarlier, revealLater, recordReaderAnchor])
 
   const messageCountRef = useRef(messages.length)
   messageCountRef.current = messages.length
   const scrollToBottom = useCallback(() => {
     shouldAutoScroll.current = true
     setShowScrollBtn(false)
+    if (reading) {
+      // Dropping the window shows the live messages, at their end.
+      focusSettleRef.current = null
+      reading.onReturnToLatest()
+      return
+    }
     const tail = Math.max(0, messageCountRef.current - WINDOW)
     if (startIndexRef.current !== tail) {
       // History was revealed: the DOM above the viewport is about to be
@@ -620,13 +705,14 @@ export function ChatPanel(props: ChatPanelProps) {
     } else {
       scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
     }
-  }, [])
+  }, [reading])
+  leaveReadingRef.current = reading ? scrollToBottom : null
 
   const hasTimeline = !!timeline
   const timelineOutline = timeline?.outline
   const timelineItems = useMemo(
-    () => hasTimeline ? mergeTimeline(timelineOutline ?? null, timelineFromMessages(messages)) : NO_TIMELINE,
-    [hasTimeline, messages, timelineOutline],
+    () => hasTimeline ? mergeTimeline(timelineOutline ?? null, timelineFromMessages(liveMessages)) : NO_TIMELINE,
+    [hasTimeline, liveMessages, timelineOutline],
   )
 
   const defaultVoiceAction = !speechBackend ? null : (
@@ -814,8 +900,8 @@ export function ChatPanel(props: ChatPanelProps) {
 
   const sessionLine = isStreaming || isReconnecting
     ? renderStatusLine
-      ? renderStatusLine({ isStreaming, isReconnecting, messages, pendingQuestion: pendingQuestion ?? null, providerRetry })
-      : <StreamingStatusLine isStreaming={isStreaming} isReconnecting={isReconnecting} messages={messages} providerRetry={providerRetry} />
+      ? renderStatusLine({ isStreaming, isReconnecting, messages: liveMessages, pendingQuestion: pendingQuestion ?? null, providerRetry })
+      : <StreamingStatusLine isStreaming={isStreaming} isReconnecting={isReconnecting} messages={liveMessages} providerRetry={providerRetry} />
     : pendingQuestion && !renderStatusLine
       ? <PendingQuestionLine kind={isPermissionQuestion(pendingQuestion) ? "permission" : "question"} />
       : null
@@ -919,7 +1005,7 @@ export function ChatPanel(props: ChatPanelProps) {
 
   const visibleMessages = startIndex > 0 ? messages.slice(startIndex) : messages
   const previousProvider = activityProviderBefore(messages, startIndex)
-  const waitingMarkers = eventPlacement ? [...eventPlacement.waitingMarkers.values()] : undefined
+  const waitingMarkers = eventPlacement && !reading ? [...eventPlacement.waitingMarkers.values()] : undefined
   // Rows keep their identity while what they draw is unchanged, so a delta re-renders the row it changes.
   const timelineRows = reuseTimelineRows(timelineRowsRef.current, projectActivityTimeline(visibleMessages, startIndex, props.eventRows?.isRow, isMarkerShown, previousProvider, waitingMarkers, messages))
   timelineRowsRef.current = timelineRows
@@ -945,9 +1031,9 @@ export function ChatPanel(props: ChatPanelProps) {
         jobs: twins?.map(job => ({ id: job.id, after: jobLaunchIndex(job, row.block.parts, row.toolResults) })),
       }
     })
-  const inlineOutgoing = visibleOutgoing.filter(item => !eventPlacement?.waiting.has(item.id)
+  const inlineOutgoing = reading ? [] : visibleOutgoing.filter(item => !eventPlacement?.waiting.has(item.id)
     && (item.appearance === "message" || item.remoteState === "delivered"))
-  const waitingOutgoing = messageQueue.queue.filter(item => eventPlacement?.waiting.has(item.id)
+  const waitingOutgoing = reading ? [] : messageQueue.queue.filter(item => eventPlacement?.waiting.has(item.id)
     || (visibleOutgoing.includes(item) && item.appearance !== "message" && item.remoteState !== "delivered"))
   const inlineTimeline = [
     ...timelineRows.map((row, sequence) => ({
@@ -971,7 +1057,7 @@ export function ChatPanel(props: ChatPanelProps) {
   })
   const visualTimeline = [
     ...inlineTimeline,
-    { kind: "status" as const, key: "streaming-status" },
+    ...(reading ? [] : [{ kind: "status" as const, key: "streaming-status" }]),
     ...waitingOutgoing.map(item => ({ kind: "outgoing" as const, key: `outgoing:${item.id}`, item })),
   ]
   // An approval whose tool call isn't on screen still gets its card: at the end
@@ -1003,10 +1089,10 @@ export function ChatPanel(props: ChatPanelProps) {
           Composer height is deliberately irrelevant: attachments, textarea
           growth and the mobile keyboard can all resize it independently. */}
       <div className="relative flex-1 min-h-0">
-        <div ref={scrollRef} onScroll={handleScroll} className="h-full overflow-y-auto overflow-x-hidden py-3">
+        <div ref={scrollRef} onScroll={handleScroll} onWheel={releaseFocus} onTouchMove={releaseFocus} onPointerDown={releaseFocus} className="h-full overflow-y-auto overflow-x-hidden py-3">
           {timeline?.visible && messages.length > 0 && (
             <ConversationTimeline key={sessionKey} items={timelineItems} scrollerRef={scrollRef} contentRef={contentRef}
-              onGoTo={timeline.onGoToMessage} resolveImageSrc={resolveImageSrc} />
+              onGoTo={timeline.onGoToMessage} resolveImageSrc={resolveImageSrc} detached={!!reading} />
           )}
           {/* Desktop message actions sit in the gutters beside the transcript. */}
           <div ref={contentRef} className="max-w-3xl mx-auto px-4 md:px-8 min-w-0">
@@ -1135,7 +1221,20 @@ export function ChatPanel(props: ChatPanelProps) {
                 ) : message
               })}
             </ChatJobsContext.Provider>
-            {props.transcriptTail}
+            {reading ? (
+              <button
+                type="button"
+                data-slot="later-messages"
+                onClick={revealLater}
+                disabled={reading.isLoadingLater}
+                className="w-full flex items-center gap-3 py-2 mt-2 text-[11px] text-text-muted hover:text-muted-foreground transition-colors cursor-pointer"
+              >
+                <span className="h-px flex-1 bg-overlay-6" />
+                <i aria-hidden="true" className={`ph-bold ${reading.isLoadingLater ? "ph-spinner animate-spin" : "ph-caret-down"} text-[9px]`} />
+                <span>{uiText("laterMessages")}</span>
+                <span className="h-px flex-1 bg-overlay-6" />
+              </button>
+            ) : props.transcriptTail}
             </ActivityRowsContext.Provider>
             </BackgroundWorkContext.Provider>
           </div>
@@ -1143,10 +1242,10 @@ export function ChatPanel(props: ChatPanelProps) {
 
         {timeline?.shortcutGroup && (
           <ConversationTimelineShortcuts group={timeline.shortcutGroup} items={timelineItems} scrollerRef={scrollRef}
-            onGoTo={timeline.onGoToMessage} onEnd={scrollToBottom} />
+            onGoTo={timeline.onGoToMessage} onEnd={scrollToBottom} detached={!!reading} />
         )}
         {/* In the free margin right of the text, never over it. */}
-        {showScrollBtn && (
+        {(showScrollBtn || reading) && (
           <button
             type="button"
             data-slot="scroll-to-bottom"
