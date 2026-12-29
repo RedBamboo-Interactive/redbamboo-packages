@@ -88,7 +88,10 @@ function containsEncodedCommand(command: string): boolean {
     || encodedPayload.test(command)
 }
 
-/** Separate the agent's explanation from the exact action supplied for review. */
+/**
+ * What the approval card shows. The title is the agent's own explanation when it gave one, so it is
+ * a claim: the exact action always stands under it. A host's own wording never hides that action.
+ */
 export function permissionApprovalPresentation(request: PermissionRequest, toolInput?: string) {
   const shellTool = /^(?:bash|shell|powershell|terminal|commandExecution)$/i.test(request.toolName)
   const tool = parseInput(toolInput)
@@ -101,23 +104,22 @@ export function permissionApprovalPresentation(request: PermissionRequest, toolI
   const preview = readText(request.summary)
   const exact = Array.isArray(command) ? JSON.stringify(command, null, 2) : command
   const commandText = Array.isArray(command) ? command.join(" ") : command
-  const fallback = isCommand ? "Run a shell command."
-    : request.toolName === "fileChange" ? "Apply file changes."
-    : request.toolName === "permissions" ? "Grant additional permissions."
-    : `Use the ${request.toolName} tool.`
   const description = statedIntent && statedIntent.trim() !== commandText?.trim()
     ? statedIntent.trim().replace(/\s+/g, " ")
     : null
   const action = exact ?? (preview === request.toolName || preview === statedIntent ? null : preview)
-  const detailLabel = command !== null
-    ? Array.isArray(command) ? "Show full command arguments" : "Show full command"
-    : isCommand ? "Show command preview" : "Show action details"
+  const own = request.presentation
+  const kind = isCommand ? { icon: "ph-terminal-window", kind: "Command", title: "Run a command" }
+    : request.toolName === "fileChange" ? { icon: "ph-file-text", kind: "File change", title: "Change files" }
+    : request.toolName === "permissions" ? { icon: "ph-key", kind: "Permission", title: "Grant more permissions" }
+    : { icon: "ph-wrench", kind: "Tool", title: `Use the ${request.toolName} tool` }
 
   return {
-    description,
-    fallback,
+    icon: own?.icon ?? kind.icon,
+    kind: own?.kind ?? kind.kind,
+    title: own?.title ?? description ?? kind.title,
+    reason: own?.reason ?? null,
     action,
-    detailLabel,
     missingCommand: isCommand && command === null,
     encoded: isCommand && containsEncodedCommand(commandText ?? preview ?? ""),
   }

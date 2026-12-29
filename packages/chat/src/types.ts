@@ -1063,6 +1063,8 @@ export interface PermissionRequest {
   cwd?: string | null
   /** Offered decisions, in order. Defaults to all three. */
   options?: PermissionDecision[] | null
+  /** The host's own wording for a request it makes itself, e.g. attaching a Skill. Never read from a provider event. */
+  presentation?: { icon: string; kind: string; title: string; reason?: string | null } | null
 }
 
 /**

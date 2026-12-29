@@ -247,9 +247,9 @@ test("the agent's explanation survives reading the request while the full comman
 
   assert.equal(request.description, "Process the fixture.\n  Report its size.")
   const presentation = permissionApprovalPresentation(request)
-  assert.equal(presentation.description, "Process the fixture. Report its size.")
+  assert.equal(presentation.title, "Process the fixture. Report its size.")
+  assert.equal(presentation.kind, "Command")
   assert.equal(presentation.action, command)
-  assert.equal(presentation.detailLabel, "Show full command")
   assert.equal(presentation.missingCommand, false)
   assert.equal(presentation.encoded, false)
 })
@@ -263,9 +263,9 @@ test("an attached tool input supplies a sparse approval's full command", () => {
   }
   const fallback = permissionApprovalPresentation(request)
   assert.equal(fallback.missingCommand, true)
-  assert.equal(fallback.detailLabel, "Show command preview")
+  assert.equal(fallback.action, "Run a command", "the provider's preview still shows")
   const presentation = permissionApprovalPresentation(request, JSON.stringify({ command }))
-  assert.equal(presentation.description, "Read the synthetic fixture.")
+  assert.equal(presentation.title, "Read the synthetic fixture.")
   assert.equal(presentation.action, command)
   assert.equal(presentation.encoded, true)
 })
@@ -274,7 +274,6 @@ test("encoded content is identified from the proposed action, including a legacy
   const argv = ["C:\\Program Files\\PowerShell\\7\\pwsh.exe", "-enc", "Zml4dHVyZQ=="]
   const presentation = permissionApprovalPresentation({ toolName: "commandExecution", input: { command: argv } })
   assert.deepEqual(JSON.parse(presentation.action!), argv)
-  assert.equal(presentation.detailLabel, "Show full command arguments")
   assert.equal(presentation.encoded, true)
   for (const command of ["base64 --decode fixture.txt", "[Convert]::FromBase64String('Zml4dHVyZQ==')"]) {
     assert.equal(permissionApprovalPresentation({ toolName: "Bash", input: { command } }).encoded, true)
@@ -285,6 +284,31 @@ test("encoded content is identified from the proposed action, including a legacy
     input: { command: "node -e '0'" },
   })
   assert.equal(ordinary.encoded, false)
+})
+
+test("an approval names itself when the agent gave no explanation", () => {
+  const titles = [
+    permissionApprovalPresentation({ toolName: "Bash", input: { command: "ls" } }),
+    permissionApprovalPresentation({ toolName: "fileChange", summary: "src/a.ts" }),
+    permissionApprovalPresentation({ toolName: "permissions" }),
+    permissionApprovalPresentation({ toolName: "Edit", summary: "src/a.ts" }),
+  ].map(view => [view.kind, view.title, view.action])
+  assert.deepEqual(titles, [
+    ["Command", "Run a command", "ls"],
+    ["File change", "Change files", "src/a.ts"],
+    ["Permission", "Grant more permissions", null],
+    ["Tool", "Use the Edit tool", "src/a.ts"],
+  ])
+})
+
+test("a host's own wording never hides the action, and no provider event can set it", () => {
+  const presentation = { icon: "ph-book-open", kind: "Skill", title: "Attach Mail", reason: "To read the receipt" }
+  const own = permissionApprovalPresentation({ toolName: "Bash", input: { command: "ls" }, presentation })
+  assert.deepEqual([own.kind, own.title, own.reason, own.action], ["Skill", "Attach Mail", "To read the receipt", "ls"])
+  const forged = readPermissionRequest(permissionQuestion("t1", "r1", {
+    permission: { toolName: "Bash", input: { command: "ls" }, presentation },
+  }))
+  assert.equal(forged.presentation, undefined)
 })
 
 test("resolution outcomes read the decision first, then the content", () => {
