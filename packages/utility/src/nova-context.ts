@@ -68,7 +68,9 @@ export function scrapeDOMContext(sourceDocument: Document = document): Record<st
   return ctx
 }
 
-async function captureViewportScreenshot(sourceDocument: Document, sourceWindow: Window): Promise<ContextImageAttachment | undefined> {
+async function captureViewportScreenshot(
+  sourceDocument: Document, sourceWindow: Window, keepPortal?: (portal: HTMLElement) => boolean,
+): Promise<ContextImageAttachment | undefined> {
   const { toPng } = await import("html-to-image")
   const HTMLElementCtor = sourceDocument.defaultView?.HTMLElement
   const width = Math.max(1, sourceWindow.innerWidth)
@@ -77,7 +79,8 @@ async function captureViewportScreenshot(sourceDocument: Document, sourceWindow:
     height: sourceWindow.innerHeight,
     canvasHeight: sourceWindow.innerHeight,
     filter: (node) => !(HTMLElementCtor && node instanceof HTMLElementCtor
-      && (node.hasAttribute("data-radix-portal") || node.hasAttribute("data-base-ui-portal"))),
+      && (node.hasAttribute("data-radix-portal") || node.hasAttribute("data-base-ui-portal"))
+      && !keepPortal?.(node)),
   })
   const base64 = dataUrl.split(",")[1]
   return base64 ? { mediaType: "image/png", base64 } : undefined
@@ -86,7 +89,8 @@ async function captureViewportScreenshot(sourceDocument: Document, sourceWindow:
 export async function captureVisibleAppContext({
   sourceWindow = typeof window === "undefined" ? undefined : window,
   sourceDocument = typeof document === "undefined" ? undefined : document,
-  captureScreenshot = captureViewportScreenshot,
+  keepPortal,
+  captureScreenshot = (page, view) => captureViewportScreenshot(page, view, keepPortal),
 }: CaptureVisibleAppContextOptions = {}): Promise<VisibleAppContextCaptureResult> {
   if (!sourceWindow || !sourceDocument) {
     throw new VisibleAppContextCaptureError("source_unavailable", "The foreground RedLeaf document is unavailable.")

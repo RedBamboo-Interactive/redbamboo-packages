@@ -24,6 +24,8 @@ export interface CaptureVisibleAppContextOptions {
   sourceWindow?: Window
   sourceDocument?: Document
   captureScreenshot?: (sourceDocument: Document, sourceWindow: Window) => Promise<ContextImageAttachment | undefined>
+  /** Menus and dialogs are left out of the screenshot, except the portals this accepts. */
+  keepPortal?: (portal: HTMLElement) => boolean
 }
 
 export class VisibleAppContextCaptureError extends Error {
