@@ -211,6 +211,10 @@ const outboxTest = {
   loseAnswer: false,
   /** The queue read fails too: the phone is still offline. */
   offline: false,
+  /** The queue read answers with a server error. */
+  readFails: false,
+  /** The server refuses the send. */
+  refuse: false,
   taken: [] as ChatQueuedItem[],
   changed: () => {},
 }
@@ -223,6 +227,7 @@ function OutboxApp() {
   const transport = useMemo<ChatQueueTransport>(() => ({
     list: async () => {
       if (outboxTest.offline) throw new TypeError("Failed to fetch")
+      if (outboxTest.readFails) throw Object.assign(new Error("Queue unavailable"), { status: 503 })
       return { items: outboxTest.taken, queue: { depth: 0, state: "empty" } }
     },
     cancel: async () => { throw new Error("unused") },
@@ -231,6 +236,7 @@ function OutboxApp() {
   }), [])
   const send = async (text: string, options?: SendOptions) => {
     outboxTest.submissions.push({ text, options: options! })
+    if (outboxTest.refuse) throw Object.assign(new Error("RedCompute did not answer"), { status: 502 })
     if (outboxTest.loseAnswer) {
       const now = new Date().toISOString()
       outboxTest.taken = [{ id: "q_server", clientId: options!.idempotencyKey, sessionId: "outbox-test", sequence: 1,

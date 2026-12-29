@@ -188,7 +188,8 @@ export function useMessageQueue({ sessionId, persistQueue = true, isStreaming, d
       const result = admission as RemoteMessageAdmission | null
       store.update(previous => previous.map(item => item.id !== entry.id
         ? item : acknowledgeRemoteMessage(item, result)))
-      await refreshRemoteMessageQueue(sessionId)
+      // The server has the message. A failing read says nothing about the send; the next one brings the list.
+      await refreshRemoteMessageQueue(sessionId).catch(() => {})
     }).catch(async error => {
       try {
         await refreshRemoteMessageQueue(sessionId)

@@ -221,6 +221,46 @@ async function main() {
         results.push({ scenario: `lost-answer-${offline ? "offline" : "online"}`, width, passed: true })
         await lost.close()
       }
+      // The server took the message; only the queue read after it failed. That says nothing about the send.
+      const failed = '[data-slot="queued-message"][data-queue-state="failed"]'
+      const read = await browser.newPage({ viewport: { width, height: 850 } })
+      await read.goto(origin + "?outbox")
+      await read.locator("textarea").first().waitFor()
+      await read.evaluate(() => { outboxTest.readFails = true })
+      await read.locator("textarea").first().fill("sent, read failed")
+      await read.locator("textarea").first().press("Enter")
+      await read.waitForFunction(() => outboxTest.submissions.length === 1)
+      await read.evaluate(() => new Promise(resolve => setTimeout(resolve, 300)))
+      assert.equal(await read.locator(failed).count(), 0, "a sent message is not shown as failed because the queue read failed")
+      assert.equal(await read.getByText("sent, read failed", { exact: true }).count(), 1, "it stays visible as sent")
+      assert.equal(await read.evaluate(() => localStorage.getItem("rb-chat-queue:outbox-test")), null, "it is not kept in the page's store")
+      await read.evaluate(() => { outboxTest.readFails = false; outboxTest.remount() })
+      await read.evaluate(() => new Promise(resolve => setTimeout(resolve, 300)))
+      assert.equal(await read.locator(failed).count(), 0)
+      assert.equal(await read.evaluate(() => outboxTest.submissions.length), 1)
+      results.push({ scenario: "sent-then-read-fails", width, passed: true })
+      await read.close()
+      // The send itself was refused: failed with Retry, whatever the queue read says.
+      for (const readFails of [false, true]) {
+        const refusedSend = await browser.newPage({ viewport: { width, height: 850 } })
+        await refusedSend.goto(origin + "?outbox")
+        await refusedSend.locator("textarea").first().waitFor()
+        await refusedSend.evaluate(value => { outboxTest.refuse = true; outboxTest.readFails = value }, readFails)
+        await refusedSend.locator("textarea").first().fill("not sent")
+        await refusedSend.locator("textarea").first().press("Enter")
+        await refusedSend.locator(failed).getByText("RedCompute did not answer").waitFor()
+        const kept = await refusedSend.evaluate(() => JSON.parse(localStorage.getItem("rb-chat-queue:outbox-test")).items)
+        assert.equal(kept.length, 1)
+        assert.equal(kept[0].deliveryError, "RedCompute did not answer")
+        await refusedSend.evaluate(() => { outboxTest.refuse = false })
+        await refusedSend.locator(failed).getByRole("button", { name: "Retry queued message", exact: true }).click()
+        await refusedSend.waitForFunction(() => outboxTest.submissions.length === 2 && !localStorage.getItem("rb-chat-queue:outbox-test"))
+        await refusedSend.locator(failed).waitFor({ state: "detached", timeout: 5000 })
+        const keys = await refusedSend.evaluate(() => outboxTest.submissions.map(item => item.options.idempotencyKey))
+        assert.equal(keys[0], keys[1], "Retry sends the same message")
+        results.push({ scenario: `send-refused-read-${readFails ? "fails" : "works"}`, width, passed: true })
+        await refusedSend.close()
+      }
       // The page was closed before any answer: the store cannot know, so it asks, and says that it is a re-send.
       const killed = await browser.newPage({ viewport: { width, height: 850 } })
       await killed.addInitScript(() => localStorage.setItem("rb-chat-queue:outbox-test", JSON.stringify({ savedAt: Date.now(),
