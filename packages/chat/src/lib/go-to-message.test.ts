@@ -119,3 +119,18 @@ test("a retry waits while another earlier read is still running", async () => {
   await h.flush()
   assert.equal(h.state.focused.length, 2)
 })
+
+test("a request keeps its alignment while it pages, and may read further back than the default", async () => {
+  const h = harness({ loadedPages: 1, targetPage: 5, totalPages: 10, maxPages: 2 })
+
+  h.controller.go("uid-1", { align: "start", maxPages: 50 })
+  for (let i = 0; i < 4; i++) { h.answer(); await h.flush() }
+  h.answer()
+
+  assert.equal(h.state.missing, 0)
+  assert.equal(h.controller.active, false)
+  assert.ok(h.state.focused.length === 5 && h.state.focused.every(request => (request as { align?: string }).align === "start"))
+
+  h.controller.go("uid-2")
+  assert.equal("align" in h.state.focused.at(-1)!, false)
+})

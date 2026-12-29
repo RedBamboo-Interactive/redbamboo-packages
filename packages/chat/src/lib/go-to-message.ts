@@ -1,3 +1,5 @@
+import type { FocusMessageRequest } from "../types"
+
 /** A bounded search backwards through history for the message an artifact came from. */
 export const GO_TO_MESSAGE_MAX_PAGES = 25
 
@@ -11,16 +13,24 @@ export interface GoToMessageView {
   isLoadingEarlier(): boolean
   /** Reads one earlier page through the same pager that scrolling up uses. */
   loadEarlier(): Promise<void> | void
-  /** Asks the chat to centre the message; its answer arrives through `result`. */
-  focus(request: { uid: string; nonce: number }): void
+  /** Asks the chat to show the message; its answer arrives through `result`. */
+  focus(request: FocusMessageRequest): void
   /** Called once when the message could not be reached, after the bounded search. */
   missing(): void
   /** Called whenever the search starts or ends, for the visible "Loading earlier messages" state. */
   seeking(active: boolean): void
 }
 
+export interface GoToMessageOptions {
+  align?: FocusMessageRequest["align"]
+  /** Pages to read at most. Raise it for a message known to exist, however far back. */
+  maxPages?: number
+}
+
 interface Search {
   uid: string
+  align: FocusMessageRequest["align"]
+  maxPages: number
   pages: number
 }
 
@@ -60,9 +70,9 @@ export class GoToMessageController {
     return this.search !== null
   }
 
-  go(uid: string): void {
+  go(uid: string, { align, maxPages = this.maxPages }: GoToMessageOptions = {}): void {
     this.stopTimer()
-    this.search = { uid, pages: 0 }
+    this.search = { uid, align, maxPages, pages: 0 }
     this.ask()
   }
 
@@ -87,11 +97,11 @@ export class GoToMessageController {
     const search = this.search
     if (!search) return
     this.nonce += 1
-    this.view.focus({ uid: search.uid, nonce: this.nonce })
+    this.view.focus({ uid: search.uid, nonce: this.nonce, ...(search.align ? { align: search.align } : {}) })
   }
 
   private readEarlier(search: Search): void {
-    if (search.pages >= this.maxPages || !this.view.hasEarlier()) {
+    if (search.pages >= search.maxPages || !this.view.hasEarlier()) {
       this.finish()
       this.view.missing()
       return

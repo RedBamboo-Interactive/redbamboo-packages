@@ -120,6 +120,7 @@
     "test": "pnpm locales:check && node -e \"require('@redbamboo/ui/check-ui-copy').checkUiCopy()\" && node --experimental-strip-types --test \"src/**/*.test.ts\"",
     "test:queue-ui": "node tests/queue-presentation/run.cjs",
     "test:part-navigation": "node tests/part-navigation/run.cjs",
+    "test:conversation-timeline": "node tests/conversation-timeline/run.cjs",
     "test:streaming-render": "node tests/streaming-render/run.cjs",
     "test:tool-fields": "node tests/tool-fields/run.cjs",
     "test:background-work": "node tests/background-work/run.cjs",

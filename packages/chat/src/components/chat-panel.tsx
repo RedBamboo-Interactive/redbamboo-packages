@@ -1,7 +1,7 @@
 import { useUiText } from "../localization"
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react"
 import { composerDelivery } from "../lib/composer-delivery"
-import type { ActivityStatusItem, BackgroundTaskInfo, ChatInputPart, ChatPanelProps, ImageAttachment, MessageBlock as MessageBlockType, MessagePart, OutgoingMessageDraft, SendOptions, UploadedAttachment } from "../types"
+import type { ActivityStatusItem, BackgroundTaskInfo, ChatInputPart, ChatPanelProps, FocusMessageRequest, ImageAttachment, MessageBlock as MessageBlockType, MessagePart, OutgoingMessageDraft, SendOptions, UploadedAttachment } from "../types"
 import { useChatStream } from "../hooks/use-chat-stream"
 import { useVoiceInput } from "../hooks/use-voice-input"
 import { useMessageQueue } from "../hooks/use-message-queue"
@@ -30,6 +30,8 @@ import { answerableQuestion, isPermissionQuestion, toolUseIdOf, unanchoredApprov
 import { MorphSpinner } from "./morph-spinner"
 import { FriezeDisclosure } from "./frieze-disclosure"
 import { MediaLightbox } from "./streaming-text"
+import { ConversationTimeline, ConversationTimelineShortcuts, timelineKeyLabel } from "./conversation-timeline"
+import { mergeTimeline, timelineFromMessages, type TimelineItem } from "../lib/conversation-timeline"
 import { findFocusBlockIndex, findFocusRow, pulseMessageHighlight } from "../lib/focus-message"
 import { canOfferRollback, hasErrorPart, restoredDraftText, rollbackMessageEntries, rollbackTargetBefore } from "../lib/conversation-rollback"
 import { RollbackDialog } from "./rollback-dialog"
@@ -45,6 +47,7 @@ const CHUNK = 80
 const CONVERSATION_ENTRANCE_STAGGER_MS = 180
 const NO_APPROVALS: readonly import("../types").PermissionApproval[] = []
 const NO_JOBS: readonly ChatJob[] = []
+const NO_TIMELINE: readonly TimelineItem[] = []
 
 function hasExitPlanPart(block: MessageBlockType): boolean {
   return block.parts.some(p => p.type === "tool_use" && p.toolName === "ExitPlanMode")
@@ -81,7 +84,7 @@ export function ChatPanel(props: ChatPanelProps) {
     isReconnecting = false, providerRetry = null,
     maintenanceStatus, maintenanceStatusUnavailable = false, hasServerSession = Boolean(sessionId),
     hasEarlierMessages = false, onLoadEarlier, isLoadingEarlier = false,
-    focusMessageRequest, onFocusMessageResult,
+    focusMessageRequest, onFocusMessageResult, timeline,
     placeholder, className, header, footer,
     resolveImageSrc, resolveFileLink, resolveEventLink, resolveAgentNote, renderEventDetails, loadTranscriptPayload, getTranscriptPayloadMediaUrl, getTranscriptPayloadDownloadUrl,
     permissionMode, onTogglePlanMode, onExecutePlan,
@@ -407,7 +410,7 @@ export function ChatPanel(props: ChatPanelProps) {
 
   // --- Go to message -------------------------------------------------------
   // A controlled request: widen the render window to the block, release bottom
-  // pinning (so streaming never pulls the viewport back), centre it, pulse it.
+  // pinning (so streaming never pulls the viewport back), place it, pulse it.
   // The window is only ever widened (never slid), exactly like `requestOpen`,
   // and `snapToBottomRef` / `expandAnchorRef` are cleared because a focus is
   // the later intent over any queued snap or anchor restore.
@@ -418,8 +421,9 @@ export function ChatPanel(props: ChatPanelProps) {
   const pendingFocusRef = useRef<{ uid: string; nonce: number; index: number } | null>(null)
   const focusSettleRef = useRef<{ index: number; until: number } | null>(null)
   const focusUidRef = useRef<string | null>(null)
+  const focusAlignRef = useRef<FocusMessageRequest["align"]>("center")
 
-  const centreBlock = useCallback((index: number, highlight: boolean): boolean => {
+  const placeBlock = useCallback((index: number, highlight: boolean): boolean => {
     const scroller = scrollRef.current
     if (!scroller) return false
     // The block may share a rendered row (an activity frieze) with others.
@@ -430,7 +434,7 @@ export function ChatPanel(props: ChatPanelProps) {
     if (!element) return false
     const bounds = scroller.getBoundingClientRect()
     const rect = element.getBoundingClientRect()
-    const delta = rect.height > bounds.height
+    const delta = focusAlignRef.current === "start" || rect.height > bounds.height
       ? rect.top - bounds.top - 16
       : rect.top + rect.height / 2 - (bounds.top + bounds.height / 2)
     scroller.scrollTop += delta
@@ -448,6 +452,7 @@ export function ChatPanel(props: ChatPanelProps) {
 
     const { uid, nonce } = focusMessageRequest
     focusUidRef.current = uid
+    focusAlignRef.current = focusMessageRequest.align ?? "center"
     const index = findFocusBlockIndex(messagesRef.current, uid)
     if (index < 0) {
       focusResultRef.current?.({ uid, nonce, found: false })
@@ -462,10 +467,10 @@ export function ChatPanel(props: ChatPanelProps) {
       setStartIndex(index)
       return
     }
-    centreBlock(index, true)
+    placeBlock(index, true)
     focusSettleRef.current = { index, until: Date.now() + 600 }
     focusResultRef.current?.({ uid, nonce, found: true })
-  }, [focusMessageRequest, centreBlock])
+  }, [focusMessageRequest, placeBlock])
 
   // The widened window has rendered: now the block exists in the DOM.
   useLayoutEffect(() => {
@@ -473,10 +478,10 @@ export function ChatPanel(props: ChatPanelProps) {
     if (!pending || pending.index < startIndex) return
     pendingFocusRef.current = null
     shouldAutoScroll.current = false
-    centreBlock(pending.index, true)
+    placeBlock(pending.index, true)
     focusSettleRef.current = { index: pending.index, until: Date.now() + 600 }
     focusResultRef.current?.({ uid: pending.uid, nonce: pending.nonce, found: true })
-  }, [startIndex, centreBlock])
+  }, [startIndex, placeBlock])
 
   const lastAssistantIndex = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -548,17 +553,17 @@ export function ChatPanel(props: ChatPanelProps) {
     const observer = new ResizeObserver(() => {
       scrollToEnd()
       // Late layout (images, markdown) above a freshly focused block moves it;
-      // keep it centred for a moment, until the user scrolls away.
+      // keep it in place for a moment, until the user scrolls away.
       const settle = focusSettleRef.current
       if (settle && !shouldAutoScroll.current) {
         if (Date.now() > settle.until) focusSettleRef.current = null
-        else centreBlock(settle.index, false)
+        else placeBlock(settle.index, false)
       }
     })
     observer.observe(content)
     if (scroller) observer.observe(scroller)
     return () => observer.disconnect()
-  }, [scrollToEnd, centreBlock])
+  }, [scrollToEnd, placeBlock])
 
   // A reader scrolled up keeps their place while a job card above them appears, grows or
   // shrinks. Browsers' own scroll anchoring doesn't hold here (and Safari has none), so the
@@ -616,6 +621,13 @@ export function ChatPanel(props: ChatPanelProps) {
       scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
     }
   }, [])
+
+  const hasTimeline = !!timeline
+  const timelineOutline = timeline?.outline
+  const timelineItems = useMemo(
+    () => hasTimeline ? mergeTimeline(timelineOutline ?? null, timelineFromMessages(messages)) : NO_TIMELINE,
+    [hasTimeline, messages, timelineOutline],
+  )
 
   const defaultVoiceAction = !speechBackend ? null : (
     { value, hasImages }: { value: string; hasImages: boolean },
@@ -992,6 +1004,10 @@ export function ChatPanel(props: ChatPanelProps) {
           growth and the mobile keyboard can all resize it independently. */}
       <div className="relative flex-1 min-h-0">
         <div ref={scrollRef} onScroll={handleScroll} className="h-full overflow-y-auto overflow-x-hidden py-3">
+          {timeline?.visible && messages.length > 0 && (
+            <ConversationTimeline key={sessionKey} items={timelineItems} scrollerRef={scrollRef} contentRef={contentRef}
+              onGoTo={timeline.onGoToMessage} resolveImageSrc={resolveImageSrc} />
+          )}
           {/* Desktop message actions sit in the gutters beside the transcript. */}
           <div ref={contentRef} className="max-w-3xl mx-auto px-4 md:px-8 min-w-0">
             {(startIndex > 0 || hasEarlierMessages) && (
@@ -1125,13 +1141,22 @@ export function ChatPanel(props: ChatPanelProps) {
           </div>
         </div>
 
+        {timeline?.shortcutGroup && (
+          <ConversationTimelineShortcuts group={timeline.shortcutGroup} items={timelineItems} scrollerRef={scrollRef}
+            onGoTo={timeline.onGoToMessage} onEnd={scrollToBottom} />
+        )}
+        {/* In the free margin right of the text, never over it. */}
         {showScrollBtn && (
           <button
+            type="button"
+            data-slot="scroll-to-bottom"
+            onMouseDown={event => event.preventDefault()}
             onClick={scrollToBottom}
-            className="absolute bottom-3 right-4 z-10 w-8 h-8 rounded-full bg-overlay-10 hover:bg-overlay-20 flex items-center justify-center transition-colors shadow-lg border border-border-subtle"
-            title={uiText("scrollToBottom")}
+            className="absolute bottom-0 right-0 z-10 flex h-11 w-6 cursor-pointer items-center justify-end rounded-md pr-0.5 text-text-muted outline-none transition-colors hover:text-contrast focus-visible:ring-2 focus-visible:ring-ring md:bottom-2 md:right-1 md:size-7 md:justify-center md:pr-0 md:hover:bg-overlay-6"
+            aria-label={uiText("scrollToBottom")}
+            title={timeline?.shortcutGroup ? uiText("scrollToBottomKey", { shortcut: timelineKeyLabel("down") }) : uiText("scrollToBottom")}
           >
-            <i className="ph-bold ph-arrow-down text-xs" />
+            <i aria-hidden="true" className={`ph-bold ph-arrow-down text-xs md:text-sm ${isStreaming ? "text-status-live" : ""}`} />
           </button>
         )}
       </div>

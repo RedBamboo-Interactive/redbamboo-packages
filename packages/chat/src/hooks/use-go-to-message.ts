@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { FocusMessageRequest, FocusMessageResult } from "../types"
-import { GoToMessageController } from "../lib/go-to-message"
+import { GoToMessageController, type GoToMessageOptions } from "../lib/go-to-message"
 
 export interface UseGoToMessageOptions {
   /** The open conversation; changing it cancels a search. */
@@ -16,8 +16,8 @@ export interface UseGoToMessageOptions {
 }
 
 export interface GoToMessage {
-  /** Centre a message, paging earlier history in while it is not loaded. */
-  go: (uid: string) => void
+  /** Show a message (centred unless told otherwise), paging earlier history in while it is not loaded. */
+  go: (uid: string, options?: GoToMessageOptions) => void
   /** Pass to ChatPanel's `focusMessageRequest`. */
   focusRequest: FocusMessageRequest | null
   /** Pass to ChatPanel's `onFocusMessageResult`. */
@@ -48,7 +48,7 @@ export function useGoToMessage(options: UseGoToMessageOptions): GoToMessage {
     setFocusRequest(null)
   }, [options.conversationId, controller])
   useEffect(() => () => controller.cancel(), [controller])
-  const go = useCallback((uid: string) => controller.go(uid), [controller])
+  const go = useCallback((uid: string, options?: GoToMessageOptions) => controller.go(uid, options), [controller])
   const onFocusMessageResult = useCallback((result: FocusMessageResult) => controller.result(result), [controller])
   return { go, focusRequest, onFocusMessageResult, seeking }
 }

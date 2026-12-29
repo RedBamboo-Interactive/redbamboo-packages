@@ -1,12 +1,15 @@
 import type { ContextMenuEntry } from "@redbamboo/ui"
 import type { EventQueueStatus } from "./components/event-queue-status"
+import type { TimelineItem } from "./lib/conversation-timeline"
 
 export interface FocusMessageRequest {
   uid: string
   nonce: number
+  /** Where the message lands in the view: its middle (default), or its top to read on from there. */
+  align?: "center" | "start"
 }
 
-export interface FocusMessageResult extends FocusMessageRequest {
+export interface FocusMessageResult extends Omit<FocusMessageRequest, "align"> {
   found: boolean
 }
 
@@ -1215,6 +1218,17 @@ export interface ConversationRollback {
   request: (messageUid: string) => Promise<{ restoredText?: string | null }>
 }
 
+export interface ConversationTimelineOptions {
+  /** The whole conversation as the server knows it; without it the timeline covers the loaded messages. */
+  outline?: readonly TimelineItem[] | null
+  /** Draw the marks. The keys work either way. */
+  visible: boolean
+  /** Command palette group; the keys belong to one chat at a time, so pass it for the active one only. */
+  shortcutGroup?: string
+  /** Bring this message to the top of the view, reading earlier history when it is not loaded. */
+  onGoToMessage: (uid: string) => void
+}
+
 export interface ChatPanelProps extends ToolDetailProps {
   /** The active execution node, only while Compute reports it offline. */
   offlineSessionNode?: import("./hooks/use-offline-session-nodes").OfflineSessionNode | null
@@ -1342,6 +1356,8 @@ export interface ChatPanelProps extends ToolDetailProps {
    */
   focusMessageRequest?: FocusMessageRequest | null
   onFocusMessageResult?: (result: FocusMessageResult) => void
+  /** The person's own messages in the right margin, and the keys that step through them. */
+  timeline?: ConversationTimelineOptions
   placeholder?: string
   className?: string
   header?: React.ReactNode
