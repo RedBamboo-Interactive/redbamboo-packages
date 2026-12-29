@@ -67,21 +67,7 @@ export { useInstallPrompt } from "./use-install-prompt"
 export { AboutDialog } from "./about-dialog"
 export type { AboutApp, AboutDialogProps } from "./about-dialog"
 
-export {
-  FeedbackDialog,
-  collectSystemInfo
-} from "./feedback-dialog"
-export type {
-  FeedbackCategory,
-  FeedbackContext,
-  FeedbackDestination,
-  FeedbackSubmission,
-  FeedbackResult,
-  SystemInfo
-} from "./feedback-types"
-export type { FeedbackDialogProps } from "./feedback-dialog"
-
-export { submitExternalFeedback } from "./submit-feedback"
+export { describeBrowser } from "./describe-browser"
 
 export { AppHeader, AppHeaderBrand } from "./app-header"
 export type { AppHeaderProps, AppHeaderBrandProps } from "./app-header"

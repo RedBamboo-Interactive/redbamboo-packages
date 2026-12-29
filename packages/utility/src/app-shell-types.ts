@@ -1,9 +1,4 @@
 import type { ReactNode } from "react"
-import type {
-  FeedbackDestination,
-  FeedbackSubmission,
-  FeedbackResult,
-} from "./feedback-types"
 import type { SwitcherApp } from "./app-switcher"
 
 export interface AppShellBrand {
@@ -51,11 +46,6 @@ export interface AppShellConfig {
   links?: AppShellLink[]
 
   share?: AppShellShare
-
-  /** Publisher-owned public inbox used for external product feedback. */
-  feedback?: FeedbackDestination
-  onFeedbackSubmit?: (submission: FeedbackSubmission) => Promise<FeedbackResult>
-  feedbackMetadata?: Record<string, string>
 }
 
 export interface AppShellProps {
@@ -67,6 +57,8 @@ export interface AppShellProps {
   /** Content rendered after the breadcrumb and before the global menu. */
   headerActions?: ReactNode
   menuItems?: ReactNode
+  /** Menu items shown right after the links, such as Report a Bug. */
+  helpItems?: ReactNode
   children: ReactNode
   className?: string
   /**

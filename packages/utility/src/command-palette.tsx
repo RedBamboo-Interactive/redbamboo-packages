@@ -204,7 +204,7 @@ export function CommandPalette({
         className="max-w-lg overflow-hidden"
         onKeyDown={onKeyDown}
       >
-        {/* Header — matches About/Feedback pattern */}
+        {/* Header — matches the About dialog */}
         <DialogHeader>
           <div className="flex items-center gap-3">
             <div className="flex size-10 items-center justify-center rounded-lg bg-primary-a10">

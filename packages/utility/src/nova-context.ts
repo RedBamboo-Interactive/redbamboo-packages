@@ -60,7 +60,9 @@ export function scrapeDOMContext(sourceDocument: Document = document): Record<st
     }))
   if (selectedEntities.length > 0) ctx.selectedEntities = selectedEntities
 
-  const heading = sourceDocument.querySelector<HTMLElement>("h1, h2")
+  // Like the screenshot, this is about the page and not a menu or dialog over it.
+  const heading = Array.from(sourceDocument.querySelectorAll<HTMLElement>("h1, h2"))
+    .find(el => !el.closest("[data-base-ui-portal], [data-radix-portal]"))
   if (heading) ctx.heading = heading.textContent?.trim() || undefined
 
   return ctx

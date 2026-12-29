@@ -14,6 +14,10 @@
       "default": "./src/index.ts"
     },
     "./styles.css": "./src/chat.css",
+    "./approval-card": {
+      "types": "./src/components/approval-card.tsx",
+      "default": "./src/components/approval-card.tsx"
+    },
     "./event-parts": {
       "types": "./src/lib/event-parts.ts",
       "default": "./src/lib/event-parts.ts"

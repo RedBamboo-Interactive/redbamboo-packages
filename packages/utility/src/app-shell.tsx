@@ -197,6 +197,7 @@ function AppShellInner({
   breadcrumb,
   headerActions,
   menuItems,
+  helpItems,
   children,
   className,
   switcherApps,
@@ -339,6 +340,7 @@ function AppShellInner({
                     </DropdownMenuShortcut>
                   </DropdownMenuItem>
                 ))}
+                {helpItems}
                 <DropdownMenuItem onClick={openCommandPalette}>
                   <i className="ph-bold ph-terminal size-4 text-center" />
                   {uiText("commandPalette")}
