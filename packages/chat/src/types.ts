@@ -564,6 +564,11 @@ export interface SessionConfigOption {
   icon?: string
   iconSvgPath?: string
   aliases?: string[]
+  /**
+   * On a provider option: the model each quality tier runs on it (tier slug to model label), as the
+   * provider list has it. A digest menu offers these even when the digest has no entry for them.
+   */
+  tierModels?: Readonly<Record<string, string>>
 }
 
 /** Display identity of an Agent that sent a message or event. */

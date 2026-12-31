@@ -105,8 +105,10 @@ export type ModelDigestMenuMode = "provider" | "tier"
 /** One row of a digest picker: an option and the cells drawn for it. */
 export interface ModelDigestRow {
   option: SessionConfigOption
-  /** Null when this provider has no mode for the tier (or this tier no mode on the provider). */
+  /** Null when the digest has nothing on this provider and tier. */
   entry: ModelDigestEntry | null
+  /** The model the row runs: the digest's, else the provider option's own. Null when the tier has none on the provider. */
+  model: string | null
   rank: string
   score: string
   /** A local runtime: both prices read Free (`api` and `plan` are then empty). */
@@ -137,6 +139,24 @@ export function digestCoversMenu({ mode, entries, provider, qualityTier, provide
 }
 
 /**
+ * A provider option's `tierModels`, from RedCompute's provider list: each quality tier's model there,
+ * named as the provider names it. An older RedCompute only has the tiers of local agents, in `profile`.
+ */
+export function providerTierModels({ modes, profile, models }: {
+  modes?: Readonly<Record<string, string>>
+  profile?: { modes?: Readonly<Record<string, string>> } | null
+  models?: readonly { id: string; name?: string }[]
+}): Record<string, string> {
+  return Object.fromEntries(Object.entries(modes ?? profile?.modes ?? {})
+    .map(([tier, model]) => [tier, models?.find(candidate => candidate.id === model)?.name || model]))
+}
+
+/** The model a provider option runs for a tier, by the tier's value or one of its aliases. */
+function tierModel(provider: SessionConfigOption | undefined, tier: Pick<SessionConfigOption, "value" | "aliases">): string | null {
+  return Object.entries(provider?.tierModels ?? {}).find(([slug, model]) => model && optionMatches(tier, slug))?.[1] ?? null
+}
+
+/**
  * Picker rows. `provider` mode compares one tier across the options (providers); `tier` mode
  * compares the options (tiers) on one provider. A local runtime is `free`. No row is singled out:
  * the numbers are approximations and the best ones often sit within each other's range.
@@ -158,11 +178,16 @@ export function deriveModelDigestRows({ mode, entries, options, provider, qualit
   const relevant = fixed == null ? [] : entries.filter(entry => mode === "provider"
     ? sameDigestSlug(qualityTierOptions, fixed, entry.qualityTier)
     : sameDigestSlug(providerOptions, fixed, entry.provider))
+  const fixedOption = fixed == null ? undefined
+    : (mode === "provider" ? qualityTierOptions : providerOptions)?.find(option => optionMatches(option, fixed))
   return options.map(option => {
     const entry = relevant.find(candidate => optionMatches(option, mode === "provider" ? candidate.provider : candidate.qualityTier)) ?? null
     return {
       option,
       entry,
+      model: entry?.modelLabel ?? (mode === "provider"
+        ? fixed == null ? null : tierModel(option, fixedOption ?? { value: fixed })
+        : tierModel(fixedOption, option)),
       rank: formatDigestRank(entry?.benchmark?.rank),
       score: formatDigestScore(entry?.benchmark?.score),
       free: !!entry?.local,

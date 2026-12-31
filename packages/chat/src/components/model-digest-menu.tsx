@@ -25,7 +25,10 @@ export interface ModelDigestMenuProps {
   /** The selected row's option value: a provider in `provider` mode, a tier in `tier` mode. */
   value: string
   onValueChange?: (value: string) => void
-  /** Disables a row the host can't switch to. A row with no model for it is always disabled. */
+  /**
+   * Disables a row the host can't switch to. A row with no model for it is always disabled; one the
+   * digest doesn't know, but whose provider option names its model (`tierModels`), is not.
+   */
   optionDisabled?: (option: SessionConfigOption) => boolean
   className?: string
 }
@@ -116,7 +119,7 @@ export function ModelDigestMenu({
       }}>
         {rows.map(row => (
           <DigestMenuRow key={row.option.value} row={row} mode={mode} columns={columns} tierLabel={tierLabel}
-            disabled={!row.entry || !!optionDisabled?.(row.option)} />
+            disabled={!row.model || !!optionDisabled?.(row.option)} />
         ))}
       </DropdownMenuRadioGroup>
       <div data-slot="model-digest-footer"
@@ -137,8 +140,8 @@ function DigestMenuRow({ row, mode, columns, tierLabel, disabled }: {
 }) {
   const { t } = useUiText()
   const { option, entry } = row
-  const model = entry
-    ? entry.local ? t("digest.localModel", { model: entry.modelLabel }) : entry.modelLabel
+  const model = row.model
+    ? row.free ? t("digest.localModel", { model: row.model }) : row.model
     : mode === "provider" ? t("digest.noTierModel", { tier: tierLabel }) : t("digest.noModel")
   const muted = "text-text-muted"
   return (
@@ -148,27 +151,27 @@ function DigestMenuRow({ row, mode, columns, tierLabel, disabled }: {
       <DigestOptionIcon option={option} />
       <span className="truncate">{option.label}</span>
       <span className="truncate text-xs text-text-muted @max-[35rem]:col-start-2 @max-[35rem]:row-start-2" title={model}>{model}</span>
-      {entry && (
+      {row.model && (
         <>
           <span data-slot="model-digest-rank" className={cn("text-right text-xs tabular-nums",
-            !entry.benchmark && muted)}>{row.rank}</span>
+            !entry?.benchmark && muted)}>{row.rank}</span>
           <span data-slot="model-digest-score" className="text-right text-xs tabular-nums text-text-muted">{row.score}</span>
           <span data-slot="model-digest-api" className={cn("truncate text-right text-xs tabular-nums text-text-muted", WIDE)}>
             {row.free ? t("digest.free") : row.api}
           </span>
           <span data-slot="model-digest-plan" className={cn("truncate text-right text-xs tabular-nums", WIDE,
-            row.free || !entry.plan?.effective ? muted : "text-foreground")}>
+            row.free || !entry?.plan?.effective ? muted : "text-foreground")}>
             {row.free ? t("digest.free") : row.plan}
           </span>
           <span data-slot="model-digest-cost" className="text-right text-xs tabular-nums @min-[35rem]:hidden">
-            {row.free ? t("digest.free") : entry.plan?.effective ? row.plan : row.api}
+            {row.free ? t("digest.free") : entry?.plan?.effective ? row.plan : row.api}
           </span>
-          {!row.free && (entry.plan?.effective || entry.price) && (
+          {entry && !row.free && (entry.plan?.effective || entry.price) && (
             <span className="col-start-5 row-start-2 truncate text-right text-[10px] text-text-muted @min-[35rem]:hidden">
               {entry.plan?.effective ? entry.plan.label : t("digest.apiKey")}
             </span>
           )}
-          {entry.benchmark?.baseModel && (
+          {entry?.benchmark?.baseModel && (
             <span data-slot="model-digest-base" title={entry.benchmark.baseModel}
               className="col-span-2 col-start-4 row-start-2 text-right text-[10px] leading-tight text-text-muted @max-[35rem]:col-start-3">
               {t("digest.baseModel")}

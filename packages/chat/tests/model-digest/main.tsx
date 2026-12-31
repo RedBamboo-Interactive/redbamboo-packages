@@ -84,11 +84,18 @@ const inferenceSettingsClient: SessionInferenceSettingsClient = {
   },
 }
 
+// ACP agents an extension brought, as the provider list describes them: the digest doesn't know them.
+const EXTENSION_OPTIONS = params.has("agents") ? [
+  { value: "deep-only", label: "Deep only", icon: "ph-bold ph-waveform", tierModels: { deep: "Devstral" } },
+  { value: "switched-off", label: "Switched off", icon: "ph-bold ph-waveform", tierModels: {} },
+] : []
+const MENU_PROVIDERS = [...DIGEST_PROVIDER_OPTIONS, ...EXTENSION_OPTIONS]
+
 function MenuFixture({ mode }: { mode: "provider" | "tier" }) {
   const [provider, setProvider] = useState(params.get("provider") ?? "claude-code")
   const [tier, setTier] = useState("deep")
   const triggerOption = mode === "provider"
-    ? DIGEST_PROVIDER_OPTIONS.find(option => option.value === provider)!
+    ? MENU_PROVIDERS.find(option => option.value === provider)!
     : DIGEST_TIER_OPTIONS.find(option => option.value === tier)!
   return (
     <div className="flex min-h-svh items-end p-8">
@@ -101,7 +108,7 @@ function MenuFixture({ mode }: { mode: "provider" | "tier" }) {
         <DropdownMenuContent side="top" align="start" aria-label={mode === "provider" ? "Provider" : "Quality"}
           className="w-[600px] max-w-[var(--available-width)]">
           <ModelDigestMenu mode={mode} entries={DIGEST.entries} sources={DIGEST.sources}
-            providerOptions={DIGEST_PROVIDER_OPTIONS} qualityTierOptions={DIGEST_TIER_OPTIONS}
+            providerOptions={MENU_PROVIDERS} qualityTierOptions={DIGEST_TIER_OPTIONS}
             qualityTier={tier} provider={provider} value={mode === "provider" ? provider : tier}
             onValueChange={value => {
               window.__selected.push(value)

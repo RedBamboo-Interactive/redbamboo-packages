@@ -158,6 +158,7 @@ export {
   DIGEST_NONE,
   deriveModelDigestRows,
   digestCoversMenu,
+  providerTierModels,
   findCurrentDigestEntry,
   formatDigestInterval,
   formatDigestPrice,

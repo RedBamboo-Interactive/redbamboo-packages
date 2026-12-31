@@ -12,6 +12,7 @@ import {
   formatDigestScore,
   sameDigestSlug,
   digestCoversMenu,
+  providerTierModels,
 } from "./model-digest.ts"
 import { DIGEST, DIGEST_ENTRIES, DIGEST_PROVIDER_OPTIONS, DIGEST_TIER_OPTIONS, OPUS_DEEP } from "./__fixtures__/model-digest.ts"
 
@@ -95,6 +96,41 @@ test("tier rows: every tier on one provider", () => {
   // A tier with no mode on the provider is a row without an entry.
   const opencode = deriveModelDigestRows({ mode: "tier", entries: DIGEST_ENTRIES, options: DIGEST_TIER_OPTIONS, provider: "opencode" })
   assert.deepEqual(opencode.map(row => !!row.entry), [false, true, false, false])
+})
+
+test("a provider's own model is offered when the digest doesn't know it, with no numbers", () => {
+  const vibe = { value: "mistral-vibe", label: "Mistral Vibe", tierModels: { deep: "Devstral" } }
+  const several = { value: "several", label: "Several", tierModels: { fast: "Small", Deep: "Devstral" } }
+  const off = { value: "off", label: "Switched off", tierModels: {} }
+  const providerOptions = [...DIGEST_PROVIDER_OPTIONS, vibe, several, off]
+  const base = { entries: DIGEST_ENTRIES, providerOptions, qualityTierOptions: DIGEST_TIER_OPTIONS }
+  const onTier = (qualityTier: string) => Object.fromEntries(deriveModelDigestRows({
+    ...base, mode: "provider", options: providerOptions, qualityTier,
+  }).map(row => [row.option.value, row]))
+  const deep = onTier("deep")
+  for (const { value } of [vibe, several]) {
+    const { entry, model, rank, score, free, api, plan } = deep[value]
+    assert.deepEqual({ entry, model, rank, score, free, api, plan },
+      { entry: null, model: "Devstral", rank: "–", score: "–", free: false, api: "–", plan: "–" })
+  }
+  assert.equal(deep.off.model, null)
+  assert.equal(deep.opencode.model, null)
+  // The digest's own label stays first.
+  assert.equal(deep["claude-code"].model, OPUS_DEEP.modelLabel)
+  assert.deepEqual([onTier("fast")["mistral-vibe"].model, onTier("fast").several.model], [null, "Small"])
+
+  const tiers = (provider: string) => deriveModelDigestRows({ ...base, mode: "tier", options: DIGEST_TIER_OPTIONS, provider }).map(row => row.model)
+  assert.deepEqual(tiers("mistral-vibe"), [null, null, "Devstral", null])
+  assert.deepEqual(tiers("several"), ["Small", null, "Devstral", null])
+})
+
+test("a provider's tier models are named from its list, or from an older list's profile", () => {
+  const models = [{ id: "devstral-2", name: "Devstral" }, { id: "bare", name: "" }]
+  assert.deepEqual(providerTierModels({ modes: { deep: "devstral-2", fast: "bare", standard: "gone" }, models }),
+    { deep: "Devstral", fast: "bare", standard: "gone" })
+  assert.deepEqual(providerTierModels({ profile: { modes: { deep: "devstral-2" } }, models }), { deep: "Devstral" })
+  assert.deepEqual(providerTierModels({ modes: {}, profile: { modes: { deep: "devstral-2" } }, models }), {})
+  assert.deepEqual(providerTierModels({}), {})
 })
 
 test("rows match the fixed side through aliases and ignore case", () => {

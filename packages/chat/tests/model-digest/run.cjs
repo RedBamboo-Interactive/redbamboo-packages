@@ -61,6 +61,25 @@ async function main() {
       return value
     })
 
+    // ── An agent the digest doesn't know: offered on its own model, with nothing invented ──
+    {
+      const { page, errors, close } = await open("view=provider&agents")
+      await page.locator('[data-slot="fixture-trigger"]').click()
+      const row = value => page.getByRole("menu").locator(`[data-slot="model-digest-row"][data-value="${value}"]`)
+      await row("deep-only").waitFor()
+      assert.equal(await text(row("switched-off")), "Switched off No Deep model")
+      assert.equal(await row("switched-off").getAttribute("aria-disabled"), "true")
+      assert.equal(await text(row("deep-only")), "Deep only Devstral – – – –")
+      await shot(page.getByRole("menu"), "extension-agents")
+      await row("deep-only").click()
+      assert.deepEqual(await page.evaluate(() => window.__selected), ["deep-only"])
+      await page.locator('[data-slot="fixture-trigger"]').click()
+      assert.equal(await row("deep-only").getAttribute("aria-checked"), "true")
+      assert.deepEqual(errors, [])
+      check("an agent the digest doesn't know is picked on its own model; one without a model stays grey")
+      await close()
+    }
+
     // ── v2-a: the provider menu, Deep on every provider ──
     {
       const { page, errors, close } = await open("view=provider")
