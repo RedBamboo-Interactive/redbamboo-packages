@@ -9,6 +9,7 @@ import {
   getContextTarget,
   isTouchGestureOwned,
   normalizeContextMenuEntries,
+  mediaFileName,
   registerBuiltinContextMenuProviders,
   registerContextMenuProvider,
   registerContextTarget,
@@ -214,6 +215,23 @@ test("run contexts carry the pressed element, null by default", () => {
   const base = { target: el("div"), surface: "context-menu", document: {}, window: fakeWindow }
   assert.equal(createContextMenuRunContext(base).origin, null)
   assert.equal(createContextMenuRunContext({ ...base, origin: pressed }).origin, pressed)
+})
+
+test("saved media takes its declared name, and its extension from the address", () => {
+  const src = "http://127.0.0.1:18804/api/assets/3f2a.mp3"
+  const saved = (attributes) => {
+    const row = el("tr", { "data-context-media": "audio", "data-context-media-src": src, ...attributes })
+    const section = buildContextMenuSections({ path: [row], ctx }).find((item) => item.kind === "audio")
+    const anchor = { click() {}, remove() {} }
+    const document = { createElement: () => anchor, body: { appendChild() {} } }
+    section.entries.find((item) => item.id === "audio-save").run({ ...ctx(row), document })
+    return anchor.download
+  }
+  assert.equal(saved({ "data-context-media-name": "Piano du menu" }), "Piano du menu.mp3")
+  assert.equal(saved({}), "3f2a.mp3")
+  assert.equal(mediaFileName(src, 'Forêt: "nuit" / 2?'), "Forêt nuit 2.mp3")
+  assert.equal(mediaFileName(src, "take 1.MP3"), "take 1.MP3")
+  assert.equal(mediaFileName(src, " ... "), "3f2a.mp3")
 })
 
 test("declared media beats the thumbnail pixels pressed", () => {

@@ -322,6 +322,8 @@ export interface MediaSubject {
   element: Element
   kind: "image" | "video" | "audio"
   src: string
+  /** What the media is called; names the saved file. Without it the address does. */
+  name?: string
 }
 
 /**
@@ -430,7 +432,8 @@ const MEDIA_KINDS: readonly MediaSubject["kind"][] = ["image", "video", "audio"]
 /**
  * An element that stands for media it does not render directly, such as a
  * thumbnail button that opens the full image, a video poster or an attachment
- * card: `data-context-media="image|video|audio"` plus `data-context-media-src`.
+ * card: `data-context-media="image|video|audio"` plus `data-context-media-src`,
+ * and an optional `data-context-media-name` for the saved file.
  */
 function declaredMediaOf(element: Element): MediaSubject | null {
   const kind = element.getAttribute("data-context-media") as MediaSubject["kind"] | null
@@ -443,7 +446,8 @@ function declaredMediaOf(element: Element): MediaSubject | null {
   } catch {
     // Keep the attribute as written.
   }
-  return { element, kind, src: absolute }
+  const name = element.getAttribute("data-context-media-name")?.trim()
+  return name ? { element, kind, src: absolute, name } : { element, kind, src: absolute }
 }
 
 function mediaOf(element: Element): MediaSubject | null {
@@ -634,10 +638,20 @@ export function fileNameFromUrl(url: string): string {
   }
 }
 
-export function downloadUrl(url: string, ownerDocument: Document): void {
+/** A file name for media called `name`, with the extension of its address. */
+export function mediaFileName(url: string, name?: string): string {
+  const own = fileNameFromUrl(url)
+  // Characters Windows refuses in a file name, and the dots and spaces it drops at the end.
+  const base = name?.replace(/[<>:"/\\|?*\p{Cc}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 120).replace(/[. ]+$/, "")
+  if (!base) return own
+  const extension = /\.[a-z0-9]{1,5}$/i.exec(own)?.[0] ?? ""
+  return base.toLowerCase().endsWith(extension.toLowerCase()) ? base : base + extension
+}
+
+export function downloadUrl(url: string, ownerDocument: Document, fileName = fileNameFromUrl(url)): void {
   const anchor = ownerDocument.createElement("a")
   anchor.href = url
-  anchor.download = fileNameFromUrl(url)
+  anchor.download = fileName
   // A cross-origin URL ignores `download`; a new tab keeps the app in place.
   anchor.target = "_blank"
   anchor.rel = "noopener"
@@ -726,7 +740,7 @@ function mediaProvider(kind: MediaSubject["kind"]): ContextMenuProvider<MediaSub
       const noun = MEDIA_NOUN[media.kind]
       const items: ContextMenuItem[] = [
         { id: `${kind}-open`, label: `Open ${noun} in new tab`, icon: "ph-bold ph-arrow-square-out", run: (run) => openInNewTab(media.src, run.window) },
-        { id: `${kind}-save`, label: `Save ${noun}`, icon: "ph-bold ph-download-simple", run: (run) => downloadUrl(media.src, run.document) },
+        { id: `${kind}-save`, label: `Save ${noun}`, icon: "ph-bold ph-download-simple", run: (run) => downloadUrl(media.src, run.document, mediaFileName(media.src, media.name)) },
       ]
       if (kind === "image" && ctx.window.isSecureContext) {
         items.push({ id: "image-copy", label: "Copy image", icon: "ph-bold ph-copy", run: (run) => { void copyImageToClipboard(media.src, run.window) } })
