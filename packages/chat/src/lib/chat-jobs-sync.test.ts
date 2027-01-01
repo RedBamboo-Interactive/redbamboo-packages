@@ -127,6 +127,10 @@ test("an unknown job that may be ours triggers a short discovery list; others an
   assert.equal(lists.length, 2, "two frames, one discovery")
   assert.ok(Date.parse(lists[1].slice(5)) >= Date.parse("2026-11-16T13:58:00Z"), "discovery reads from the last list on, not the whole window")
   assert.deepEqual(latest().map(record => record.id), ["new"])
+  store.set("line", job("line", "2026-11-16T14:00:07Z", { capability: "tts" }))
+  sync.frame("job.created", { id: "line", capabilitySlug: "tts", discussion: "d1" })
+  await time.advance(1000)
+  assert.deepEqual(latest().map(record => record.id), ["new", "line"], "a voice line appears while it is made")
   sync.dispose()
 })
 

@@ -37,7 +37,7 @@ async function main() {
   try {
     await server.listen()
     const origin = server.resolvedUrls.local[0]
-    browser = await chromium.launch({ headless: true })
+    browser = await chromium.launch({ headless: true, args: ["--mute-audio"] })
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 })
       const errors = []
@@ -122,7 +122,7 @@ async function main() {
       const oldest = await page.evaluate(() => window.__jobs.ts(0))
       equal(listCalls[0], `list ${oldest}`, "bounded by the oldest loaded message")
       equal(await page.$$eval('[data-slot="job-twin"]', nodes => nodes.map(node => node.getAttribute("data-job-id"))), ["early", "covers", "theme"],
-        "exclusions: ai-session, tts and a sub-2 s success get no twin")
+        "exclusions: ai-session, a lone unnamed voice line and a sub-2 s success get no twin")
       equal(await rowsSnapshot(), offRows, "transcript purity: the same rows in the same order")
       check(await page.$$eval("[data-message-uid]", nodes => nodes.every(node => node.__jobFixtureMark === true)), "no row was remounted")
       await settle()
@@ -449,6 +449,64 @@ async function main() {
       equal(strip(await contentHtml()).replace(/<div data-slot="activity-status-row".*$/s, ""),
         strip(offHtml).replace(/<div data-slot="activity-status-row".*$/s, ""), "absent jobs: the same transcript markup as before")
       check(await page.$$eval("[data-message-uid]", nodes => nodes.filter(node => node.__jobFixtureMark).length) > 0, "rows survived the whole run")
+
+      // ── Voice lines: one marker for the batch, filling as they finish; the list plays them ──
+      await page.goto(origin)
+      await page.waitForFunction(() => !!window.__jobs)
+      await icons()
+      await page.evaluate(() => {
+        const { ts, launch } = window.__jobs
+        // Two seconds of silence.
+        const bytes = new Uint8Array(44 + 16000).fill(128)
+        const view = new DataView(bytes.buffer)
+        const word = (at, text) => [...text].forEach((c, i) => { bytes[at + i] = c.charCodeAt(0) })
+        word(0, "RIFF"); view.setUint32(4, 36 + 16000, true); word(8, "WAVEfmt "); view.setUint32(16, 16, true)
+        view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 8000, true); view.setUint32(28, 8000, true)
+        view.setUint16(32, 1, true); view.setUint16(34, 8, true); word(36, "data"); view.setUint32(40, 16000, true)
+        const url = `data:audio/wav;base64,${btoa(String.fromCharCode(...bytes.subarray(0, 8000)) + String.fromCharCode(...bytes.subarray(8000)))}`
+        const texts = ["The door was open when we got there.", "Nobody had been home for a week, and the lamp in the hall was still on.", "Did you hear that?", "Upstairs. Slowly."]
+        window.__line = (index, status, extra = {}) => ({
+          id: `line-${index}`, capability: "tts", providerName: "Studio voice", name: `scene 2 line ${index + 1}`, prompt: texts[index], status,
+          queuedAt: ts(launch + 2 + index), startedAt: ts(launch + 2 + index),
+          ...(status === "Completed" ? { completedAt: ts(launch + 3 + index), durationMs: 900, outputs: [{ url, contentType: "audio/wav" }] } : {}), ...extra,
+        })
+        // The agent's own spoken message a few turns earlier: no name, alone.
+        window.__spoken = { ...window.__line(0, "Completed"), id: "spoken", name: null, queuedAt: ts(302), startedAt: ts(302), completedAt: ts(303) }
+        window.__jobs.set([window.__spoken, window.__line(0, "Completed"), window.__line(1, "Completed"), window.__line(2, "Running"), window.__line(3, "Queued")])
+        window.__jobs.frame("websocket.connected", {})
+      })
+      const voice = page.locator('[data-message-uid] [data-slot="job-twin"]')
+      await page.waitForFunction(() => document.querySelector('[data-slot="job-twin"]')?.getAttribute("data-job-progress") === "50")
+      equal(await voice.count(), 1, "four lines are one marker, and the spoken message has none")
+      equal(await voice.getAttribute("aria-label"), "4 voice lines: 2 of 4 ready")
+      equal(await voice.evaluate(el => [el.offsetWidth, el.offsetHeight]), [10, 10], "the same square as any job")
+      await voice.click({ force: true })
+      const spokenList = page.locator('[data-slot="job-summary-voice-lines"]')
+      await spokenList.waitFor()
+      equal(await spokenList.locator("li").evaluateAll(nodes => nodes.map(node => node.dataset.lineState)), ["done", "done", "running", "queued"])
+      check((await spokenList.locator("li").nth(1).innerText()).includes("the lamp in the hall"), "each line shows its text")
+      equal(await spokenList.getByRole("button").evaluateAll(nodes => nodes.map(node => node.disabled)), [false, false, true, true], "only finished lines play")
+      equal(await page.locator("[data-job-stop]").count(), 0, "no Stop on a batch of lines")
+      await shot("voice-running")
+      const playing = () => spokenList.getByRole("button", { name: /^Pause/ })
+      await spokenList.getByRole("button").nth(0).click()
+      await playing().waitFor()
+      await spokenList.getByRole("button").nth(1).click()
+      await page.waitForFunction(() => document.querySelectorAll('[data-slot="job-summary-voice-lines"] li')[1].querySelector("button").getAttribute("aria-label").startsWith("Pause"))
+      equal(await playing().count(), 1, "starting a line stops the one before")
+      await playing().click()
+      await playing().waitFor({ state: "detached" })
+      // The open list follows the batch to its end.
+      await page.evaluate(() => {
+        for (const line of [window.__line(2, "Completed"), window.__line(3, "Failed", { errorMessage: "The voice provider refused this line" })]) window.__jobs.store.set(line.id, line)
+        for (const id of ["line-2", "line-3"]) window.__jobs.frame("job.updated", { id })
+      })
+      await page.waitForFunction(() => document.querySelector('[data-job-summary-status]')?.textContent === "3 of 4 ready")
+      check((await spokenList.innerText()).includes("refused this line"), "a failed line says why")
+      await shot("voice-done")
+      await page.keyboard.press("Escape")
+      await spokenList.waitFor({ state: "detached" })
+      equal(await voice.getAttribute("data-job-state"), "done", "one failed line doesn't turn the batch red")
 
       // ── Gallery: every state, 1:1 and 4x, in dark, light, cozy and high contrast ──
       await page.goto(`${origin}?gallery`)

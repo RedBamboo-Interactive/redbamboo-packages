@@ -1,10 +1,10 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import {
   ActionMenuItems, Dialog, DialogContent, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger,
   type ContextMenuEntry,
 } from "@redbamboo/ui"
 import {
-  capabilityLabel, formatJobDuration, isActiveJob, jobElapsed, jobProgress, jobStageWords,
+  capabilityLabel, formatJobDuration, isActiveJob, isVoiceJob, jobElapsed, jobProgress, jobStageWords,
   type ChatJob, type ChatJobKind,
 } from "../lib/chat-jobs"
 import { openMediaLightbox } from "./streaming-text"
@@ -68,6 +68,10 @@ function formatMoment(iso: string | null): string | null {
 
 /** The state as one sentence: the twin's label and the summary's first line. */
 export function summarySentence(job: ChatJob, progress: number | null, now: number): string {
+  if (isVoiceJob(job) && job.children.length > 1 && (job.state === "running" || job.state === "done")) {
+    const ready = job.children.filter(line => line.state === "done").length
+    if (job.state === "running" || ready < job.children.length) return `${ready} of ${job.children.length} ready`
+  }
   switch (job.state) {
     case "queued": return "Waiting to start"
     case "running": {
@@ -87,6 +91,61 @@ export function summarySentence(job: ChatJob, progress: number | null, now: numb
 
 const STEP_WORDS: Record<ChatJob["state"], string> = {
   queued: "Waiting", running: "Running", "needs-you": "Needs you", done: "Done", failed: "Failed", stopped: "Stopped",
+}
+
+/**
+ * Voice lines in the order they were made, each with its text and a play
+ * button. One player for the list, so starting a line stops the one before.
+ */
+function VoiceLines({ lines }: { lines: readonly ChatJob[] }) {
+  const audio = useRef<HTMLAudioElement>(null)
+  const loaded = useRef<string | null>(null)
+  const [playing, setPlaying] = useState<string | null>(null)
+  const follow = () => setPlaying(audio.current && !audio.current.paused && !audio.current.ended ? loaded.current : null)
+  const toggle = (line: ChatJob) => {
+    const player = audio.current
+    if (!player) return
+    if (playing === line.id) { player.pause(); return }
+    if (loaded.current !== line.id) {
+      loaded.current = line.id
+      player.src = line.outputs[0].url
+    }
+    // Refused or interrupted: the events below say what is playing.
+    player.play().catch(follow)
+  }
+  return (
+    <>
+      <audio ref={audio} preload="none" onPlay={follow} onPause={follow} onEnded={follow} onError={follow} />
+      <ol data-slot="job-summary-voice-lines" className="m-0 flex list-none flex-col gap-1 p-0">
+        {lines.map(line => {
+          const ready = line.state === "done" && line.outputs.length > 0
+          const active = playing === line.id
+          const text = line.prompt ?? line.title
+          return (
+            <li key={line.id} data-line-state={line.state} className="flex items-start gap-2.5 rounded-lg px-1.5 py-1.5"
+              style={active ? { background: "color-mix(in srgb, var(--job-kind) 10%, transparent)" } : undefined}>
+              <button type="button" disabled={!ready} onClick={() => toggle(line)}
+                aria-label={`${active ? "Pause" : "Play"}: ${text}`}
+                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border-0 text-[13px] transition-[filter] hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-a50 disabled:cursor-default disabled:opacity-40 disabled:hover:brightness-100"
+                style={{ color: "var(--job-kind)", background: "color-mix(in srgb, var(--job-kind) 17%, transparent)" }}>
+                <i aria-hidden="true" className={active ? "ph-fill ph-pause" : "ph-fill ph-play"} />
+              </button>
+              <span className="min-w-0 flex-1 pt-1 text-[13px] leading-relaxed break-words whitespace-pre-wrap text-text-primary">
+                {text}
+                {line.state === "failed" && line.errorMessage && (
+                  <span className="block text-[12px]" style={{ color: FAILED_COLOR }}>{line.errorMessage}</span>
+                )}
+              </span>
+              {line.state !== "done" && (
+                <span className="shrink-0 pt-1 text-[12px] leading-relaxed text-text-muted"
+                  style={line.state === "failed" ? { color: FAILED_COLOR } : undefined}>{STEP_WORDS[line.state]}</span>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </>
+  )
 }
 
 export interface JobSummaryProps {
@@ -132,7 +191,8 @@ export function JobSummaryBody({ job, onStop, resolveImageSrc, onClose, navigati
   const progress = jobProgress(job)
   const now = useNow(job.state === "running")
   const [stopping, setStopping] = useState(false)
-  const media = jobMedia(job)
+  const voice = isVoiceJob(job)
+  const media = voice ? [] : jobMedia(job)
   const images = media.filter(item => item.type === "image")
   const videos = media.filter(item => item.type === "video")
   const tracks = media.filter(item => item.type === "audio")
@@ -148,8 +208,9 @@ export function JobSummaryBody({ job, onStop, resolveImageSrc, onClose, navigati
   if (ended) facts.push([job.state === "done" ? "Finished" : "Ended", ended])
   if (job.durationMs !== null && !isActiveJob(job)) facts.push(["Took", formatJobDuration(job.durationMs)])
   if (media.length > 1) facts.push(["Results", `${media.length} ${kind.noun[1]}`])
-  const steps = job.children.length && job.kind !== "image" ? job.children : []
-  const canStop = !!onStop && isActiveJob(job)
+  const steps = job.children.length && job.kind !== "image" && !voice ? job.children : []
+  // A voice line lasts a second or two and its script would start the next one: nothing here to stop.
+  const canStop = !!onStop && isActiveJob(job) && !voice
   const menu: ContextMenuEntry[] = job.href
     ? [{ id: "compute", label: "Open in Compute", icon: "ph-bold ph-arrow-square-out", attributes: { "data-job-link": job.href },
         run: ctx => { onClose(); ctx.navigate(job.href!) } }]
@@ -160,7 +221,7 @@ export function JobSummaryBody({ job, onStop, resolveImageSrc, onClose, navigati
       <DialogHeader className="shrink-0 flex-row items-center gap-3 border-b border-border-subtle py-3 pr-11 pl-4 text-left">
         <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[9px] text-[17px]"
           style={{ color: "var(--job-kind)", background: "color-mix(in srgb, var(--job-kind) 17%, transparent)" }}>
-          <i className={job.state === "failed" ? "ph-bold ph-warning" : kind.icon} />
+          <i className={job.state === "failed" ? "ph-bold ph-warning" : voice ? "ph-bold ph-microphone" : kind.icon} />
         </span>
         <div className="min-w-0 flex-1">
           <DialogTitle className="truncate text-sm">{job.title}</DialogTitle>
@@ -217,6 +278,7 @@ export function JobSummaryBody({ job, onStop, resolveImageSrc, onClose, navigati
             {tracks.map(item => <AudioPlayerWidget key={item.key} src={item.src} />)}
           </div>
         )}
+        {voice && <VoiceLines lines={job.children} />}
         {steps.length > 0 && (
           <ol data-slot="job-summary-steps" className="m-0 flex list-none flex-col gap-1 p-0 text-[12.5px]">
             {steps.map(step => (
@@ -231,7 +293,7 @@ export function JobSummaryBody({ job, onStop, resolveImageSrc, onClose, navigati
             ))}
           </ol>
         )}
-        {job.state === "failed" && (
+        {job.state === "failed" && !voice && (
           <div role="alert" className="rounded-lg border px-3 py-2 text-[12.5px] leading-relaxed break-words whitespace-pre-wrap"
             style={{ color: FAILED_COLOR, borderColor: `color-mix(in srgb, ${FAILED_COLOR} 35%, transparent)`, background: `color-mix(in srgb, ${FAILED_COLOR} 8%, transparent)` }}>
             {job.errorMessage ?? "It stopped without saying why."}

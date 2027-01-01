@@ -53,10 +53,11 @@ test("progress is real only while running and past zero", () => {
   assert.equal(normalizeChatJob({ id: "s", capability: "image-gen", status: "Cancelled", progress: 0.42 } as never).stoppedProgress, 0.42)
 })
 
-test("exclusions: chat turns, voice lines, dictation and sub-2 s successes; failures always show", () => {
-  assert.deepEqual(JOB_CARD_RULES.excludedCapabilities, ["ai-session", "tts", "stt"])
-  for (const capability of ["ai-session", "tts", "stt"]) assert.equal(isExcludedJob(record({ id: capability, capability })), true)
-  assert.equal(isExcludedJob(record({ id: "ws", capability: undefined, capabilitySlug: "tts" })), true, "frame field name")
+test("exclusions: chat turns, dictation and sub-2 s successes; failures and voice lines always show", () => {
+  assert.deepEqual(JOB_CARD_RULES.excludedCapabilities, ["ai-session", "stt"])
+  for (const capability of ["ai-session", "stt"]) assert.equal(isExcludedJob(record({ id: capability, capability })), true)
+  assert.equal(isExcludedJob(record({ id: "ws", capability: undefined, capabilitySlug: "stt" })), true, "frame field name")
+  assert.equal(isExcludedJob(record({ id: "line", capability: "tts", status: "Completed", durationMs: 900 })), false, "voice lines are all quick")
   assert.equal(isExcludedJob(record({ id: "fast", status: "Completed", durationMs: 1999 })), true)
   assert.equal(isExcludedJob(record({ id: "slow", status: "Completed", durationMs: 2000 })), false)
   assert.equal(isExcludedJob(record({ id: "fast-fail", status: "Failed", durationMs: 30 })), false)
@@ -158,6 +159,64 @@ test("anchorChatJobs groups a turn's jobs in launch order and leaves the transcr
   assert.deepEqual([...anchored.byTurn.keys()], ["turn-1"])
   assert.deepEqual(anchored.byTurn.get("turn-1")!.jobs.map(item => item.id), ["covers", "theme"])
   assert.equal(JSON.stringify(messages), snapshot, "projection purity: no message is changed")
+})
+
+/** A finished voice line: queued at `second`, one second long. */
+const line = (id: string, second: number, fields: Partial<ComputeJobRecord> = {}) => job({
+  id, capability: "tts", providerName: "TTS", name: `take ${id}`, prompt: `Line ${id}.`, status: "Completed",
+  queuedAt: at(second), startedAt: at(second), completedAt: at(second + 1), durationMs: 1000,
+  outputs: [{ url: `/out/${id}`, contentType: "audio/mpeg" }], ...fields,
+})
+
+test("voice lines: a turn's run is one job in order, a long pause or a person's message starts another", () => {
+  const messages = deepFreeze([
+    block("u1", "user", 0),
+    block("a1", "assistant", 2, [tool("Bash")], "turn-1"),
+    block("u2", "user", 400),
+    block("a2", "assistant", 402, [tool("Bash")], "turn-2"),
+  ])
+  const first = Array.from({ length: 14 }, (_, index) => line(`v${String(index).padStart(2, "0")}`, 10 + index))
+  // A minute later is the same batch; four minutes later is not; a retake he asked for is its own, however soon.
+  const jobs = [line("retake", 403), line("late", 330), ...[...first].reverse(), line("fix", 84), line("before", 399), job({ id: "cover", queuedAt: at(12) })]
+  const { all, byTurn } = anchorChatJobs(jobs, messages)
+  assert.deepEqual(all.map(item => [item.id, item.children.length]), [["v00", 15], ["cover", 0], ["late", 2], ["retake", 1]])
+  assert.deepEqual(all[0].children.map(item => item.id), [...first.map(item => item.id), "fix"])
+  assert.equal(all[0].title, "15 voice lines")
+  assert.equal(all[3].title, "Voice line")
+  assert.equal(all[0].durationMs, 75000, "from the first line's start to the last one's end")
+  assert.deepEqual(byTurn.get("turn-1")!.jobs.map(item => item.id), ["v00", "cover", "late"])
+  assert.deepEqual(byTurn.get("turn-2")!.jobs.map(item => item.id), ["retake"])
+})
+
+test("voice lines: a lone line nobody named is a spoken message and stays out; several unnamed ones are work", () => {
+  const messages = [block("u1", "user", 0), block("a1", "assistant", 2, [tool("Bash")], "turn-1")]
+  const spoken = line("reply", 10, { name: null })
+  assert.equal(spoken.named, false)
+  assert.deepEqual(anchorChatJobs([spoken], messages).all, [])
+  assert.deepEqual(anchorChatJobs([line("named", 10)], messages).all.map(item => item.id), ["named"])
+  assert.equal(anchorChatJobs([spoken, line("next", 12, { name: null })], messages).all[0].children.length, 2)
+})
+
+test("voice lines: the batch fills as lines finish and says what is ready", () => {
+  const messages = [block("u1", "user", 0), block("a1", "assistant", 2, [tool("Bash")], "turn-1")]
+  const batch = (...jobs: ReturnType<typeof line>[]) => anchorChatJobs(jobs, messages).all[0]
+  const running = { status: "Running", completedAt: null, durationMs: null, outputs: [] }
+  const going = batch(line("a", 10), line("b", 11, running), line("c", 12, { ...running, status: "Queued" }))
+  assert.equal(going.state, "running")
+  assert.equal(jobProgress(going), 1 / 3)
+  assert.equal(describeJobActivity([going]), "3 voice lines 33%")
+  assert.equal(batch(line("a", 10), line("b", 11, { ...running, status: "Queued" })).state, "running", "between two lines")
+  const mixed = batch(line("a", 10), line("b", 11, { status: "Failed", errorMessage: "Voice refused" }))
+  assert.equal(mixed.state, "done", "one failed line doesn't fail the others")
+  assert.equal(batch(line("a", 10, { status: "Failed" }), line("b", 11, { status: "Failed" })).state, "failed")
+})
+
+test("voice lines: unchanged lines keep the same batch object, so unrelated rows don't re-render", () => {
+  const messages = [block("u1", "user", 0), block("a1", "assistant", 2, [tool("Bash")], "turn-1")]
+  const lines = [line("a", 10), line("b", 11)]
+  const before = anchorChatJobs(lines, messages).all[0]
+  assert.equal(anchorChatJobs(lines, [...messages]).all[0], before)
+  assert.notEqual(anchorChatJobs([...lines, line("c", 12)], messages).all[0], before)
 })
 
 test("activity words: one by name and percentage, several by count", () => {

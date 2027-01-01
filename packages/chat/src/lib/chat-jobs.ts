@@ -4,7 +4,7 @@ import { isEventBlock } from "./event-parts.ts"
 
 /**
  * Job cards: async compute jobs an agent starts (images, video, music,
- * workflows) shown as a small card in the agent message that launched them.
+ * voice lines, workflows) shown as a small card in the agent message that launched them.
  *
  * Display only. Nothing here reads or writes transcript records, unread,
  * delivery, streaming or turn state: a job is matched to the tool call whose
@@ -55,6 +55,8 @@ export interface ChatJob {
   kind: ChatJobKind
   capability: string
   title: string
+  /** Whether whoever started it gave it a name; `title` falls back to the kind. */
+  named?: boolean
   /** Who runs it, e.g. "ComfyUI"; the card's first subtitle part. */
   provider: string | null
   state: ChatJobState
@@ -77,7 +79,7 @@ export interface ChatJob {
   parentJobId: string | null
   /** The job's page in the Compute app: an expert option in the card's menu, never the click. */
   href: string | null
-  /** Children present in the same set, folded under this job (image batches, workflow steps). */
+  /** Children present in the same set, folded under this job (image batches, workflow steps, voice lines made together). */
   children: ChatJob[]
 }
 
@@ -86,10 +88,12 @@ export interface ChatJob {
  * (f6e6c083, 2026-11-16); change them here.
  */
 export const JOB_CARD_RULES = {
-  /** Never cards: the chat's own turns and titles, delegated sessions, spoken lines, dictation. */
-  excludedCapabilities: ["ai-session", "tts", "stt"] as readonly string[],
-  /** A success this quick needs no card. Failures always show. */
+  /** Never cards: the chat's own turns and titles, delegated sessions, dictation. */
+  excludedCapabilities: ["ai-session", "stt"] as readonly string[],
+  /** A success this quick needs no card. Failures always show, and so do voice lines, which are all this quick. */
   quickSuccessMs: 2000,
+  /** Voice lines of one turn that follow each other within this are one batch, drawn as one marker. */
+  voiceBatchGapMs: 120_000,
 } as const
 
 const TERMINAL = new Set(["Completed", "Failed", "Cancelled", "Skipped", "TimedOut"])
@@ -100,6 +104,14 @@ export function isTerminalJobStatus(status: string | null | undefined): boolean 
 
 export function jobCapability(record: Pick<ComputeJobRecord, "capability" | "capabilitySlug">): string {
   return (record.capability ?? record.capabilitySlug ?? "").trim()
+}
+
+/**
+ * Generated speech. Hosts only return lines an agent made as work: calls, Live
+ * and reading a reply aloud never reach the browser as jobs.
+ */
+export function isVoiceJob(job: Pick<ChatJob, "capability">): boolean {
+  return job.capability.toLowerCase() === "tts"
 }
 
 export function jobState(status: string | null | undefined): ChatJobState {
@@ -120,7 +132,7 @@ export function jobKind(capability: string, outputs?: readonly Pick<ComputeJobOu
   const slug = capability.toLowerCase()
   if (slug.startsWith("image") || slug === "upscale" || slug === "inpaint") return "image"
   if (slug.startsWith("video") || slug === "i2v" || slug === "t2v") return "video"
-  if (slug.startsWith("music") || slug.startsWith("audio") || slug.startsWith("sfx") || slug.startsWith("sound")) return "audio"
+  if (slug.startsWith("music") || slug.startsWith("audio") || slug.startsWith("sfx") || slug.startsWith("sound") || slug === "tts") return "audio"
   if (slug === "workflow" || slug.startsWith("workflow-")) return "workflow"
   const type = outputs?.find(output => output.contentType)?.contentType ?? ""
   if (type.startsWith("image/")) return "image"
@@ -153,7 +165,7 @@ function durationOf(record: ComputeJobRecord): number | null {
 /** True when this job never gets a card, whatever its anchor. */
 export function isExcludedJob(record: ComputeJobRecord, rules = JOB_CARD_RULES): boolean {
   if (rules.excludedCapabilities.includes(jobCapability(record).toLowerCase())) return true
-  if (record.status === "Completed") {
+  if (record.status === "Completed" && !isVoiceJob({ capability: jobCapability(record) })) {
     const duration = durationOf(record)
     if (duration !== null && duration < rules.quickSuccessMs) return true
   }
@@ -164,6 +176,7 @@ const CAPABILITY_LABELS: Record<string, string> = {
   "image-gen": "Image",
   "video-gen": "Video",
   "music-gen": "Music",
+  tts: "Voice",
   workflow: "Workflow",
 }
 
@@ -187,6 +200,7 @@ export function normalizeChatJob(record: ComputeJobRecord, options: NormalizeJob
     kind: jobKind(capability, outputs),
     capability,
     title: record.name?.trim() || capabilityLabel(capability),
+    named: !!record.name?.trim(),
     provider: record.providerName?.trim() || null,
     state: jobState(record.status),
     progress: realProgress(record),
@@ -244,6 +258,67 @@ export function groupChatJobs(jobs: readonly ChatJob[]): ChatJob[] {
     return { ...job, children: sorted.map(child => attach(child, seen)) }
   }
   return roots.map(job => attach(job, new Set()))
+}
+
+const voiceBatches = new WeakMap<ChatJob, ChatJob>()
+
+/**
+ * Voice lines made together, as one job holding them in order. It takes its
+ * first line's id, so it is placed, stepped to and followed like any job. The
+ * same lines give the same object, so rows that didn't change don't re-render.
+ */
+function voiceBatch(lines: readonly ChatJob[]): ChatJob {
+  const first = lines[0]
+  const known = voiceBatches.get(first)
+  if (known && known.children.length === lines.length && known.children.every((line, index) => line === lines[index])) return known
+  const has = (state: ChatJobState) => lines.some(line => line.state === state)
+  const state: ChatJobState = has("running") || (has("queued") && has("done")) ? "running"
+    : has("queued") ? "queued" : has("done") ? "done" : has("failed") ? "failed" : "stopped"
+  const ended = state === "running" || state === "queued" ? null
+    : lines.reduce<string | null>((last, line) =>
+      line.completedAt && (!last || Date.parse(line.completedAt) > Date.parse(last)) ? line.completedAt : last, null)
+  const batch: ChatJob = {
+    ...first,
+    title: lines.length === 1 ? "Voice line" : `${lines.length} voice lines`,
+    state,
+    progress: null,
+    stoppedProgress: null,
+    completedAt: ended,
+    durationMs: ended ? Math.max(0, Date.parse(ended) - Date.parse(first.startedAt ?? first.queuedAt ?? ended)) : null,
+    outputs: [],
+    prompt: null,
+    href: lines.length === 1 ? first.href : null,
+    children: [...lines],
+  }
+  voiceBatches.set(first, batch)
+  return batch
+}
+
+/**
+ * Jobs in launch order with their voice lines folded into batches: lines
+ * that follow each other within the gap, with no message from a person in
+ * between. A lone line nobody named is left out: that is how an agent's
+ * spoken message is made, and the message already plays it.
+ */
+function batchVoiceLines(ordered: readonly ChatJob[], messages: readonly MessageBlock[]): ChatJob[] {
+  if (!ordered.some(isVoiceJob)) return [...ordered]
+  const spokenAt = messages.filter(block => block.role === "user").map(block => Date.parse(block.timestamp))
+  const batches: ChatJob[][] = []
+  for (const line of ordered) {
+    if (!isVoiceJob(line)) continue
+    const batch = batches[batches.length - 1]
+    const previous = batch?.[batch.length - 1]
+    const from = previous ? time(previous.queuedAt) : 0
+    const at = time(line.queuedAt)
+    const together = previous && at - Math.max(from, Date.parse(previous.completedAt ?? "") || 0) <= JOB_CARD_RULES.voiceBatchGapMs
+      && !spokenAt.some(spoken => spoken > from && spoken <= at)
+    if (together) batch.push(line)
+    else batches.push([line])
+  }
+  const shown = new Map(batches
+    .filter(lines => lines.length > 1 || lines[0].named)
+    .map(lines => [lines[0], voiceBatch(lines)] as const))
+  return ordered.flatMap(job => isVoiceJob(job) ? shown.get(job) ?? [] : [job])
 }
 
 function time(value: string | null | undefined): number {
@@ -442,7 +517,8 @@ export function anchorChatJobs(jobs: readonly ChatJob[], messages: readonly Mess
   const byTurn = new Map<string, { anchor: ChatJobAnchor; jobs: ChatJob[] }>()
   const blockOf = new Map<string, number>()
   const all: ChatJob[] = []
-  const ordered = [...groupChatJobs(jobs)].sort((a, b) => time(a.queuedAt) - time(b.queuedAt) || a.id.localeCompare(b.id))
+  const ordered = batchVoiceLines(
+    [...groupChatJobs(jobs)].sort((a, b) => time(a.queuedAt) - time(b.queuedAt) || a.id.localeCompare(b.id)), messages)
   for (const job of ordered) {
     const launched = jobLaunchBlock(job.id, messages)
     const anchor = launched !== -1
