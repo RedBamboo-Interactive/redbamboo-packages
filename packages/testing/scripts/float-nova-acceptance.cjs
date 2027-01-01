@@ -6,6 +6,7 @@ const { BrowserSessionStore } = require("./browser-session.cjs")
 const storeDir = "C:/Users/laure/AppData/Local/RedLeaf/agents/nova/temp/browser-state"
 const outputDir = "C:/Users/laure/AppData/Local/RedLeaf/agents/nova/temp/float-nova-acceptance"
 const baseUrl = "http://127.0.0.1:18804"
+if (process.env.LEAF_TEST_LIVE !== "1") throw new Error("This check opens the live Leaf: set LEAF_TEST_LIVE=1 to run it there.")
 const headless = process.env.FLOAT_NOVA_HEADLESS !== "0"
 
 fs.mkdirSync(outputDir, { recursive: true })

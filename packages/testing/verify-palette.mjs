@@ -10,6 +10,8 @@ const APPS = [
   { name: 'RedLeaf', port: 18804, expectLabels: ['Backup Database', 'Toggle History', 'New Entity', 'Toggle Dev Mode'] },
 ]
 
+if (process.env.LEAF_TEST_LIVE !== '1') throw new Error('This check opens the live Leaf: set LEAF_TEST_LIVE=1 to run it there.')
+
 const SHARED_LABELS = ['Command Palette', 'Switch App']
 
 mkdirSync('screenshots-verify', { recursive: true })

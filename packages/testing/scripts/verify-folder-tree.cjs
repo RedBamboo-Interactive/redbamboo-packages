@@ -1,5 +1,7 @@
 const { chromium } = require('playwright')
 
+if (process.env.LEAF_TEST_LIVE !== '1') throw new Error('This check opens the live Leaf: set LEAF_TEST_LIVE=1 to run it there.')
+
 const OUT = 'C:/Users/laure/AppData/Local/RedLeaf/agents/nova/screenshots'
 
 ;(async () => {

@@ -2,6 +2,7 @@
 import { chromium } from 'playwright'
 
 const BASE = 'http://127.0.0.1:18804'
+if (process.env.LEAF_TEST_LIVE !== '1') throw new Error('This check opens the live Leaf: set LEAF_TEST_LIVE=1 to run it there.')
 const errors = []
 
 async function run() {

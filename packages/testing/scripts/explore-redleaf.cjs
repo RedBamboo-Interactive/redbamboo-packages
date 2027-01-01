@@ -3,7 +3,8 @@ const path = require('path')
 const fs = require('fs')
 
 const PORT = 18904
-const BASE = `http://localhost:${PORT}`
+const BASE = `http://localhost:${PORT}` // the dev server, which passes its API calls to the live Leaf
+if (process.env.LEAF_TEST_LIVE !== '1') throw new Error('This check opens the live Leaf: set LEAF_TEST_LIVE=1 to run it there.')
 const SCREENSHOTS = path.join(__dirname, '..', 'screenshots')
 const TIMEOUT = 15000
 
